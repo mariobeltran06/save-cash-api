@@ -1,0 +1,6 @@
+dist
+coverage
+package-lock.json
+.agents
+.claude
+AGENTS.md

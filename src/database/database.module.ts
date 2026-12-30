@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { EnvironmentVariables } from '../config/env.validation.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+        type: 'postgres' as const,
+        url: config.get('DATABASE_URL', { infer: true }),
+        poolSize: config.get('DATABASE_POOL_SIZE', { infer: true }),
+        autoLoadEntities: true,
+        // The schema only changes through migrations.
+        synchronize: false,
+      }),
+    }),
+  ],
+})
+export class DatabaseModule {}

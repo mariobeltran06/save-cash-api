@@ -1,0 +1,24 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    globals: true,
+    root: './',
+    include: ['src/**/*.spec.ts'],
+    coverage: {
+      include: ['src/**/*.ts'],
+      // Wiring, covered by the e2e tests.
+      exclude: [
+        'src/main.ts',
+        'src/configure-app.ts',
+        'src/**/*.module.ts',
+        'src/database/data-source.ts',
+        'src/database/migrations/**',
+      ],
+      // No branch threshold: the metadata emitted for decorators counts as
+      // branches that no test can reach.
+      thresholds: { statements: 80, functions: 80, lines: 80 },
+    },
+  },
+});
