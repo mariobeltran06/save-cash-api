@@ -7,6 +7,7 @@ import {
   IsUrl,
   Max,
   Min,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -35,6 +36,11 @@ export class EnvironmentVariables {
     require_tld: false,
   })
   DATABASE_URL!: string;
+
+  /** Signs the access tokens. Changing it invalidates the ones in use. */
+  @IsString()
+  @MinLength(32)
+  JWT_SECRET!: string;
 
   /** Maximum number of connections each API instance keeps open. */
   @Transform(toNumber)

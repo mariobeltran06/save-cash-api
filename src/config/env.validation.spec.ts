@@ -1,10 +1,12 @@
 import { NodeEnv, validateEnv } from './env.validation.js';
 
 const DATABASE_URL = 'postgresql://user:s3cret@localhost:5432/savecash';
+const JWT_SECRET = 'a-test-secret-with-32-characters!';
+const REQUIRED = { DATABASE_URL, JWT_SECRET };
 
 describe('validateEnv', () => {
   it('applies defaults when only the required variables are set', () => {
-    expect(validateEnv({ DATABASE_URL })).toMatchObject({
+    expect(validateEnv(REQUIRED)).toMatchObject({
       NODE_ENV: NodeEnv.Development,
       PORT: 3000,
       DATABASE_URL,
@@ -16,7 +18,7 @@ describe('validateEnv', () => {
 
   it('converts numbers and lists', () => {
     const env = validateEnv({
-      DATABASE_URL,
+      ...REQUIRED,
       PORT: '8080',
       CORS_ORIGINS: 'https://a.example, https://b.example,',
     });
@@ -29,18 +31,23 @@ describe('validateEnv', () => {
   });
 
   it.each([
-    ['DATABASE_URL', {}],
+    ['DATABASE_URL', { JWT_SECRET }],
     ['DATABASE_URL', { DATABASE_URL: 'mysql://localhost/db' }],
-    ['PORT', { DATABASE_URL, PORT: 'abc' }],
-    ['PORT', { DATABASE_URL, PORT: '70000' }],
-    ['NODE_ENV', { DATABASE_URL, NODE_ENV: 'staging' }],
+    ['JWT_SECRET', { DATABASE_URL }],
+    ['JWT_SECRET', { DATABASE_URL, JWT_SECRET: 'too-short' }],
+    ['PORT', { ...REQUIRED, PORT: 'abc' }],
+    ['PORT', { ...REQUIRED, PORT: '70000' }],
+    ['NODE_ENV', { ...REQUIRED, NODE_ENV: 'staging' }],
   ])('rejects an invalid %s', (name, config) => {
     expect(() => validateEnv(config)).toThrow(name);
   });
 
   it('never prints the rejected values', () => {
     expect(() =>
-      validateEnv({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
+      validateEnv({
+        DATABASE_URL: 'mysql://user:s3cret@localhost/db',
+        JWT_SECRET: 's3cret',
+      }),
     ).toThrow(/^(?!.*s3cret).*$/s);
   });
 });

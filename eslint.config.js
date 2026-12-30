@@ -27,6 +27,8 @@ export default defineConfig(
         'error',
         { allowWithDecorator: true },
       ],
+      // Nest DTOs and entities are data shapes: plain objects are fine.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       // Explicit types are needed for decorator metadata.
       '@typescript-eslint/no-inferrable-types': [
         'error',

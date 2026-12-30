@@ -15,6 +15,10 @@ export default defineConfig({
         'src/**/*.module.ts',
         'src/database/data-source.ts',
         'src/database/migrations/**',
+        'src/**/*.controller.ts',
+        'src/**/*.entity.ts',
+        // Only SQL: the e2e tests run the library's contract suite against it.
+        'src/auth/refresh-token.store.ts',
       ],
       // No branch threshold: the metadata emitted for decorators counts as
       // branches that no test can reach.

@@ -12,6 +12,9 @@ import { EnvironmentVariables } from '../config/env.validation.js';
         url: config.get('DATABASE_URL', { infer: true }),
         poolSize: config.get('DATABASE_POOL_SIZE', { infer: true }),
         autoLoadEntities: true,
+        // gen_random_uuid() is built into PostgreSQL: nothing to install.
+        uuidExtension: 'pgcrypto' as const,
+        installExtensions: false,
         // The schema only changes through migrations.
         synchronize: false,
       }),

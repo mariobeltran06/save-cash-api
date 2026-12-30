@@ -1,3 +1,4 @@
+import { Public } from '@nestjs/authentication';
 import { Body, Controller, INestApplication, Post } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsInt } from 'class-validator';
@@ -12,6 +13,7 @@ class ProbeDto {
 }
 
 /** Exists only in this test, to exercise the global validation and limits. */
+@Public()
 @Controller('probe')
 class ProbeController {
   @Post()
