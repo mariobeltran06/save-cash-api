@@ -7,5 +7,7 @@ export default new DataSource({
   url: validateEnv(process.env).DATABASE_URL,
   entities: [`${import.meta.dirname}/../**/*.entity.js`],
   migrations: [`${import.meta.dirname}/migrations/*.js`],
+  uuidExtension: 'pgcrypto',
+  installExtensions: false,
   synchronize: false,
 });

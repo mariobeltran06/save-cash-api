@@ -26,6 +26,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://savecash:savecash@localhost:5432/savecash_test
+      # Only for these tests: it signs nothing outside this job.
+      JWT_SECRET: ci-only-secret-with-32-characters!
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

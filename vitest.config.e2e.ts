@@ -11,6 +11,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       RATE_LIMIT_PER_MINUTE: '5',
+      JWT_SECRET: 'e2e-only-secret-with-32-characters',
       DATABASE_URL:
         process.env.TEST_DATABASE_URL ??
         'postgresql://savecash:savecash@localhost:5432/savecash_test',

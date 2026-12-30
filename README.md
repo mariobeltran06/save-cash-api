@@ -10,14 +10,28 @@ Necesitas Node 24 (`nvm use`) y Docker, o un PostgreSQL propio.
 git clone https://github.com/mariobeltran06/save-cash-api.git
 cd save-cash-api
 npm install
-cp .env.example .env
+cp .env.example .env   # y pon en JWT_SECRET el resultado de: openssl rand -base64 32
 docker compose up -d   # crea las bases savecash y savecash_test
+npm run migration:run
 npm run start:dev
 ```
 
 - API: http://localhost:3000/api/v1
 - Documentación (fuera de producción): http://localhost:3000/docs
 - Salud: http://localhost:3000/api/health/live y http://localhost:3000/api/health/ready
+
+## Autenticación
+
+| Ruta (`/api/v1`)      | Qué hace                                                     |
+| --------------------- | ------------------------------------------------------------ |
+| `POST /auth/register` | Crea la cuenta e inicia sesión                               |
+| `POST /auth/login`    | Inicia sesión                                                |
+| `POST /auth/refresh`  | Cambia el `refreshToken` por un par nuevo                    |
+| `POST /auth/logout`   | Cierra la sesión del dispositivo                             |
+| `GET /users/me`       | Datos del usuario, con `Authorization: Bearer <accessToken>` |
+
+- El `accessToken` dura 15 minutos. El `refreshToken` dura 30 días y sirve una sola vez: guarda el nuevo en cada renovación y no lances dos renovaciones a la vez, porque reutilizarlo cierra esa sesión.
+- Toda ruta nueva exige sesión. Para abrirla, usa `@Public()`. Para saber quién llama, usa `@CurrentUser()`.
 
 ## Comandos
 
