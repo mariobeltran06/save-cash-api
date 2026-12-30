@@ -1,11 +1,15 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
+import request, { Response } from 'supertest';
 import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { AuthResponseDto } from '../src/auth/dto/auth-response.dto.js';
+import {
+  ErrorEnvelope,
+  SuccessEnvelope,
+} from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import { User } from '../src/users/user.entity.js';
 
@@ -13,6 +17,12 @@ const ANA = {
   name: 'Ana Pérez',
   email: 'ana@example.com',
   password: 'una frase larga y facil',
+};
+
+const authData = ({ body }: Response): AuthResponseDto => {
+  const { data } = body as SuccessEnvelope<AuthResponseDto>;
+  if (!data) throw new Error('The response has no data');
+  return data;
 };
 
 describe('Auth (e2e)', () => {
@@ -26,7 +36,7 @@ describe('Auth (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`);
   const register = async (): Promise<AuthResponseDto> => {
     const response = await post('register', ANA).expect(201);
-    return response.body as AuthResponseDto;
+    return authData(response);
   };
 
   beforeEach(async () => {
@@ -56,11 +66,17 @@ describe('Auth (e2e)', () => {
       email: ' ANA@Example.com ',
       password: ANA.password,
     }).expect(200);
-    const { accessToken } = login.body as AuthResponseDto;
+    const { accessToken } = authData(login);
 
     const profile = await me(accessToken).expect(200);
     // The exact body: no password hash.
-    expect(profile.body).toEqual(registered.user);
+    expect(profile.body).toEqual({
+      success: true,
+      statusCode: 200,
+      message: 'OK',
+      data: registered.user,
+      error: null,
+    });
   });
 
   it('accepts an email once, even in simultaneous sign-ups', async () => {
@@ -96,6 +112,13 @@ describe('Auth (e2e)', () => {
     }).expect(401);
 
     expect(wrong.body).toEqual(unknown.body);
+    expect(wrong.body).toEqual({
+      success: false,
+      statusCode: 401,
+      message: 'Invalid email or password',
+      data: null,
+      error: { code: 'UNAUTHORIZED', details: [] },
+    });
   });
 
   it('closes private routes without a valid token', async () => {
@@ -105,6 +128,9 @@ describe('Auth (e2e)', () => {
     const invalid = await me('not.a.token');
 
     expect(anonymous.status).toBe(401);
+    expect((anonymous.body as ErrorEnvelope).error.code).toBe(
+      'MISSING_CREDENTIALS',
+    );
     expect(invalid.status).toBe(401);
   });
 
@@ -120,7 +146,7 @@ describe('Auth (e2e)', () => {
     const { refreshToken } = await register();
 
     const renewed = await post('refresh', { refreshToken }).expect(200);
-    const next = renewed.body as AuthResponseDto;
+    const next = authData(renewed);
     await me(next.accessToken).expect(200);
 
     const reused = await post('refresh', { refreshToken });
@@ -134,10 +160,16 @@ describe('Auth (e2e)', () => {
   it('signs out', async () => {
     const { refreshToken } = await register();
 
-    await post('logout', { refreshToken }).expect(204);
+    await post('logout', { refreshToken }).expect(200, {
+      success: true,
+      statusCode: 200,
+      message: 'OK',
+      data: null,
+      error: null,
+    });
     const { status } = await post('refresh', { refreshToken });
     expect(status).toBe(401);
-    await post('logout', { refreshToken: 'unknown' }).expect(204);
+    await post('logout', { refreshToken: 'unknown' }).expect(200);
   });
 
   it('limits password attempts', async () => {

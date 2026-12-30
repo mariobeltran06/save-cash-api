@@ -33,6 +33,38 @@ npm run start:dev
 - El `accessToken` dura 15 minutos. El `refreshToken` dura 30 días y sirve una sola vez: guarda el nuevo en cada renovación y no lances dos renovaciones a la vez, porque reutilizarlo cierra esa sesión.
 - Toda ruta nueva exige sesión. Para abrirla, usa `@Public()`. Para saber quién llama, usa `@CurrentUser()`.
 
+## Formato de las respuestas
+
+Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
+
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "OK",
+  "data": { "id": "…", "name": "Ana Pérez" },
+  "error": null
+}
+```
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "message": "Validation failed",
+  "data": null,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "details": ["email must be an email"]
+  }
+}
+```
+
+- En un éxito, `error` es `null`. En un error, `data` es `null`. Para decidir qué hacer ante un error, usa `error.code`, no `message`.
+- Se aplica solo: el controlador devuelve sus datos o lanza una excepción de Nest (`NotFoundException`…), y en Swagger declara solo sus datos.
+- No uses `204 No Content`, porque HTTP no le permite llevar cuerpo. Responde `200` y `data` queda en `null`.
+- Quedan fuera las descargas de archivos (`StreamableFile`). Una ruta `@Sse()` también tendría que excluirse en `EnvelopeInterceptor`.
+
 ## Comandos
 
 | Comando                 | Qué hace                                                      |

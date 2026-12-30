@@ -4,7 +4,6 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
-  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -65,13 +64,14 @@ export class AuthController {
   }
 
   @Post('logout')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  // Not 204, which can't carry the response envelope.
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Cerrar la sesión de este dispositivo',
     description:
       'El refreshToken deja de servir. El accessToken vence solo, en 15 minutos o menos.',
   })
-  @ApiNoContentResponse()
+  @ApiOkResponse({ description: 'Sesión cerrada' })
   async logout(@Body() body: RefreshTokenDto): Promise<void> {
     // Unknown tokens get the same answer (RFC 7009).
     await this.tokens.revoke(body.refreshToken);

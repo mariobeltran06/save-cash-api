@@ -1,11 +1,15 @@
 import {
+  HttpStatus,
   INestApplication,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import { errorEnvelope } from './common/envelope/envelope.js';
+import { documentEnvelope } from './common/envelope/envelope.openapi.js';
 import { EnvironmentVariables, NodeEnv } from './config/env.validation.js';
 
 /** Global HTTP setup, shared by `main.ts` and the e2e tests. */
@@ -38,6 +42,22 @@ export function configureApp(app: INestApplication): void {
         .addBearerAuth()
         .build(),
     );
-    SwaggerModule.setup('docs', app, document);
+    SwaggerModule.setup('docs', app, documentEnvelope(document));
   }
+
+  // Nest answers unknown paths only under the prefix. Last, so /docs works.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (/^\/api(\/|$)/i.test(req.path)) {
+      next();
+      return;
+    }
+    res
+      .status(HttpStatus.NOT_FOUND)
+      .json(
+        errorEnvelope(
+          HttpStatus.NOT_FOUND,
+          `Cannot ${req.method} ${req.originalUrl}`,
+        ),
+      );
+  });
 }
