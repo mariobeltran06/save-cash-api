@@ -88,6 +88,10 @@ export function balanceOn(
   return { interest, total, remaining: total - paid };
 }
 
+/** Nothing was owed after the last movement, so there's no later interest. */
+export const isPaid = (loan: Terms & LoanSums): boolean =>
+  balanceOn(loan, loan.settledOn).remaining === 0n;
+
 /**
  * The interest charged after the day `after` and until `until`, included, on a
  * debt that has no movements in between. It's charged every month, on the day

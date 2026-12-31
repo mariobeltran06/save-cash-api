@@ -10,6 +10,7 @@ import { Attachment } from '../attachments/attachment.entity.js';
 import {
   attachmentNotFound,
   AttachmentsService,
+  LockOwner,
 } from '../attachments/attachments.service.js';
 import { violates } from '../common/database-error.js';
 import { recordLocked, isRecent } from '../common/record-lock.js';
@@ -235,13 +236,7 @@ export class TransactionsService {
     await this.attachments.attach(
       { transactionId: id },
       file,
-      async (manager) => {
-        const transaction = await manager.findOne(Transaction, {
-          where: { id, userId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!transaction) throw transactionNotFound();
-      },
+      lockTransaction(userId, id),
     );
     return this.attachments.get({ transactionId: id });
   }
@@ -253,10 +248,27 @@ export class TransactionsService {
   }
 
   async detach(userId: string, id: string): Promise<void> {
-    await this.get(userId, id);
-    await this.attachments.detach({ transactionId: id });
+    await this.attachments.detach(
+      { transactionId: id },
+      lockTransaction(userId, id),
+    );
   }
 }
+
+/** Returns whether it was recorded too long ago to change. */
+const lockTransaction =
+  (userId: string, id: string): LockOwner =>
+  async (manager) => {
+    const transaction = await manager.findOne(Transaction, {
+      where: { id, userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!transaction) throw transactionNotFound();
+    return !(await manager.existsBy(Transaction, {
+      id,
+      createdAt: isRecent(),
+    }));
+  };
 
 function rejectWrongCategory(error: unknown): never {
   if (violates(error, TRANSACTION_CATEGORY_KEY)) {

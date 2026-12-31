@@ -250,6 +250,7 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
 
 - Es opcional. Primero se registra el movimiento y después se adjunta su archivo.
 - Hay un solo comprobante por movimiento: si ya tenía uno, el nuevo lo reemplaza.
+- Pasados 3 meses desde que se registró el movimiento, se puede agregar un comprobante si no tiene, pero no reemplazarlo.
 - El tipo se comprueba con el contenido del archivo, no con su nombre.`,
   })
   @ApiTransactionId()
@@ -258,6 +259,7 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
     description: 'Comprobante guardado',
     type: AttachmentResponseDto,
   })
+  @ApiRecordLock('Se registró hace más de 3 meses y ya tiene comprobante')
   @ApiTransactionNotFound()
   async attach(
     @CurrentUser() user: User,
@@ -292,10 +294,11 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
   @ApiOperation({
     summary: 'Quitar el comprobante de un gasto o un ingreso',
     description:
-      'Borra el archivo para siempre. El movimiento queda como estaba.',
+      'Borra el archivo para siempre. El movimiento queda como estaba. Solo se puede durante los 3 meses siguientes a registrar el movimiento.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Comprobante eliminado; `data` es `null`' })
+  @ApiRecordLock('Se registró hace más de 3 meses y ya tiene comprobante')
   @ApiTransactionNotFound(ATTACHMENT_NOT_FOUND)
   async detach(
     @CurrentUser() user: User,

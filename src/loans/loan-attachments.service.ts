@@ -3,7 +3,12 @@ import { StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
-import { AttachmentsService } from '../attachments/attachments.service.js';
+import {
+  AttachmentsService,
+  LockOwner,
+} from '../attachments/attachments.service.js';
+import { isRecent } from '../common/record-lock.js';
+import { isPaid } from './loan-ledger.js';
 import { LoanMovement } from './loan-movement.entity.js';
 import { movementNotFound } from './loans.service.js';
 
@@ -25,42 +30,48 @@ export class LoanAttachmentsService {
     await this.attachments.attach(
       { loanMovementId: id },
       file,
-      async (manager) => {
-        const movement = await manager
-          .createQueryBuilder(LoanMovement, 'movement')
-          .innerJoin('movement.loan', 'loan')
-          .where('movement.id = :id', { id })
-          .andWhere('loan.id = :loanId', { loanId })
-          .andWhere('loan.userId = :userId', { userId })
-          .setLock('pessimistic_write', undefined, ['movement'])
-          .getOne();
-        if (!movement) throw movementNotFound();
-      },
+      lockMovement(userId, loanId, id),
     );
     return this.attachments.get({ loanMovementId: id });
   }
 
   async get(userId: string, loanId: string, id: string): Promise<Attachment> {
-    await this.getMovement(userId, loanId, id);
-    return this.attachments.get({ loanMovementId: id });
-  }
-
-  async detach(userId: string, loanId: string, id: string): Promise<void> {
-    await this.getMovement(userId, loanId, id);
-    await this.attachments.detach({ loanMovementId: id });
-  }
-
-  private async getMovement(
-    userId: string,
-    loanId: string,
-    id: string,
-  ): Promise<LoanMovement> {
-    const movement = await this.movements.findOneBy({
+    const exists = await this.movements.existsBy({
       id,
       loanId,
       loan: { userId },
     });
-    if (!movement) throw movementNotFound();
-    return movement;
+    if (!exists) throw movementNotFound();
+    return this.attachments.get({ loanMovementId: id });
+  }
+
+  async detach(userId: string, loanId: string, id: string): Promise<void> {
+    await this.attachments.detach(
+      { loanMovementId: id },
+      lockMovement(userId, loanId, id),
+    );
   }
 }
+
+/**
+ * Returns whether it's too old to change: like the payments, only once the loan
+ * is paid in full.
+ */
+const lockMovement =
+  (userId: string, loanId: string, id: string): LockOwner =>
+  async (manager) => {
+    const movement = await manager
+      .createQueryBuilder(LoanMovement, 'movement')
+      .innerJoinAndSelect('movement.loan', 'loan')
+      .where('movement.id = :id', { id })
+      .andWhere('loan.id = :loanId', { loanId })
+      .andWhere('loan.userId = :userId', { userId })
+      .setLock('pessimistic_write', undefined, ['movement'])
+      .getOne();
+    if (!movement) throw movementNotFound();
+    if (!isPaid(movement.loan)) return false;
+    return !(await manager.existsBy(LoanMovement, {
+      id,
+      createdAt: isRecent(),
+    }));
+  };

@@ -157,6 +157,7 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \
   http://localhost:3000/api/v1/transactions/$ID/attachment
 ```
 
+- Cuando un registro ya no se puede cambiar por tener más de 3 meses, su comprobante tampoco se puede reemplazar ni quitar (`409 RECORD_LOCKED`). Si no tiene, todavía se puede agregar uno.
 - Cada movimiento trae `attachment: { name, contentType, size, createdAt }`, o `null`.
 - El tipo se comprueba con los primeros bytes del archivo, no con su nombre ni con lo que dice el cliente.
 - Sin configurar nada, los archivos quedan en la carpeta `UPLOADS_DIR` (`uploads`). Sirve para desarrollo; en un servidor sin disco permanente se pierden al volver a desplegar.

@@ -2,8 +2,15 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { StorageDisk, StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Repository } from 'typeorm';
+import { recordLocked } from '../common/record-lock.js';
 import { attachmentName } from './attachment-name.js';
 import { Attachment } from './attachment.entity.js';
+
+/**
+ * Locks the owner's row, or throws if it doesn't exist. Returns whether it's too
+ * old to change.
+ */
+export type LockOwner = (manager: EntityManager) => Promise<boolean>;
 
 export type AttachmentOwner =
   { transactionId: string } | { loanMovementId: string };
@@ -26,17 +33,17 @@ export class AttachmentsService {
   ) {}
 
   /**
-   * Gives an already stored file to its owner, in place of the one it had.
-   * `lockOwner` locks the owner's row, or throws if it doesn't exist.
+   * Gives an already stored file to its owner, in place of the one it had. An
+   * old owner can get its first file, but not another one.
    */
   async attach(
     owner: AttachmentOwner,
     { key, originalname, contentType, size }: StoredUpload,
-    lockOwner: (manager: EntityManager) => Promise<void>,
+    lockOwner: LockOwner,
   ): Promise<void> {
     try {
       await this.attachments.manager.transaction(async (manager) => {
-        await lockOwner(manager);
+        await checkChange(manager, owner, lockOwner);
         await manager.update(Attachment, owner, NO_OWNER);
         await manager.insert(Attachment, {
           ...owner,
@@ -67,9 +74,12 @@ export class AttachmentsService {
     return new Map(found.map((item) => [item.loanMovementId ?? '', item]));
   }
 
-  async detach(owner: AttachmentOwner): Promise<void> {
-    const { affected } = await this.attachments.update(owner, NO_OWNER);
-    if (!affected) throw attachmentNotFound();
+  async detach(owner: AttachmentOwner, lockOwner: LockOwner): Promise<void> {
+    await this.attachments.manager.transaction(async (manager) => {
+      await checkChange(manager, owner, lockOwner);
+      const { affected } = await manager.update(Attachment, owner, NO_OWNER);
+      if (!affected) throw attachmentNotFound();
+    });
     await this.purge();
   }
 
@@ -94,5 +104,16 @@ export class AttachmentsService {
     } catch (error) {
       this.log.error('Could not delete the files with no owner', error);
     }
+  }
+}
+
+async function checkChange(
+  manager: EntityManager,
+  owner: AttachmentOwner,
+  lockOwner: LockOwner,
+): Promise<void> {
+  const isOld = await lockOwner(manager);
+  if (isOld && (await manager.existsBy(Attachment, owner))) {
+    throw recordLocked();
   }
 }

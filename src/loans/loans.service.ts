@@ -19,7 +19,7 @@ import { ListLoanMovementsQueryDto } from './dto/list-loan-movements-query.dto.j
 import { ListLoansQueryDto } from './dto/list-loans-query.dto.js';
 import { UpdateLoanDto } from './dto/update-loan.dto.js';
 import { LoanMovementType, LoanStatus } from './loan-enums.js';
-import { balanceOn, settle } from './loan-ledger.js';
+import { balanceOn, isPaid, settle } from './loan-ledger.js';
 import { LoanMovement, LOAN_PRINCIPAL_CHECK } from './loan-movement.entity.js';
 import {
   Loan,
@@ -305,7 +305,7 @@ async function keepOldPayments(
   loan: Loan,
   movementId?: string,
 ): Promise<void> {
-  if (balanceOn(loan, loan.settledOn).remaining > 0n) return;
+  if (!isPaid(loan)) return;
   const hasOldPayment = await manager.existsBy(LoanMovement, {
     ...(movementId !== undefined && { id: movementId }),
     loanId: loan.id,
