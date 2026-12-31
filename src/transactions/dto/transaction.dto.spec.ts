@@ -23,6 +23,8 @@ describe('CreateTransactionDto', () => {
     { date: '2028-02-29' },
     { description: ' Café ' },
     { description: null },
+    { categoryId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' },
+    { categoryId: null },
   ])('accepts %o', (change) => {
     expect(invalid(CreateTransactionDto, { ...VALID, ...change })).toEqual([]);
   });
@@ -42,6 +44,7 @@ describe('CreateTransactionDto', () => {
     ['date', '2026-01-15T10:00:00Z'],
     ['date', '0000-01-01'],
     ['date', undefined],
+    ['categoryId', 'comida'],
     ['description', '  '],
     ['description', 'a'.repeat(201)],
     ['description', 'nul\u0000'],
@@ -53,9 +56,10 @@ describe('CreateTransactionDto', () => {
 });
 
 describe('UpdateTransactionDto', () => {
-  it('needs no field, and null clears the description', () => {
+  it('needs no field, and null clears the description and the category', () => {
     expect(invalid(UpdateTransactionDto, {})).toEqual([]);
-    expect(invalid(UpdateTransactionDto, { description: null })).toEqual([]);
+    const cleared = { description: null, categoryId: null };
+    expect(invalid(UpdateTransactionDto, cleared)).toEqual([]);
   });
 
   it.each(['type', 'amount', 'date'])('rejects null as %s', (property) => {

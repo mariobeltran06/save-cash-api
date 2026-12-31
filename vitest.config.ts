@@ -22,6 +22,8 @@ export default defineConfig({
         'src/auth/refresh-token.store.ts',
         // Only SQL: covered by test/transactions.e2e-spec.ts.
         'src/transactions/transactions.service.ts',
+        // Only SQL: covered by test/categories.e2e-spec.ts.
+        'src/categories/categories.service.ts',
         // Only SQL: covered by test/pagination.e2e-spec.ts.
         'src/common/pagination/paginate.ts',
         'src/common/pagination/api-page.decorator.ts',

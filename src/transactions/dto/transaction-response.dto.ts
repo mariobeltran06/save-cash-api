@@ -1,5 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transaction, TransactionType } from '../transaction.entity.js';
+import { CategorySummaryDto } from '../../categories/dto/category-response.dto.js';
+import { TransactionType } from '../transaction-type.js';
+import { Transaction } from '../transaction.entity.js';
 
 export class TransactionResponseDto {
   @ApiProperty({
@@ -31,6 +33,13 @@ export class TransactionResponseDto {
   date!: string;
 
   @ApiProperty({
+    description: 'Su categoría; `null` si no tiene',
+    type: CategorySummaryDto,
+    nullable: true,
+  })
+  category!: CategorySummaryDto | null;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -55,10 +64,20 @@ export class TransactionResponseDto {
     type,
     amount,
     date,
+    category,
     description,
     createdAt,
     updatedAt,
   }: Transaction): TransactionResponseDto {
-    return { id, type, amount, date, description, createdAt, updatedAt };
+    return {
+      id,
+      type,
+      amount,
+      date,
+      category: category && { id: category.id, name: category.name },
+      description,
+      createdAt,
+      updatedAt,
+    };
   }
 }

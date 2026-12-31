@@ -61,6 +61,11 @@ const ApiTransactionNotFound = (): MethodDecorator =>
 
 const AMOUNT_DETAIL =
   'amount must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"';
+const INVALID_CATEGORY = {
+  summary: 'Categoría que no existe o es de otro tipo',
+  message: 'Category not found for this type',
+  code: 'INVALID_CATEGORY',
+};
 const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
 
 @ApiTags('transactions')
@@ -76,6 +81,7 @@ export class TransactionsController {
     description: `Guarda un movimiento a nombre de quien inició sesión.
 
 - El monto va como texto (\`"25.50"\`) y siempre positivo: \`type\` dice si es gasto o ingreso.
+- La categoría es opcional y debe ser del mismo tipo: las tuyas están en \`GET /api/v1/categories\`.
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
 - Repetir la petición crea otro movimiento.`,
   })
@@ -83,11 +89,14 @@ export class TransactionsController {
     description: 'Movimiento registrado',
     type: TransactionResponseDto,
   })
-  @ApiInvalidBody([
-    'type must be one of the following values: expense, income',
-    AMOUNT_DETAIL,
-    DATE_DETAIL,
-  ])
+  @ApiInvalidBody(
+    [
+      'type must be one of the following values: expense, income',
+      AMOUNT_DETAIL,
+      DATE_DETAIL,
+    ],
+    INVALID_CATEGORY,
+  )
   async create(
     @CurrentUser() user: User,
     @Body() body: CreateTransactionDto,
@@ -137,15 +146,16 @@ export class TransactionsController {
   @Patch(':id')
   @ApiOperation({
     summary: 'Corregir un gasto o un ingreso',
-    description:
-      'Cambia solo los campos que envíes. Para borrar la descripción, envía `"description": null`.',
+    description: `Cambia solo los campos que envíes. Para quitar la descripción o la categoría, envíalas como \`null\`.
+
+Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.`,
   })
   @ApiTransactionId()
   @ApiOkResponse({
     description: 'El movimiento ya corregido',
     type: TransactionResponseDto,
   })
-  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL])
+  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], INVALID_CATEGORY)
   @ApiTransactionNotFound()
   async update(
     @CurrentUser() user: User,

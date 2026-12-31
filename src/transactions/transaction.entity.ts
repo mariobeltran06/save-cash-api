@@ -9,16 +9,16 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Category } from '../categories/category.entity.js';
 import { User } from '../users/user.entity.js';
+import { TransactionType } from './transaction-type.js';
 
-export enum TransactionType {
-  Expense = 'expense',
-  Income = 'income',
-}
+export const TRANSACTION_CATEGORY_KEY = 'FK_transactions_category';
 
 /** Money that a user spent or received. */
 @Entity('transactions')
 @Index(['userId', 'date', 'id'])
+@Index(['userId', 'categoryId', 'date', 'id'])
 @Check('CHK_transactions_amount_positive', '"amount" > 0')
 export class Transaction {
   /** UUID v7: it grows with time, so it orders the transactions of one day. */
@@ -38,6 +38,26 @@ export class Transaction {
     enumName: 'transaction_type',
   })
   type!: TransactionType;
+
+  @Column({ name: 'category_id', type: 'uuid', nullable: true })
+  categoryId!: string | null;
+
+  /**
+   * The key has the owner and the type too, so PostgreSQL rejects a category of
+   * another user or type. The migration adds what TypeORM can't declare:
+   * `ON DELETE SET NULL (category_id)`, to clear only that column.
+   */
+  @ManyToOne(() => Category, { onDelete: 'SET NULL' })
+  @JoinColumn([
+    {
+      name: 'category_id',
+      referencedColumnName: 'id',
+      foreignKeyConstraintName: TRANSACTION_CATEGORY_KEY,
+    },
+    { name: 'user_id', referencedColumnName: 'userId' },
+    { name: 'type', referencedColumnName: 'type' },
+  ])
+  category!: Category | null;
 
   /** Always positive: `type` gives the sign. A string, to keep it exact. */
   @Column({ type: 'numeric', precision: 12, scale: 2 })

@@ -38,6 +38,7 @@ export function ApiError(
 /** Documents the 400 of a route with a body. `details` are from a real answer. */
 export const ApiInvalidBody = (
   details: string[],
+  ...otherExamples: ErrorExample[]
 ): MethodDecorator & ClassDecorator =>
   ApiError(
     HttpStatus.BAD_REQUEST,
@@ -55,6 +56,7 @@ export const ApiInvalidBody = (
         code: 'VALIDATION_ERROR',
         details: ['property isAdmin should not exist'],
       },
+      ...otherExamples,
     ],
   );
 
