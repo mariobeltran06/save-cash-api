@@ -44,8 +44,22 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income` menos `expense`. Es negativo (`"-50.00"`) si falta',
-    example: '1029.25',
+      'Dinero que entró por préstamos en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste',
+    example: '500.00',
+  })
+  loansIn!: string;
+
+  @ApiProperty({
+    description:
+      'Dinero que salió por préstamos en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes',
+    example: '50.00',
+  })
+  loansOut!: string;
+
+  @ApiProperty({
+    description:
+      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. Es negativo (`"-50.00"`) si falta',
+    example: '1479.25',
   })
   balance!: string;
 

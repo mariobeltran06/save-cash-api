@@ -11,7 +11,7 @@ import { LoanMovementType } from '../loan-enums.js';
 export class CreateLoanMovementDto {
   @ApiProperty({
     description:
-      '`addition` si te prestaron más dinero, `payment` si pagaste una parte',
+      '`addition` si se prestó más dinero, `payment` si se pagó una parte',
     enum: LoanMovementType,
     enumName: 'LoanMovementType',
     example: LoanMovementType.Payment,
@@ -21,12 +21,24 @@ export class CreateLoanMovementDto {
 
   @ApiProperty({
     description:
-      'Monto en dólares (USD), como texto y mayor que cero. Un pago puede ser menor o mayor que la cuota, pero no más de lo que debías ese día',
-    example: '50.00',
+      'Monto en dólares (USD), como texto y mayor que cero. Un pago puede ser menor o mayor que la cuota, pero no más de lo que se debía ese día',
+    example: '70.00',
     pattern: AMOUNT.source,
   })
   @IsAmount()
   amount!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Cuánto de `amount` va solo a capital, como texto. Baja la deuda, pero no adelanta cuotas: la próxima fecha de pago no cambia. Solo en pagos. Lo demás del pago cubre primero el interés pendiente y luego el capital',
+    type: String,
+    nullable: true,
+    example: '20.00',
+    pattern: AMOUNT.source,
+  })
+  @IsOptional()
+  @IsAmount()
+  principalAmount?: string | null;
 
   @ApiProperty({
     description:

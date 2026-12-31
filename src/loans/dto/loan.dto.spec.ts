@@ -8,7 +8,8 @@ import { LoanResponseDto } from './loan-response.dto.js';
 import { UpdateLoanDto } from './update-loan.dto.js';
 
 const VALID = {
-  person: ' Tía Rosa ',
+  direction: 'borrowed',
+  person: { firstName: ' Rosa ', lastName: 'Pérez' },
   amount: '500',
   installmentAmount: '50',
   frequency: 'monthly',
@@ -28,6 +29,11 @@ const invalid = (
 describe('CreateLoanDto', () => {
   it.each([
     {},
+    { direction: 'lent' },
+    { person: undefined, email: ' Luis@Example.com ' },
+    {
+      person: { firstName: 'Rosa', lastName: 'Pérez', relationship: 'Tía' },
+    },
     { frequency: 'daily' },
     { frequency: 'weekly' },
     { frequency: 'biweekly' },
@@ -40,9 +46,12 @@ describe('CreateLoanDto', () => {
   });
 
   it.each([
-    ['person', '  '],
-    ['person', 'a'.repeat(101)],
-    ['person', undefined],
+    ['direction', 'given'],
+    ['person', 'Rosa'],
+    ['person', { firstName: 'Rosa' }],
+    ['person', { firstName: ' ', lastName: 'Pérez' }],
+    ['person', [{ firstName: 'Rosa', lastName: 'Pérez' }]],
+    ['email', 'rosa'],
     ['amount', '0'],
     ['installmentAmount', 50],
     ['installmentAmount', undefined],
@@ -69,9 +78,12 @@ describe('UpdateLoanDto', () => {
     expect(invalid(UpdateLoanDto, cleared)).toEqual([]);
   });
 
-  it.each(Object.keys(VALID))('rejects null as %s', (property) => {
-    expect(invalid(UpdateLoanDto, { [property]: null })).toEqual([property]);
-  });
+  it.each(Object.keys(VALID).filter((key) => key !== 'person'))(
+    'rejects null as %s',
+    (property) => {
+      expect(invalid(UpdateLoanDto, { [property]: null })).toEqual([property]);
+    },
+  );
 });
 
 describe('CreateLoanMovementDto', () => {
@@ -84,6 +96,7 @@ describe('CreateLoanMovementDto', () => {
   });
 
   it.each([
+    ['principalAmount', '0'],
     ['type', 'expense'],
     ['amount', '-5'],
     ['date', undefined],
@@ -99,6 +112,11 @@ describe('LoanResponseDto', () => {
     LoanResponseDto.from(
       Object.assign(new Loan(), {
         amount: '500.00',
+        prepaidPrincipal: '0.00',
+        remainingPrincipal: '500.00',
+        firstName: 'Rosa',
+        lastName: 'Pérez',
+        relationship: null,
         addedAmount: '0.00',
         interestRate: '0.00',
         interestPeriod: null,
@@ -140,8 +158,17 @@ describe('LoanResponseDto', () => {
     expect(respond({ paidAmount }).nextPaymentDate).toBe(date);
   });
 
+  it('keeps the next payment date after paying only principal', () => {
+    const loan = { paidAmount: '70.00', prepaidPrincipal: '20.00' };
+    expect(respond(loan).nextPaymentDate).toBe('2026-02-28');
+    const principal = { paidAmount: '70.00', prepaidPrincipal: '70.00' };
+    expect(respond(principal).nextPaymentDate).toBe('2026-01-31');
+  });
+
   it('is paid when nothing is left', () => {
-    expect(respond({ paidAmount: '500.00' })).toMatchObject({
+    expect(
+      respond({ paidAmount: '500.00', remainingPrincipal: '0.00' }),
+    ).toMatchObject({
       remainingAmount: '0.00',
       status: 'paid',
     });

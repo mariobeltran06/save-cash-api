@@ -133,6 +133,7 @@ export class TransactionsController {
 
 - El balance arrastra lo que sobró o faltó en todos los meses anteriores, que llega aparte en \`previousBalance\`.
 - Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
+- Los préstamos también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,

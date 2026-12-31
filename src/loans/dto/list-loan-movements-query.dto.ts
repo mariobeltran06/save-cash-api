@@ -6,7 +6,7 @@ import { LoanMovementType } from '../loan-enums.js';
 export class ListLoanMovementsQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description:
-      'Solo lo que te prestaron de más (`addition`) o solo los pagos (`payment`). Sin él llegan los dos',
+      'Solo el dinero prestado después (`addition`) o solo los pagos (`payment`). Sin él llegan los dos',
     enum: LoanMovementType,
     enumName: 'LoanMovementType',
   })

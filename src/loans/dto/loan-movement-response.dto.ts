@@ -12,7 +12,7 @@ export class LoanMovementResponseDto {
 
   @ApiProperty({
     description:
-      '`addition` si te prestaron más dinero, `payment` si pagaste una parte',
+      '`addition` si se prestó más dinero, `payment` si se pagó una parte',
     enum: LoanMovementType,
     enumName: 'LoanMovementType',
     example: LoanMovementType.Payment,
@@ -21,14 +21,20 @@ export class LoanMovementResponseDto {
 
   @ApiProperty({
     description: 'Monto en dólares (USD), como texto con 2 decimales',
-    example: '50.00',
+    example: '70.00',
   })
   amount!: string;
 
   @ApiProperty({
+    description: 'Cuánto del pago fue solo a capital',
+    example: '20.00',
+  })
+  principalAmount!: string;
+
+  @ApiProperty({
     description:
-      'Cuánto pagaste por encima de la cuota acordada en ese momento; `"0.00"` si no pagaste de más',
-    example: '0.00',
+      'Cuánto se pagó por encima de la cuota acordada en ese momento; `"0.00"` si no se pagó de más',
+    example: '20.00',
   })
   extraAmount!: string;
 
@@ -57,11 +63,21 @@ export class LoanMovementResponseDto {
     id,
     type,
     amount,
+    principalAmount,
     extraAmount,
     date,
     description,
     createdAt,
   }: LoanMovement): LoanMovementResponseDto {
-    return { id, type, amount, extraAmount, date, description, createdAt };
+    return {
+      id,
+      type,
+      amount,
+      principalAmount,
+      extraAmount,
+      date,
+      description,
+      createdAt,
+    };
   }
 }

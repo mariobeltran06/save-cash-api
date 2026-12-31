@@ -10,7 +10,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../users/user.entity.js';
-import { InterestPeriod, LoanFrequency } from './loan-enums.js';
+import { InterestPeriod, LoanDirection, LoanFrequency } from './loan-enums.js';
 
 export const LOAN_PAYMENT_DATE_CHECK = 'CHK_loans_first_payment_after_date';
 export const LOAN_INTEREST_PERIOD_CHECK = 'CHK_loans_interest_period';
@@ -19,7 +19,7 @@ export const LOAN_INTEREST_PERIOD_CHECK = 'CHK_loans_interest_period';
 export const LOAN_BALANCE =
   '("amount" + "added_amount" + "interest_amount" - "paid_amount")';
 
-/** Money that a relative lent to the user. */
+/** Money lent between the user and someone else. Only the user sees it. */
 @Entity('loans')
 @Index(['userId', 'date', 'id'])
 @Check('CHK_loans_amount_positive', '"amount" > 0')
@@ -29,6 +29,10 @@ export const LOAN_BALANCE =
 )
 @Check('CHK_loans_installment_positive', '"installment_amount" > 0')
 @Check('CHK_loans_balance_not_negative', `${LOAN_BALANCE} >= 0`)
+@Check(
+  'CHK_loans_counterparty',
+  'num_nonnulls("email", "first_name") = 1 AND num_nonnulls("first_name", "last_name") <> 1',
+)
 @Check(LOAN_PAYMENT_DATE_CHECK, '"first_payment_date" >= "date"')
 export class Loan {
   /** UUID v7: it grows with time, so it orders the loans of one day. */
@@ -42,11 +46,23 @@ export class Loan {
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
-  /** Who lent the money. */
-  @Column({ type: 'varchar', length: 100 })
-  person!: string;
+  @Column({ type: 'enum', enum: LoanDirection, enumName: 'loan_direction' })
+  direction!: LoanDirection;
 
-  /** What was borrowed at first. */
+  /** The other side, when it had an account at the time. Else, its name. */
+  @Column({ type: 'varchar', length: 254, nullable: true })
+  email!: string | null;
+
+  @Column({ name: 'first_name', type: 'varchar', length: 100, nullable: true })
+  firstName!: string | null;
+
+  @Column({ name: 'last_name', type: 'varchar', length: 100, nullable: true })
+  lastName!: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  relationship!: string | null;
+
+  /** What was lent at first. */
   @Column({ type: 'numeric', precision: 12, scale: 2 })
   amount!: string;
 
@@ -72,6 +88,25 @@ export class Loan {
     default: 0,
   })
   paidAmount!: string;
+
+  /** The part of `paidAmount` that didn't count as installments. */
+  @Column({
+    name: 'prepaid_principal',
+    type: 'numeric',
+    precision: 20,
+    scale: 2,
+    default: 0,
+  })
+  prepaidPrincipal!: string;
+
+  /** What is owed without interest. */
+  @Column({
+    name: 'remaining_principal',
+    type: 'numeric',
+    precision: 20,
+    scale: 2,
+  })
+  remainingPrincipal!: string;
 
   /** The interest charged until `settledOn`. The later one isn't stored. */
   @Column({

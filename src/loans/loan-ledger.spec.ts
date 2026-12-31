@@ -9,11 +9,12 @@ const LOAN = {
   interestPeriod: InterestPeriod.Monthly,
   date: '2026-01-31',
 };
-const move = (type: LoanMovementType, amount: string, date: string) => ({
-  type,
-  amount,
-  date,
-});
+const move = (
+  type: LoanMovementType,
+  amount: string,
+  date: string,
+  principalAmount = '0.00',
+) => ({ type, amount, date, principalAmount });
 
 const interestOn = (day: string, change = {}) => {
   const loan = { ...LOAN, ...change };
@@ -67,6 +68,9 @@ describe('settle', () => {
     expect(sums).toEqual({
       addedAmount: '100.00',
       paidAmount: '330.00',
+      prepaidPrincipal: '0.00',
+      // 500 - 200 - (130 - 30 of interest) + 100.
+      remainingPrincipal: '300.00',
       interestAmount: '30.00',
       settledOn: '2026-03-01',
     });
@@ -96,5 +100,22 @@ describe('settle', () => {
         remaining: 0n,
       },
     );
+  });
+
+  it('covers the interest before the principal, unless told otherwise', () => {
+    // 50 of interest are owed that day.
+    const pay = (amount: string, principal?: string) =>
+      settle(LOAN, [move(Payment, amount, '2026-02-28', principal)]);
+    expect(pay('30.00')).toMatchObject({ remainingPrincipal: '500.00' });
+    expect(pay('70.00')).toMatchObject({ remainingPrincipal: '480.00' });
+    expect(pay('70.00', '70.00')).toMatchObject({
+      prepaidPrincipal: '70.00',
+      remainingPrincipal: '430.00',
+    });
+    expect(pay('550.00', '500.00')).toMatchObject({
+      remainingPrincipal: '0.00',
+    });
+    // It fits in the debt, but not in the principal.
+    expect(pay('500.01', '500.01')).toBeNull();
   });
 });

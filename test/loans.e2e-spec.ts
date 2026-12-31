@@ -12,6 +12,7 @@ import { LoanMovementResponseDto } from '../src/loans/dto/loan-movement-response
 import { LoanResponseDto } from '../src/loans/dto/loan-response.dto.js';
 import {
   InterestPeriod,
+  LoanDirection,
   LoanFrequency,
   LoanMovementType,
 } from '../src/loans/loan-enums.js';
@@ -21,8 +22,10 @@ import { User } from '../src/users/user.entity.js';
 
 const PATH = '/api/v1/loans';
 const UNKNOWN = '/019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
+const ROSA = { firstName: 'Rosa', lastName: 'Pérez' };
 const CAR = {
-  person: 'Tía Rosa',
+  direction: LoanDirection.Borrowed,
+  person: ROSA,
   amount: '500',
   interestRate: '10',
   interestPeriod: InterestPeriod.Monthly,
@@ -98,13 +101,16 @@ describe('Loans (e2e)', () => {
   });
 
   it('records, reads, corrects and deletes a loan', async () => {
-    const created = await send('post', '', { ...CAR, person: ' Tía Rosa ' });
+    const person = { ...ROSA, firstName: ' Rosa ', relationship: 'Tía' };
+    const created = await send('post', '', { ...CAR, person });
     expect(created.status).toBe(201);
     const loan = dataOf(created);
     // The exact body: no owner.
     expect(loan).toEqual({
       id: expect.any(String) as string,
-      person: 'Tía Rosa',
+      direction: 'borrowed',
+      person: { ...ROSA, relationship: 'Tía' },
+      email: null,
       amount: '500.00',
       addedAmount: '0.00',
       interestRate: '10.00',
@@ -113,6 +119,8 @@ describe('Loans (e2e)', () => {
       totalAmount: '550.00',
       paidAmount: '0.00',
       remainingAmount: '550.00',
+      remainingPrincipal: '500.00',
+      remainingInterest: '50.00',
       status: 'pending',
       installmentAmount: '50.00',
       frequency: 'monthly',
@@ -128,7 +136,7 @@ describe('Loans (e2e)', () => {
     const changes = { amount: '600', interestRate: null, frequency: 'weekly' };
     const corrected = dataOf(await send('patch', path, changes));
     expect(corrected).toMatchObject({
-      person: 'Tía Rosa',
+      person: { ...ROSA, relationship: 'Tía' },
       totalAmount: '600.00',
       interestRate: '0.00',
       frequency: 'weekly',
@@ -160,6 +168,7 @@ describe('Loans (e2e)', () => {
       id: expect.any(String) as string,
       type: 'payment',
       amount: '50.10',
+      principalAmount: '0.00',
       extraAmount: '0.10',
       date: '2026-01-31',
       description: null,
@@ -253,18 +262,88 @@ describe('Loans (e2e)', () => {
     });
   });
 
-  it('filters by what is left to pay', async () => {
-    await service.create(ana.id, { ...CAR, person: 'pending' });
-    const paid = await service.create(ana.id, { ...CAR, person: 'paid' });
+  it('filters by who owes and by what is left to pay', async () => {
+    const record = (firstName: string, direction: LoanDirection) =>
+      service.create(ana.id, {
+        ...CAR,
+        direction,
+        person: { ...ROSA, firstName },
+      });
+    await record('owed by Ana', LoanDirection.Borrowed);
+    await record('owed to Ana', LoanDirection.Lent);
+    const paid = await record('paid', LoanDirection.Borrowed);
     await service.addMovement(ana.id, paid.id, { ...PAYMENT, amount: '500' });
     const people = async (query: string) =>
       dataOf<LoanResponseDto[]>(await send('get', query))
-        .map(({ person }) => person)
+        .map(({ person }) => person?.firstName)
         .sort();
 
-    expect(await people('')).toEqual(['paid', 'pending']);
+    expect(await people('')).toEqual(['owed by Ana', 'owed to Ana', 'paid']);
+    expect(await people('?direction=lent')).toEqual(['owed to Ana']);
     expect(await people('?status=paid')).toEqual(['paid']);
-    expect(await people('?status=pending')).toEqual(['pending']);
+    expect(await people('?direction=borrowed&status=pending')).toEqual([
+      'owed by Ana',
+    ]);
+  });
+
+  it('lends to another user by email, who does not see it', async () => {
+    const toLuis = {
+      ...CAR,
+      direction: LoanDirection.Lent,
+      person: undefined,
+      email: ' Luis@Example.com',
+    };
+    const loan = dataOf(await send('post', '', toLuis));
+    expect(loan).toMatchObject({
+      direction: 'lent',
+      person: null,
+      email: 'luis@example.com',
+    });
+    expect(await send('get', '', undefined, luisToken)).toMatchObject({
+      body: { data: [] },
+    });
+    // A person takes the place of the email.
+    expect(
+      dataOf(await send('patch', `/${loan.id}`, { person: ROSA })),
+    ).toMatchObject({ person: { ...ROSA, relationship: null }, email: null });
+  });
+
+  it('sends the extra to the principal without moving the next date', async () => {
+    const { id } = await service.create(ana.id, CAR);
+    const paid = await send('post', `/${id}/movements`, {
+      ...PAYMENT,
+      amount: '150',
+      principalAmount: '100',
+    });
+    expect(dataOf<LoanMovementResponseDto>(paid)).toMatchObject({
+      amount: '150.00',
+      principalAmount: '100.00',
+      extraAmount: '100.00',
+    });
+    // One installment is covered, not three. 10 % of 350 on 02-10.
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      remainingPrincipal: '350.00',
+      remainingInterest: '35.00',
+      nextPaymentDate: '2026-02-28',
+    });
+  });
+
+  it('pays off the whole debt', async () => {
+    const { id } = await service.create(ana.id, CAR);
+    await service.addMovement(ana.id, id, { ...PAYMENT, amount: '50' });
+    const paid = await send('post', `/${id}/payoff`, { date: '2026-02-15' });
+    expect(paid.status).toBe(201);
+    // 450 and its 10 % of 02-10.
+    expect(dataOf<LoanMovementResponseDto>(paid)).toMatchObject({
+      type: 'payment',
+      amount: '495.00',
+      date: '2026-02-15',
+    });
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      remainingAmount: '0.00',
+      remainingPrincipal: '0.00',
+      status: 'paid',
+    });
   });
 
   it('hides the loans and movements of other users', async () => {
@@ -283,6 +362,7 @@ describe('Loans (e2e)', () => {
       await as('delete', `/${id}`),
       await as('get', `/${id}/movements`),
       await as('post', `/${id}/movements`, PAYMENT),
+      await as('post', `/${id}/payoff`, { date: '2026-02-15' }),
       await as('delete', `/${id}/movements/${movement.id}`),
       // Her own payment, but through another loan.
       await send('delete', `/${other.id}/movements/${movement.id}`),
@@ -302,12 +382,48 @@ describe('Loans (e2e)', () => {
     const { id } = await service.create(ana.id, CAR);
     await service.addMovement(ana.id, id, PAYMENT);
     const wrong = { amount: 25.5, date: '15/01/2026' };
-    const invalid = { ...CAR, ...wrong, frequency: 'yearly' };
+    const invalid = { ...CAR, ...wrong, frequency: 'yearly', direction: 'x' };
     const early = { firstPaymentDate: '2026-01-09' };
     // The largest amount: it must not overflow the column.
     const huge = { ...PAYMENT, amount: '9999999999.99' };
 
+    const settled = await service.create(ana.id, CAR);
+    await service.payOff(ana.id, settled.id, { date: '2026-01-31' });
+    const payOff = (loan: string, date: string) =>
+      send('post', `/${loan}/payoff`, { date });
+    const byEmail = (email: string) =>
+      send('post', '', { ...CAR, person: undefined, email });
+    const tooMuchPrincipal = { ...PAYMENT, principalAmount: '50.11' };
+
     const answers = [
+      ['', 'post', 400, await byEmail('nobody@example.com')],
+      ['', 'post', 400, await byEmail('ana@example.com')],
+      ['', 'post', 400, await send('post', '', { ...CAR, person: undefined })],
+      [
+        '/{id}',
+        'patch',
+        400,
+        await send('patch', `/${id}`, {
+          person: ROSA,
+          email: 'luis@example.com',
+        }),
+      ],
+      [
+        '/{id}/movements',
+        'post',
+        400,
+        await send('post', `/${id}/movements`, tooMuchPrincipal),
+      ],
+      ['/{id}/payoff', 'post', 400, await payOff(id, '15/01/2026')],
+      ['/{id}/payoff', 'post', 400, await payOff(id, '2026-01-09')],
+      ['/{id}/payoff', 'post', 400, await payOff(id, '2026-01-20')],
+      ['/{id}/payoff', 'post', 400, await payOff(settled.id, '2026-02-15')],
+      [
+        '/{id}/payoff',
+        'post',
+        404,
+        await payOff(UNKNOWN.slice(1), '2026-02-15'),
+      ],
       ['', 'post', 400, await send('post', '', invalid)],
       ['', 'post', 400, await send('post', '', { ...CAR, isAdmin: 1 })],
       ['', 'post', 400, await send('post', '', { ...CAR, ...early })],

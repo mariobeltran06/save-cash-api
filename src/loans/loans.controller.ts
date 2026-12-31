@@ -18,6 +18,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { minutes, Throttle } from '@nestjs/throttler';
 import {
   ApiError,
   ApiInvalidBody,
@@ -33,6 +34,7 @@ import { CreateLoanDto } from './dto/create-loan.dto.js';
 import { ListLoanMovementsQueryDto } from './dto/list-loan-movements-query.dto.js';
 import { ListLoansQueryDto } from './dto/list-loans-query.dto.js';
 import { LoanMovementResponseDto } from './dto/loan-movement-response.dto.js';
+import { LoanPayoffDto } from './dto/loan-payoff.dto.js';
 import { LoanResponseDto } from './dto/loan-response.dto.js';
 import { UpdateLoanDto } from './dto/update-loan.dto.js';
 import {
@@ -86,6 +88,19 @@ const INVALID_MOVEMENT_DATE = {
   message: 'A movement is before the loan date',
   code: 'INVALID_MOVEMENT_DATE',
 };
+const INVALID_COUNTERPARTY = {
+  summary: 'Faltan `person` y `email`, van los dos o el correo es el tuyo',
+  message: 'Send the person or the email of someone else',
+  code: 'INVALID_COUNTERPARTY',
+};
+const USER_NOT_FOUND = {
+  summary: 'Nadie tiene una cuenta con ese correo',
+  message: 'No other user has that email',
+  code: 'USER_NOT_FOUND',
+};
+/** These routes tell whether an email has an account. */
+const EMAIL_LIMIT = { default: { limit: 10, ttl: minutes(1) } };
+
 const LOAN_BELOW_PAID = {
   message: 'Loan total is less than what was already paid',
   code: 'LOAN_BELOW_PAID',
@@ -99,15 +114,19 @@ export class LoansController {
   constructor(private readonly loans: LoansService) {}
 
   @Post()
+  @Throttle(EMAIL_LIMIT)
   @ApiOperation({
-    summary: 'Registrar un préstamo familiar',
+    summary: 'Registrar un préstamo',
     description: `Guarda un préstamo a nombre de quien inició sesión.
 
-- Indica quién te prestó, cuánto, el monto de la cuota, cada cuánto se paga y el día de la primera.
+- \`direction\` dice quién debe: \`borrowed\` si te prestaron a ti, \`lent\` si tú prestaste.
+- La otra persona va en \`person\` (nombre, apellido y parentesco) o, si tiene cuenta, en \`email\`. Con \`email\` no se le avisa ni ve el préstamo.
+- Indica también cuánto se prestó, el monto de la cuota, cada cuánto se paga y el día de la primera.
 - El interés es opcional. Si lo hay, \`interestPeriod\` dice si el porcentaje es mensual o anual.
-- Cada mes, el día del préstamo, el interés se suma a la deuda y se calcula sobre lo que aún debes. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
-- Los pagos, y lo que te presten después, van en \`POST /api/v1/loans/{id}/movements\`.
-- No crea un ingreso ni un gasto, y no cambia el balance.
+- Cada mes, el día del préstamo, el interés se suma a la deuda y se calcula sobre lo que aún se debe. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
+- Los pagos, y el dinero que se preste después, van en \`POST /api/v1/loans/{id}/movements\`.
+- No crea un ingreso ni un gasto, pero sí cambia el balance: lo que te prestan suma y lo que prestas resta.
+- Máximo 10 peticiones por minuto.
 - Repetir la petición crea otro préstamo.`,
   })
   @ApiCreatedResponse({
@@ -116,12 +135,15 @@ export class LoansController {
   })
   @ApiInvalidBody(
     [
+      'direction must be one of the following values: borrowed, lent',
       AMOUNT_DETAIL,
       'frequency must be one of the following values: daily, weekly, biweekly, monthly',
       DATE_DETAIL,
     ],
     INVALID_PAYMENT_DATE,
     INTEREST_PERIOD_REQUIRED,
+    INVALID_COUNTERPARTY,
+    USER_NOT_FOUND,
   )
   async create(
     @CurrentUser() user: User,
@@ -135,11 +157,11 @@ export class LoansController {
 
   @Get()
   @ApiOperation({
-    summary: 'Listar mis préstamos familiares',
+    summary: 'Listar mis préstamos',
     description: `Devuelve los préstamos de quien inició sesión, por páginas. Van por fecha, del más reciente al más antiguo; los del mismo día, del último registrado al primero.
 
-- Para ver solo los que aún debes: \`?status=pending\`.
-- Al pasar de página, repite el mismo filtro.`,
+- Los filtros se pueden combinar. Por ejemplo, lo que aún te deben: \`?direction=lent&status=pending\`.
+- Al pasar de página, repite los mismos filtros.`,
   })
   @ApiPage(LoanResponseDto, 'Una página de préstamos')
   async list(
@@ -153,7 +175,7 @@ export class LoansController {
 
   @Get(':id')
   @ApiOperation({
-    summary: 'Ver un préstamo familiar',
+    summary: 'Ver un préstamo',
     description:
       'Devuelve un préstamo de quien inició sesión, con el total, lo pagado, lo que falta y la próxima fecha de pago. Sus movimientos están en `GET /api/v1/loans/{id}/movements`.',
   })
@@ -168,11 +190,12 @@ export class LoansController {
   }
 
   @Patch(':id')
+  @Throttle(EMAIL_LIMIT)
   @ApiOperation({
-    summary: 'Corregir un préstamo familiar',
-    description: `Cambia solo los campos que envíes. Para quitar el interés o la descripción, envíalos como \`null\`. Si cambias el monto, el interés o la fecha, la deuda se recalcula desde el inicio.
+    summary: 'Corregir un préstamo',
+    description: `Cambia solo los campos que envíes. Para quitar el interés o la descripción, envíalos como \`null\`. Si cambias el monto, el interés o la fecha, la deuda se recalcula desde el inicio. Para cambiar a la otra persona, envía \`person\` completo o \`email\`: uno reemplaza al otro. Máximo 10 peticiones por minuto.
 
-El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o que te prestaron más, no cambies el monto: usa \`POST /api/v1/loans/{id}/movements\`.`,
+El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o que se prestó más dinero, no cambies el monto: usa \`POST /api/v1/loans/{id}/movements\`.`,
   })
   @ApiLoanId()
   @ApiOkResponse({
@@ -183,6 +206,8 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
     [AMOUNT_DETAIL, DATE_DETAIL],
     INVALID_PAYMENT_DATE,
     INTEREST_PERIOD_REQUIRED,
+    INVALID_COUNTERPARTY,
+    USER_NOT_FOUND,
     {
       summary: 'Hay movimientos anteriores a la fecha nueva',
       ...INVALID_MOVEMENT_DATE,
@@ -206,7 +231,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Eliminar un préstamo familiar',
+    summary: 'Eliminar un préstamo',
     description:
       'Lo borra para siempre, junto con sus movimientos. Si ya se pagó no hace falta eliminarlo: queda como `paid`.',
   })
@@ -220,12 +245,13 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
   @Post(':id/movements')
   @ApiOperation({
     summary: 'Registrar un pago o más dinero prestado',
-    description: `Con \`payment\` baja lo que debes. Con \`addition\` sube la deuda, porque te prestaron más.
+    description: `Con \`payment\` baja la deuda. Con \`addition\` sube, porque se prestó más dinero. Sirve igual si debes tú o si te deben a ti.
 
-- Un pago no puede ser mayor que lo que debías ese día. Cuando no falta nada, el préstamo pasa a \`paid\`.
-- Si pagas más que la cuota, \`extraAmount\` guarda cuánto diste de más.
+- Un pago no puede ser mayor que lo que se debía ese día. Cuando no falta nada, el préstamo pasa a \`paid\`.
+- Si se paga más que la cuota, \`extraAmount\` guarda cuánto fue de más. Ese extra adelanta cuotas, salvo que lo mandes solo a capital con \`principalAmount\`: con una cuota de $50.00, un pago de $70.00 con \`"principalAmount": "20.00"\`.
+- Para cancelar toda la deuda, usa \`POST /api/v1/loans/{id}/payoff\`.
 - El interés del mes se cobra antes que los movimientos de ese mismo día.
-- Si te prestan más en un préstamo ya pagado, vuelve a \`pending\`.
+- Si se presta más en un préstamo ya pagado, vuelve a \`pending\`.
 - Repetir la petición registra otro movimiento.`,
   })
   @ApiLoanId()
@@ -240,11 +266,16 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       DATE_DETAIL,
     ],
     {
-      summary: 'Pago mayor que lo que falta',
+      summary: 'Pago mayor que lo que falta, o más a capital que el capital',
       message: 'Payment is more than what is left to pay',
       code: 'PAYMENT_EXCEEDS_LOAN',
     },
     { summary: 'Fecha anterior al préstamo', ...INVALID_MOVEMENT_DATE },
+    {
+      summary: 'Más a capital que el pago, o no es un pago',
+      message: 'Principal amount must be part of a payment',
+      code: 'INVALID_PRINCIPAL_AMOUNT',
+    },
   )
   @ApiLoanNotFound()
   async addMovement(
@@ -257,11 +288,48 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
     );
   }
 
+  @Post(':id/payoff')
+  @ApiOperation({
+    summary: 'Cancelar la deuda total',
+    description: `Registra un pago por todo lo que se debe en \`date\`, con el interés cobrado hasta ese día, y el préstamo queda como \`paid\`. No hace falta enviar el monto: la respuesta lo trae.
+
+Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{movementId}\`.`,
+  })
+  @ApiLoanId()
+  @ApiCreatedResponse({
+    description: 'El pago que canceló la deuda',
+    type: LoanMovementResponseDto,
+  })
+  @ApiInvalidBody(
+    [DATE_DETAIL],
+    {
+      summary: 'Ya no se debía nada ese día',
+      message: 'Nothing is owed on that date',
+      code: 'LOAN_ALREADY_PAID',
+    },
+    { summary: 'Fecha anterior al préstamo', ...INVALID_MOVEMENT_DATE },
+    {
+      summary: 'Hay pagos posteriores a esa fecha',
+      message: 'Payment is more than what is left to pay',
+      code: 'PAYMENT_EXCEEDS_LOAN',
+    },
+  )
+  @ApiLoanNotFound()
+  async payOff(
+    @CurrentUser() user: User,
+    @LoanId() id: string,
+    @Body() body: LoanPayoffDto,
+  ): Promise<LoanMovementResponseDto> {
+    return LoanMovementResponseDto.from(
+      await this.loans.payOff(user.id, id, body),
+    );
+  }
+
   @Get(':id/movements')
   @ApiOperation({
     summary: 'Listar los movimientos de un préstamo',
     description:
-      'Devuelve los pagos y lo que te prestaron de más, por páginas y por fecha, del más reciente al más antiguo; los del mismo día, del último registrado al primero.',
+      'Devuelve los pagos y el dinero prestado después, por páginas y por fecha, del más reciente al más antiguo; los del mismo día, del último registrado al primero.',
   })
   @ApiLoanId()
   @ApiPage(LoanMovementResponseDto, 'Una página de movimientos')

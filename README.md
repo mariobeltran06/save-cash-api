@@ -67,7 +67,9 @@ El resumen del mes suma en SQL y responde así:
   "previousBalance": "150.00",
   "income": "1200.00",
   "expense": "320.75",
-  "balance": "1029.25",
+  "loansIn": "500.00",
+  "loansOut": "50.00",
+  "balance": "1479.25",
   "expensesByCategory": [
     { "category": { "id": "…", "name": "Alimentación" }, "total": "300.75" },
     { "category": null, "total": "20.00" }
@@ -76,7 +78,8 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
-- `balance` es `previousBalance` más `income` menos `expense`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
+- `loansIn` es lo que entró por préstamos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
 
@@ -95,20 +98,22 @@ El resumen del mes suma en SQL y responde así:
 
 ## Préstamos familiares
 
-| Ruta (`/api/v1`)                          | Qué hace                                                              |
-| ----------------------------------------- | --------------------------------------------------------------------- |
-| `POST /loans`                             | Registra un préstamo que le hicieron al usuario                       |
-| `GET /loans`                              | Lista los suyos; filtro `status` (`pending` o `paid`), con paginación |
-| `GET /loans/:id`                          | Muestra uno, con el total, lo que falta y la próxima fecha de pago    |
-| `PATCH /loans/:id`                        | Cambia los campos enviados                                            |
-| `DELETE /loans/:id`                       | Lo elimina para siempre, con sus movimientos                          |
-| `POST /loans/:id/movements`               | Registra un pago (`payment`) o más dinero prestado (`addition`)       |
-| `GET /loans/:id/movements`                | Los lista; filtro `type`, con paginación                              |
-| `DELETE /loans/:id/movements/:movementId` | Elimina uno y recalcula la deuda                                      |
+| Ruta (`/api/v1`)                          | Qué hace                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `POST /loans`                             | Registra un préstamo recibido (`borrowed`) o dado (`lent`)         |
+| `GET /loans`                              | Lista los suyos; filtros `direction` y `status`, con paginación    |
+| `GET /loans/:id`                          | Muestra uno, con el total, lo que falta y la próxima fecha de pago |
+| `PATCH /loans/:id`                        | Cambia los campos enviados                                         |
+| `DELETE /loans/:id`                       | Lo elimina para siempre, con sus movimientos                       |
+| `POST /loans/:id/movements`               | Registra un pago (`payment`) o más dinero prestado (`addition`)    |
+| `POST /loans/:id/payoff`                  | Cancela la deuda: registra un pago por todo lo que se debe         |
+| `GET /loans/:id/movements`                | Los lista; filtro `type`, con paginación                           |
+| `DELETE /loans/:id/movements/:movementId` | Elimina uno y recalcula la deuda                                   |
 
 ```json
 {
-  "person": "Tía Rosa",
+  "direction": "borrowed",
+  "person": { "firstName": "Rosa", "lastName": "Pérez", "relationship": "Tía" },
   "amount": "500.00",
   "interestRate": "10",
   "interestPeriod": "monthly",
@@ -120,14 +125,17 @@ El resumen del mes suma en SQL y responde así:
 }
 ```
 
+- La otra persona va en `person`, o en `email` si tiene cuenta. Nadie más que el usuario ve el préstamo, y a la otra persona no se le avisa.
+- El correo debe ser exacto. Como la respuesta dice si existe la cuenta, crear y corregir préstamos se limita a 10 peticiones por minuto.
 - `frequency` es `daily`, `weekly`, `biweekly` (quincenal) o `monthly`. `interestRate` y `description` son opcionales; con interés, `interestPeriod` es obligatorio.
 - El interés se cobra cada mes, el día del préstamo, sobre todo lo que aún se debe, incluido el interés sin pagar. `interestPeriod` dice si el porcentaje es `monthly` o `yearly`; el anual se cobra en doceavos. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
 - Hoy es el día de El Salvador (`src/common/today.ts`).
-- `extraAmount`, en cada pago, es lo que pasó de la cuota acordada en ese momento.
+- `extraAmount`, en cada pago, es lo que pasó de la cuota acordada en ese momento. Adelanta cuotas, salvo la parte que se envíe en `principalAmount`, que baja solo el capital.
+- Un pago cubre primero el interés pendiente y luego el capital.
 - `nextPaymentDate` es la primera cuota que aún no cubre lo pagado. No depende de la fecha de hoy, así que puede estar en el pasado si el usuario va atrasado.
 - `src/loans/loan-ledger.ts` recorre los movimientos en orden y calcula las sumas. Se guardan en `loans` hasta el último movimiento, en la misma transacción que cada cambio y con la fila bloqueada; el interés posterior se calcula al leer.
 - Un movimiento no se edita: se elimina y se registra de nuevo.
-- No cuentan como ingresos ni gastos, así que no cambian el balance.
+- No son ingresos ni gastos, pero sí cambian el balance del mes (`loansIn` y `loansOut`).
 
 ## Formato de las respuestas
 
