@@ -12,6 +12,7 @@ export default defineConfig({
       exclude: [
         'src/main.ts',
         'src/configure-app.ts',
+        'src/common/openapi/**',
         'src/**/*.module.ts',
         'src/database/data-source.ts',
         'src/database/migrations/**',

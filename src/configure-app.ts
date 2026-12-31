@@ -5,11 +5,11 @@ import {
   VersioningType,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import { errorEnvelope } from './common/envelope/envelope.js';
-import { documentEnvelope } from './common/envelope/envelope.openapi.js';
+import { createOpenApiDocument } from './common/openapi/openapi.js';
 import { EnvironmentVariables, NodeEnv } from './config/env.validation.js';
 
 /** Global HTTP setup, shared by `main.ts` and the e2e tests. */
@@ -31,18 +31,10 @@ export function configureApp(app: INestApplication): void {
   app.enableShutdownHooks();
 
   if (config.get('NODE_ENV', { infer: true }) !== NodeEnv.Production) {
-    const document = SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle('Save Cash API')
-        .setDescription(
-          'Gestión de gastos e ingresos y proyecciones de ahorro e inversión',
-        )
-        .setVersion('1')
-        .addBearerAuth()
-        .build(),
-    );
-    SwaggerModule.setup('docs', app, documentEnvelope(document));
+    const document = createOpenApiDocument(app, {
+      requestsPerMinute: config.get('RATE_LIMIT_PER_MINUTE', { infer: true }),
+    });
+    SwaggerModule.setup('docs', app, document);
   }
 
   // Nest answers unknown paths only under the prefix. Last, so /docs works.
