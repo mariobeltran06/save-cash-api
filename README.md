@@ -73,6 +73,42 @@ npm run start:dev
 - La llave foránea compara categoría, usuario y tipo, así que PostgreSQL rechaza una categoría ajena o de otro tipo (`INVALID_CATEGORY`).
 - Si cambias el `type` de un movimiento sin enviar `categoryId`, queda sin categoría.
 
+## Préstamos familiares
+
+| Ruta (`/api/v1`)                          | Qué hace                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `POST /loans`                             | Registra un préstamo que le hicieron al usuario                       |
+| `GET /loans`                              | Lista los suyos; filtro `status` (`pending` o `paid`), con paginación |
+| `GET /loans/:id`                          | Muestra uno, con el total, lo que falta y la próxima fecha de pago    |
+| `PATCH /loans/:id`                        | Cambia los campos enviados                                            |
+| `DELETE /loans/:id`                       | Lo elimina para siempre, con sus movimientos                          |
+| `POST /loans/:id/movements`               | Registra un pago (`payment`) o más dinero prestado (`addition`)       |
+| `GET /loans/:id/movements`                | Los lista; filtro `type`, con paginación                              |
+| `DELETE /loans/:id/movements/:movementId` | Elimina uno y recalcula la deuda                                      |
+
+```json
+{
+  "person": "Tía Rosa",
+  "amount": "500.00",
+  "interestRate": "10",
+  "interestPeriod": "monthly",
+  "installmentAmount": "50.00",
+  "frequency": "monthly",
+  "date": "2026-01-10",
+  "firstPaymentDate": "2026-01-31",
+  "description": "Reparación del carro"
+}
+```
+
+- `frequency` es `daily`, `weekly`, `biweekly` (quincenal) o `monthly`. `interestRate` y `description` son opcionales; con interés, `interestPeriod` es obligatorio.
+- El interés se cobra cada mes, el día del préstamo, sobre todo lo que aún se debe, incluido el interés sin pagar. `interestPeriod` dice si el porcentaje es `monthly` o `yearly`; el anual se cobra en doceavos. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
+- Hoy es el día de El Salvador (`src/common/today.ts`).
+- `extraAmount`, en cada pago, es lo que pasó de la cuota acordada en ese momento.
+- `nextPaymentDate` es la primera cuota que aún no cubre lo pagado. No depende de la fecha de hoy, así que puede estar en el pasado si el usuario va atrasado.
+- `src/loans/loan-ledger.ts` recorre los movimientos en orden y calcula las sumas. Se guardan en `loans` hasta el último movimiento, en la misma transacción que cada cambio y con la fila bloqueada; el interés posterior se calcula al leer.
+- Un movimiento no se edita: se elimina y se registra de nuevo.
+- No cuentan como ingresos ni gastos, así que no cambian el balance.
+
 ## Formato de las respuestas
 
 Todas las respuestas JSON, exitosas o fallidas, tienen las mismas seis claves:

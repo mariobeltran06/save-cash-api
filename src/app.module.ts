@@ -9,6 +9,7 @@ import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { LoansModule } from './loans/loans.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     AuthModule,
     TransactionsModule,
     CategoriesModule,
+    LoansModule,
     HealthModule,
   ],
   providers: [
