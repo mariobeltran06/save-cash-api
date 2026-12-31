@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Not, Repository } from 'typeorm';
+import { EntityManager, In, Not, Repository } from 'typeorm';
+import { BankCredit } from '../bank-credits/bank-credit.entity.js';
+import { isPaid } from '../bank-credits/credit-ledger.js';
 import { violates } from '../common/database-error.js';
 import { toCents } from '../common/money.js';
 import { Page } from '../common/pagination/page.js';
@@ -86,6 +89,23 @@ export class CreditCardsService {
     return sumCards(this.cards.manager, cards, day);
   }
 
+  /** The ones that aren't paid in full, by the id of the card. */
+  async extraFinancingsOf(
+    cards: CreditCard[],
+  ): Promise<Map<string, BankCredit[]>> {
+    const financings = await this.cards.manager.findBy(BankCredit, {
+      creditCardId: In(cards.map(({ id }) => id)),
+    });
+    return new Map(
+      cards.map(({ id }) => [
+        id,
+        financings.filter(
+          (financing) => financing.creditCardId === id && !isPaid(financing),
+        ),
+      ]),
+    );
+  }
+
   async update(
     userId: string,
     id: string,
@@ -110,6 +130,12 @@ export class CreditCardsService {
     await this.cards.manager.transaction(async (manager) => {
       await lockCard(manager, userId, id);
       await keepOldRecords(manager, id);
+      // Its debt would be lost with the card.
+      if (await manager.existsBy(BankCredit, { creditCardId: id })) {
+        throw new ConflictException('Credit card has extra financings', {
+          errorCode: 'CARD_HAS_EXTRA_FINANCINGS',
+        });
+      }
       await manager.delete(CreditCard, { id });
     });
   }

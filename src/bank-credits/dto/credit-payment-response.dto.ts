@@ -56,7 +56,7 @@ export class CreditPaymentResponseDto {
 
   @ApiProperty({
     description:
-      'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/bank-credits/{id}/payments/{paymentId}/attachment`',
+      'Su comprobante; `null` si no tiene. El archivo se descarga con `GET` en la ruta de este pago, más `/attachment`',
     type: AttachmentResponseDto,
     nullable: true,
   })

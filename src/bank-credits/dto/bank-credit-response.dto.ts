@@ -6,19 +6,14 @@ import { BankCredit } from '../bank-credit.entity.js';
 import { ExtraPaymentEffect, TermUnit } from '../credit-enums.js';
 import { balanceOn, planOf, remainingTable } from '../credit-ledger.js';
 
-export class BankCreditResponseDto {
+/** What bank credits and extra financings have in common. */
+export abstract class CreditResponseDto {
   @ApiProperty({
     description: 'Identificador único del crédito',
     format: 'uuid',
     example: '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47',
   })
   id!: string;
-
-  @ApiProperty({
-    description: 'El banco que dio el crédito',
-    type: BankSummaryDto,
-  })
-  bank!: BankSummaryDto;
 
   @ApiProperty({
     description:
@@ -223,7 +218,10 @@ export class BankCreditResponseDto {
   updatedAt!: Date;
 
   /** With the interest charged until `day`. */
-  static from(credit: BankCredit, day: string): BankCreditResponseDto {
+  protected static fieldsOf(
+    credit: BankCredit,
+    day: string,
+  ): Pick<CreditResponseDto, keyof CreditResponseDto> {
     const plan = planOf(credit, credit.prepayments);
     const owed = balanceOn(credit, credit, day, plan.table);
     const table = remainingTable(credit, credit, day, plan.table);
@@ -232,7 +230,6 @@ export class BankCreditResponseDto {
     const dueAmount = due.reduce((sum, { payment }) => sum + payment, 0n);
     return {
       id: credit.id,
-      bank: { id: credit.bank.id, name: credit.bank.name },
       amount: credit.amount,
       interestRate: credit.interestRate,
       lateInterestRate: credit.lateInterestRate,
@@ -263,6 +260,23 @@ export class BankCreditResponseDto {
       description: credit.description,
       createdAt: credit.createdAt,
       updatedAt: credit.updatedAt,
+    };
+  }
+}
+
+export class BankCreditResponseDto extends CreditResponseDto {
+  @ApiProperty({
+    description: 'El banco que dio el crédito',
+    type: BankSummaryDto,
+  })
+  bank!: BankSummaryDto;
+
+  /** With the interest charged until `day`. */
+  static from(credit: BankCredit, day: string): BankCreditResponseDto {
+    if (!credit.bank) throw new Error('The bank of the credit is missing');
+    return {
+      ...this.fieldsOf(credit, day),
+      bank: { id: credit.bank.id, name: credit.bank.name },
     };
   }
 }

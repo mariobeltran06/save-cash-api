@@ -10,11 +10,13 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Bank } from '../banks/bank.entity.js';
+import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { User } from '../users/user.entity.js';
 import { ExtraPaymentEffect, TermUnit } from './credit-enums.js';
 import type { Prepayment } from './credit-ledger.js';
 
 export const CREDIT_BANK_KEY = 'FK_bank_credits_bank';
+export const CREDIT_CARD_KEY = 'FK_bank_credits_credit_card';
 export const CREDIT_PAYMENT_DATE_CHECK =
   'CHK_bank_credits_first_payment_after_date';
 export const CREDIT_TERM_CHECK = 'CHK_bank_credits_term';
@@ -24,9 +26,18 @@ export const CREDIT_INSURANCE_CHECK = 'CHK_bank_credits_insurance';
 export const CREDIT_BALANCE =
   '("remaining_principal" + "remaining_interest" + "remaining_late_interest")';
 
-/** Money that a bank lent to the user, paid every month. */
+/**
+ * Money that a bank lent to the user, paid every month: a bank credit or, if it
+ * has a credit card, an extra financing ("extrafinanciamiento") of that card.
+ */
 @Entity('bank_credits')
 @Index(['userId', 'date', 'id'])
+@Index(['creditCardId'])
+// The bank of an extra financing is the one of its card.
+@Check(
+  'CHK_bank_credits_one_lender',
+  'num_nonnulls("bank_id", "credit_card_id") = 1',
+)
 @Check('CHK_bank_credits_amount_positive', '"amount" > 0')
 // 40 years.
 @Check(
@@ -54,12 +65,27 @@ export class BankCredit {
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
-  @Column({ name: 'bank_id', type: 'varchar', length: 50 })
-  bankId!: string;
+  @Column({ name: 'bank_id', type: 'varchar', length: 50, nullable: true })
+  bankId!: string | null;
 
   @ManyToOne(() => Bank)
   @JoinColumn({ name: 'bank_id', foreignKeyConstraintName: CREDIT_BANK_KEY })
-  bank!: Bank;
+  bank!: Bank | null;
+
+  @Column({ name: 'credit_card_id', type: 'uuid', nullable: true })
+  creditCardId!: string | null;
+
+  /** With the owner too, so PostgreSQL rejects someone else's card. */
+  @ManyToOne(() => CreditCard)
+  @JoinColumn([
+    {
+      name: 'credit_card_id',
+      referencedColumnName: 'id',
+      foreignKeyConstraintName: CREDIT_CARD_KEY,
+    },
+    { name: 'user_id', referencedColumnName: 'userId' },
+  ])
+  creditCard!: CreditCard | null;
 
   /** What is owed at first, without interest. */
   @Column({ type: 'numeric', precision: 12, scale: 2 })

@@ -28,6 +28,9 @@ export default defineConfig({
         'src/loans/loans.service.ts',
         // Transactions and SQL: covered by test/bank-credits.e2e-spec.ts.
         'src/bank-credits/bank-credits.service.ts',
+        'src/bank-credits/credits.service.ts',
+        // The same: covered by test/extra-financings.e2e-spec.ts.
+        'src/extra-financings/*.service.ts',
         // Transactions and SQL: covered by test/credit-cards.e2e-spec.ts.
         'src/credit-cards/credit-cards.service.ts',
         // SQL, files and HTTP: covered by test/attachments.e2e-spec.ts.

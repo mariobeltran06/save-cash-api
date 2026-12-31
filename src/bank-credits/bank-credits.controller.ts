@@ -31,11 +31,8 @@ import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import { User } from '../users/user.entity.js';
-import {
-  BankCreditsService,
-  creditNotFound,
-  paymentNotFound,
-} from './bank-credits.service.js';
+import { BankCreditsService, creditNotFound } from './bank-credits.service.js';
+import { paymentNotFound } from './credits.service.js';
 import {
   AmortizationQueryDto,
   AmortizationResponseDto,

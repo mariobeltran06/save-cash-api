@@ -92,6 +92,7 @@ describe('CreditCardResponseDto', () => {
         miles: '0.00',
         ...sums,
       },
+      [],
       day,
     );
 

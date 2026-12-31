@@ -37,7 +37,7 @@ import {
 import { ApiRecordLock } from '../common/record-lock.js';
 import { User } from '../users/user.entity.js';
 import { CreditAttachmentsService } from './credit-attachments.service.js';
-import { paymentNotFound } from './bank-credits.service.js';
+import { paymentNotFound } from './credits.service.js';
 
 /** An id that isn't a UUID can't exist either, so it's the same 404. */
 const Id = (name: 'id' | 'paymentId'): ParameterDecorator =>

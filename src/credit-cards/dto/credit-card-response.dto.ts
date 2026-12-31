@@ -1,5 +1,8 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
+import type { BankCredit } from '../../bank-credits/bank-credit.entity.js';
+import { balanceOn, remainingTable } from '../../bank-credits/credit-ledger.js';
 import { BankSummaryDto } from '../../banks/dto/bank-response.dto.js';
+import { fromCents } from '../../common/money.js';
 import { cycleOn } from '../card-cycle.js';
 import {
   availableCredit,
@@ -98,6 +101,67 @@ export class CardRewardsDto {
   miles!: string;
 }
 
+export class CardExtraFinancingsDto {
+  @ApiProperty({
+    description: 'Cuántos hay sin cancelar',
+    type: 'integer',
+    example: 1,
+  })
+  count!: number;
+
+  @ApiProperty({
+    description: 'Lo que falta hoy para cancelarlos todos, en dólares (USD)',
+    example: '850.00',
+  })
+  remainingAmount!: string;
+
+  @ApiProperty({
+    description:
+      'Día de la cuota pendiente más antigua (`YYYY-MM-DD`). Si ya pasó, hay atraso. `null` si no se debe ninguna',
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2026-02-25',
+  })
+  nextPaymentDate!: string | null;
+
+  @ApiProperty({
+    description:
+      'Lo que toca pagar en cuotas ese día, sumando todos los extrafinanciamientos; si hay atraso, todo lo vencido hasta hoy. Es aparte de `statement`. `null` si no se debe ninguna',
+    type: String,
+    nullable: true,
+    example: '45.10',
+  })
+  nextPaymentAmount!: string | null;
+
+  static from(financings: BankCredit[], day: string): CardExtraFinancingsDto {
+    const installments = financings.flatMap((financing) =>
+      remainingTable(financing, financing, day),
+    );
+    const [first] = installments.map(({ date }) => date).sort();
+    const until = first !== undefined && first > day ? first : day;
+    return {
+      count: financings.length,
+      remainingAmount: fromCents(
+        financings.reduce(
+          (sum, financing) =>
+            sum + balanceOn(financing, financing, day).remaining,
+          0n,
+        ),
+      ),
+      nextPaymentDate: first ?? null,
+      nextPaymentAmount:
+        first === undefined
+          ? null
+          : fromCents(
+              installments
+                .filter(({ date }) => date <= until)
+                .reduce((sum, { payment }) => sum + payment, 0n),
+            ),
+    };
+  }
+}
+
 export class CreditCardResponseDto {
   @ApiProperty({
     description:
@@ -150,6 +214,13 @@ export class CreditCardResponseDto {
     type: CardStatementDto,
   })
   statement!: CardStatementDto;
+
+  @ApiProperty({
+    description:
+      'Los extrafinanciamientos de esta tarjeta que aún se deben. No están en `balance` ni en `statement`, y no usan `creditLimit`: se consultan y se pagan en `/extra-financings`',
+    type: CardExtraFinancingsDto,
+  })
+  extraFinancings!: CardExtraFinancingsDto;
 
   @ApiProperty({
     description:
@@ -282,6 +353,7 @@ export class CreditCardResponseDto {
   static from(
     card: CreditCard,
     sums: CardSums,
+    financings: BankCredit[],
     day: string,
   ): CreditCardResponseDto {
     const cycle = cycleOn(card, day);
@@ -299,6 +371,7 @@ export class CreditCardResponseDto {
         dueDate: cycle.dueDate,
         ...statement,
       },
+      extraFinancings: CardExtraFinancingsDto.from(financings, day),
       estimatedCharges: estimateCharges(
         card,
         statement,

@@ -8,6 +8,8 @@ export interface CardCycle {
   dueDate: string;
   /** The last day of the statement that is open now. */
   nextClosingDate: string;
+  /** When that one will have to be paid. */
+  nextDueDate: string;
 }
 
 /** The statements of a card around a day (`YYYY-MM-DD`). */
@@ -22,12 +24,16 @@ export function cycleOn(
       .slice(0, 10);
 
   const last = dateOf(0, closingDay) < day ? 0 : -1;
-  const lastClosingDate = dateOf(last, closingDay);
-  const sameMonth = dateOf(last, paymentDay);
+  const dueDateOf = (offset: number): string => {
+    const sameMonth = dateOf(offset, paymentDay);
+    return sameMonth > dateOf(offset, closingDay)
+      ? sameMonth
+      : dateOf(offset + 1, paymentDay);
+  };
   return {
-    lastClosingDate,
-    dueDate:
-      sameMonth > lastClosingDate ? sameMonth : dateOf(last + 1, paymentDay),
+    lastClosingDate: dateOf(last, closingDay),
+    dueDate: dueDateOf(last),
     nextClosingDate: dateOf(last + 1, closingDay),
+    nextDueDate: dueDateOf(last + 1),
   };
 }
