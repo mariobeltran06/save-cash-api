@@ -1,5 +1,6 @@
 import { OpenAPIObject } from '@nestjs/swagger';
 import { STATUS_CODES } from 'node:http';
+import { errorEnvelope } from './envelope.js';
 
 // @nestjs/swagger doesn't export these types by name.
 type Operation = NonNullable<OpenAPIObject['paths'][string]['get']>;
@@ -14,6 +15,7 @@ type Schema = NonNullable<
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 const KEYS = ['success', 'statusCode', 'message', 'data', 'error'];
 const ERROR_REF = { $ref: '#/components/schemas/ErrorEnvelope' };
+const STATUS_TEXT = 'El mismo código HTTP de la respuesta';
 const NULL_SCHEMA: Schema = {
   type: 'object',
   nullable: true,
@@ -24,17 +26,31 @@ const ERROR_SCHEMA: Schema = {
   type: 'object',
   required: KEYS,
   properties: {
-    success: { type: 'boolean', example: false },
-    statusCode: { type: 'integer', example: 400 },
-    message: { type: 'string', example: 'Validation failed' },
-    data: NULL_SCHEMA,
+    success: {
+      type: 'boolean',
+      description: '`false` en todo error',
+      example: false,
+    },
+    statusCode: { type: 'integer', description: STATUS_TEXT, example: 400 },
+    message: {
+      type: 'string',
+      description: 'Texto en inglés para depurar; puede cambiar',
+      example: 'Validation failed',
+    },
+    data: { ...NULL_SCHEMA, description: 'Siempre `null` en un error' },
     error: {
       type: 'object',
+      description: 'Qué falló',
       required: ['code', 'details'],
       properties: {
-        code: { type: 'string', example: 'VALIDATION_ERROR' },
+        code: {
+          type: 'string',
+          description: 'Código estable: úsalo para decidir qué hacer',
+          example: 'VALIDATION_ERROR',
+        },
         details: {
           type: 'array',
+          description: 'Una línea por problema; vacío si no hay más que decir',
           items: { type: 'string' },
           example: ['email must be an email'],
         },
@@ -67,11 +83,20 @@ function wrapResponses({ responses }: Operation): void {
     const schema = status.startsWith('2')
       ? successSchema(Number(status), response)
       : ERROR_REF;
-    response.content = { 'application/json': { schema } };
+    const examples = response.content?.['application/json']?.examples;
+    response.content = {
+      'application/json': { schema, ...(examples && { examples }) },
+    };
   }
   responses.default ??= {
-    description: 'Cualquier otro error',
-    content: { 'application/json': { schema: ERROR_REF } },
+    description:
+      'Cualquier otro error, con el mismo formato. El ejemplo es una falla del servidor.',
+    content: {
+      'application/json': {
+        schema: ERROR_REF,
+        example: errorEnvelope(500, 'Internal server error'),
+      },
+    },
   };
 }
 
@@ -81,11 +106,23 @@ function successSchema(status: number, response: ResponseObject): Schema {
     type: 'object',
     required: KEYS,
     properties: {
-      success: { type: 'boolean', example: true },
-      statusCode: { type: 'integer', example: status },
-      message: { type: 'string', example: STATUS_CODES[status] },
+      success: {
+        type: 'boolean',
+        description: '`true` en todo éxito',
+        example: true,
+      },
+      statusCode: {
+        type: 'integer',
+        description: STATUS_TEXT,
+        example: status,
+      },
+      message: {
+        type: 'string',
+        description: 'Nombre del código HTTP',
+        example: STATUS_CODES[status],
+      },
       data,
-      error: NULL_SCHEMA,
+      error: { ...NULL_SCHEMA, description: 'Siempre `null` en un éxito' },
     },
   };
 }

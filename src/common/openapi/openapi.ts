@@ -1,0 +1,84 @@
+import { INestApplication } from '@nestjs/common';
+import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import { documentEnvelope } from '../envelope/envelope.openapi.js';
+
+/** The modules, in the order Swagger UI shows them. Names match `@ApiTags()`. */
+const TAGS = {
+  auth: `**Registro e inicio de sesión.** Crea cuentas y entrega los tokens con los que se usa el resto de la API. Ninguna de estas rutas pide \`accessToken\`.
+
+| Token | Para qué sirve | Cuánto dura |
+| --- | --- | --- |
+| \`accessToken\` | Va en cada petición: \`Authorization: Bearer <accessToken>\` | 15 minutos |
+| \`refreshToken\` | Se cambia por un par nuevo en \`/auth/refresh\` | 30 días y un solo uso; la sesión completa dura 90 días como máximo |
+
+Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la cierra en la web.`,
+  users:
+    '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
+  health:
+    '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
+};
+
+const describeApi = (
+  requestsPerMinute: number,
+): string => `Gestión de gastos e ingresos y proyecciones de ahorro e inversión.
+
+## Cómo probarla aquí
+
+1. Crea una cuenta en \`POST /api/v1/auth/register\`, o entra con \`POST /api/v1/auth/login\`.
+2. Copia el \`accessToken\` de la respuesta.
+3. Pulsa **Authorize**, pégalo sin la palabra \`Bearer\` y confirma.
+4. Ya puedes usar las rutas con candado, como \`GET /api/v1/users/me\`.
+
+## Formato de las respuestas
+
+Toda respuesta JSON, exitosa o fallida, trae las mismas cinco claves:
+
+| Clave | Contenido |
+| --- | --- |
+| \`success\` | \`true\` si la petición salió bien |
+| \`statusCode\` | El mismo código HTTP de la respuesta |
+| \`message\` | Texto breve en inglés, útil para depurar |
+| \`data\` | El resultado; \`null\` si hubo un error o no hay nada que devolver |
+| \`error\` | \`null\` si salió bien; si no, \`code\` y \`details\` |
+
+## Errores
+
+Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
+
+| HTTP | \`error.code\` | Qué significa |
+| --- | --- | --- |
+| 400 | \`VALIDATION_ERROR\` | Un campo falta, no es válido o no existe; mira \`error.details\` |
+| 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
+| 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
+| 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
+| 404 | \`NOT_FOUND\` | La ruta no existe |
+| 409 | \`CONFLICT\` | Choca con un dato que ya existe |
+| 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo es demasiado grande |
+| 429 | \`TOO_MANY_REQUESTS\` | Se superó el límite de peticiones |
+| 500 | \`INTERNAL_SERVER_ERROR\` | Falla del servidor; no revela detalles |
+| 503 | \`SERVICE_UNAVAILABLE\` | La API no puede atender, por ejemplo sin base de datos |
+
+## Límite de peticiones
+
+Cada cliente (IP) puede hacer ${String(requestsPerMinute)} peticiones por minuto a cada ruta, salvo que la ruta indique otro límite. Los encabezados \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` y \`X-RateLimit-Reset\` dicen cuántas quedan y en cuántos segundos se reinicia.`;
+
+export function createOpenApiDocument(
+  app: INestApplication,
+  { requestsPerMinute }: { requestsPerMinute: number },
+): OpenAPIObject {
+  const builder = new DocumentBuilder()
+    .setTitle('Save Cash API')
+    .setDescription(describeApi(requestsPerMinute))
+    .setVersion('1')
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      description:
+        'El `accessToken` que devuelven `register`, `login` y `refresh`. Pégalo sin la palabra `Bearer`.',
+    });
+  for (const [name, description] of Object.entries(TAGS)) {
+    builder.addTag(name, description);
+  }
+  return documentEnvelope(SwaggerModule.createDocument(app, builder.build()));
+}

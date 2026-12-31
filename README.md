@@ -65,6 +65,17 @@ Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
 - No uses `204 No Content`, porque HTTP no le permite llevar cuerpo. Responde `200` y `data` queda en `null`.
 - Quedan fuera las descargas de archivos (`StreamableFile`). Una ruta `@Sse()` también tendría que excluirse en `EnvelopeInterceptor`.
 
+## Documentar un endpoint
+
+Swagger UI (`/docs`) se genera del código. Cada endpoint nuevo necesita:
+
+- `@ApiOperation({ summary, description })` y la descripción de cada respuesta.
+- `@ApiSession()` si exige sesión, `@ApiRateLimited()` si tiene límite, `@ApiInvalidBody([...])` si recibe un cuerpo y `@ApiError(...)` para sus demás errores.
+- `description` y `example` en cada campo de sus DTO.
+- Si el módulo es nuevo, su descripción en `TAGS`, en `src/common/openapi/openapi.ts`.
+
+`test/docs.e2e-spec.ts` falla si falta un texto, y compara los errores documentados de las rutas actuales con los que responde la API.
+
 ## Comandos
 
 | Comando                 | Qué hace                                                      |

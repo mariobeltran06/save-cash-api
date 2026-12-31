@@ -4,7 +4,13 @@ import { IsString, Length, Matches } from 'class-validator';
 import { LoginDto } from './login.dto.js';
 
 export class RegisterDto extends LoginDto {
-  @ApiProperty({ example: 'Ana Pérez', maxLength: 100 })
+  @ApiProperty({
+    description:
+      'Nombre para mostrar. Se quitan los espacios alrededor y no admite caracteres de control',
+    example: 'Ana Pérez',
+    minLength: 1,
+    maxLength: 100,
+  })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
@@ -14,6 +20,8 @@ export class RegisterDto extends LoginDto {
   name!: string;
 
   @ApiProperty({
+    description: 'Contraseña nueva. Una frase larga es buena opción',
+    format: 'password',
     example: 'una frase larga y facil',
     minLength: 10,
     maxLength: 128,
