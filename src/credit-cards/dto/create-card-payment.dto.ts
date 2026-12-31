@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional, ValidateIf } from 'class-validator';
 import {
   AMOUNT,
   IsAmount,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
-import { CardPaymentType } from '../card-enums.js';
+import { CardPaymentMethod, CardPaymentType } from '../card-enums.js';
 
 export class CreateCardPaymentDto {
   @ApiProperty({
@@ -18,6 +18,18 @@ export class CreateCardPaymentDto {
   })
   @IsEnum(CardPaymentType)
   type!: CardPaymentType;
+
+  @ApiPropertyOptional({
+    description:
+      'Con qué se pagó: `cash` (efectivo, débito o transferencia) o `cashback`, que se descuenta de lo acumulado en esta misma tarjeta',
+    enum: CardPaymentMethod,
+    enumName: 'CardPaymentMethod',
+    default: CardPaymentMethod.Cash,
+    example: CardPaymentMethod.Cash,
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsEnum(CardPaymentMethod)
+  paymentMethod?: CardPaymentMethod;
 
   @ApiPropertyOptional({
     description:

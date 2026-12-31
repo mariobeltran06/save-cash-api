@@ -62,6 +62,7 @@ Por seguridad se guardan como máximo los últimos 4 dígitos. Nunca envíes el 
 | Un pago a la tarjeta | \`POST /credit-cards/{id}/payments\` | Solo resta, en \`loansOut\`, lo que no cubra gastos registrados con la tarjeta |
 | Recibir cashback, puntos o millas | Un ingreso con \`paymentMethod\` \`cashback\`, \`points\` o \`miles\`, y \`creditCardId\` | El cashback suma; los puntos y las millas no cuentan |
 | Pagar con cashback, puntos o millas | Un gasto con ese mismo \`paymentMethod\` | El cashback resta; los puntos y las millas no cuentan. No sube lo que debes |
+| Pagar la tarjeta con su cashback | El mismo pago, con \`paymentMethod\` \`cashback\` | Igual que cualquier pago; se descuenta del cashback acumulado |
 | Lo que ya debías al registrarla | \`initialBalance\` | Resta al pagarlo, después de cubrir los gastos registrados |
 
 Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjeta, el pago resta $20.00. Si pagas de más y luego compras con ese saldo a favor, la compra no vuelve a restarlo.

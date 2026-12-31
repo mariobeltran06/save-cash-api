@@ -19,6 +19,10 @@ import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
+import {
+  REWARD_EVENTS,
+  rewardsExceeded,
+} from '../credit-cards/card-rewards.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
@@ -481,18 +485,13 @@ async function keepRewards(
   });
   await makeChange();
   const overspent = await manager.query<unknown[]>(
-    `SELECT FROM "transactions"
-     WHERE "user_id" = $1 AND "credit_card_id" = ANY($2::uuid[])
-       AND "payment_method" NOT IN ('cash', 'credit_card')
-     GROUP BY "credit_card_id", "payment_method"
-     HAVING SUM(CASE "type" WHEN 'income' THEN 1 ELSE -1 END * COALESCE("points", "amount")) < 0`,
+    `SELECT FROM ${REWARD_EVENTS} "event"
+     WHERE "user_id" = $1 AND "card_id" = ANY($2::uuid[])
+     GROUP BY "card_id", "reward"
+     HAVING SUM("signed") < 0`,
     [userId, cardIds],
   );
-  if (overspent.length > 0) {
-    throw new BadRequestException('More rewards were spent than received', {
-      errorCode: 'REWARDS_EXCEEDED',
-    });
-  }
+  if (overspent.length > 0) throw rewardsExceeded();
 }
 
 function rejectWrongReference(error: unknown): never {

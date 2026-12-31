@@ -21,3 +21,10 @@ export enum CardPaymentType {
   Total = 'total',
   Other = 'other',
 }
+
+/** Where the money of a payment to the card came from. */
+export enum CardPaymentMethod {
+  Cash = 'cash',
+  /** The one that the same card gave. */
+  Cashback = 'cashback',
+}

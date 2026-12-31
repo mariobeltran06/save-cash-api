@@ -213,6 +213,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
 
 - En \`type\` va qué pagaste: el mínimo (\`minimum\`), de contado (\`statement\`), toda la deuda (\`total\`) u otro monto (\`other\`). Salvo con \`other\`, puedes omitir \`amount\` y la API lo calcula para ese día.
 - No es un gasto. En el balance solo resta, dentro de \`loansOut\`, lo que no cubra gastos registrados con la tarjeta hasta ese día: si pagas $100.00 y hay $80.00 en gastos sin pagar, resta $20.00.
+- Con \`"paymentMethod": "cashback"\` se paga con el cashback acumulado en esta tarjeta. No resta otra vez del balance: ya sumó al recibirlo. Si el pago es mayor que lo acumulado, regístralo en dos: uno con cashback y otro en efectivo.
 - Si pagas más de lo que debes, queda saldo a favor.
 - El seguro, los intereses, la mora y el sobregiro se registran aparte, como un gasto con \`creditCardId\`. Si no lo haces, igual restan del balance al pagarlos, pero \`balance\` queda en menos de lo que debes.
 - Repetir la petición registra otro pago.`,
@@ -234,6 +235,11 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
       summary: 'No se envió el monto y no se debía nada ese día',
       message: 'Nothing is owed on that date',
       code: 'NOTHING_TO_PAY',
+    },
+    {
+      summary: 'El pago con cashback pasa de lo acumulado',
+      message: 'More rewards were spent than received',
+      code: 'REWARDS_EXCEEDED',
     },
   )
   @ApiCardNotFound()

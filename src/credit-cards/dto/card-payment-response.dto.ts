@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Attachment } from '../../attachments/attachment.entity.js';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
-import { CardPaymentType } from '../card-enums.js';
+import { CardPaymentMethod, CardPaymentType } from '../card-enums.js';
 import { CreditCardPayment } from '../credit-card-payment.entity.js';
 
 export class CardPaymentResponseDto {
@@ -20,6 +20,15 @@ export class CardPaymentResponseDto {
     example: CardPaymentType.Statement,
   })
   type!: CardPaymentType;
+
+  @ApiProperty({
+    description:
+      '`cash` (efectivo, débito o transferencia) o `cashback` de la misma tarjeta',
+    enum: CardPaymentMethod,
+    enumName: 'CardPaymentMethod',
+    example: CardPaymentMethod.Cash,
+  })
+  paymentMethod!: CardPaymentMethod;
 
   @ApiProperty({
     description: 'Lo que se pagó, en dólares (USD), como texto con 2 decimales',
@@ -57,12 +66,21 @@ export class CardPaymentResponseDto {
   createdAt!: Date;
 
   static from(
-    { id, type, amount, date, description, createdAt }: CreditCardPayment,
+    {
+      id,
+      type,
+      paymentMethod,
+      amount,
+      date,
+      description,
+      createdAt,
+    }: CreditCardPayment,
     attachment?: Attachment,
   ): CardPaymentResponseDto {
     return {
       id,
       type,
+      paymentMethod,
       amount,
       date,
       description,

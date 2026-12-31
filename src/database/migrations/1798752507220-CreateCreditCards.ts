@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateCreditCards1798752009003 implements MigrationInterface {
-  name = 'CreateCreditCards1798752009003';
+export class CreateCreditCards1798752507220 implements MigrationInterface {
+  name = 'CreateCreditCards1798752507220';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
@@ -20,7 +20,10 @@ export class CreateCreditCards1798752009003 implements MigrationInterface {
       `CREATE TYPE "public"."credit_card_payment_type" AS ENUM('minimum', 'statement', 'total', 'other')`,
     );
     await queryRunner.query(
-      `CREATE TABLE "credit_card_payments" ("id" uuid NOT NULL, "card_id" uuid NOT NULL, "type" "public"."credit_card_payment_type" NOT NULL, "amount" numeric(20,2) NOT NULL, "date" date NOT NULL, "description" character varying(200), "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(), CONSTRAINT "CHK_credit_card_payments_amount_positive" CHECK ("amount" > 0), CONSTRAINT "PK_08c100245a7284064ef31958f83" PRIMARY KEY ("id"))`,
+      `CREATE TYPE "public"."credit_card_payment_method" AS ENUM('cash', 'cashback')`,
+    );
+    await queryRunner.query(
+      `CREATE TABLE "credit_card_payments" ("id" uuid NOT NULL, "card_id" uuid NOT NULL, "type" "public"."credit_card_payment_type" NOT NULL, "payment_method" "public"."credit_card_payment_method" NOT NULL DEFAULT 'cash', "amount" numeric(20,2) NOT NULL, "date" date NOT NULL, "description" character varying(200), "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(), CONSTRAINT "CHK_credit_card_payments_amount_positive" CHECK ("amount" > 0), CONSTRAINT "PK_08c100245a7284064ef31958f83" PRIMARY KEY ("id"))`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_7ad523e692b0e8a770fd203beb" ON "credit_card_payments"  ("card_id", "date", "id") `,
@@ -144,6 +147,7 @@ export class CreateCreditCards1798752009003 implements MigrationInterface {
       `DROP INDEX "public"."IDX_7ad523e692b0e8a770fd203beb"`,
     );
     await queryRunner.query(`DROP TABLE "credit_card_payments"`);
+    await queryRunner.query(`DROP TYPE "public"."credit_card_payment_method"`);
     await queryRunner.query(`DROP TYPE "public"."credit_card_payment_type"`);
     await queryRunner.query(
       `DROP INDEX "public"."IDX_f01eec2025942ac46c920d03d9"`,

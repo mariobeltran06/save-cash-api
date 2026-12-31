@@ -244,6 +244,7 @@ describe('Credit cards (e2e)', () => {
     expect(dataOf<CardPaymentResponseDto>(minimum)).toEqual({
       id: expect.any(String) as string,
       type: 'minimum',
+      paymentMethod: 'cash',
       amount: '10.00',
       date,
       description: null,
@@ -473,6 +474,56 @@ describe('Credit cards (e2e)', () => {
     expect((await call('delete', `${path}/${income.id}`)).status).toBe(200);
   });
 
+  it('pays the card with its own cashback', async () => {
+    const { id } = await cards.create(ana.id, VISA);
+    const date = '2026-02-05';
+    const income = await transactions.create(ana.id, {
+      type: TransactionType.Income,
+      amount: '30',
+      date,
+      paymentMethod: PaymentMethod.Cashback,
+      creditCardId: id,
+    });
+    await record(id, '20', date);
+    const payWith = (amount?: string) =>
+      send('post', `/${id}/payments`, {
+        type: amount ? Other : Total,
+        paymentMethod: 'cashback',
+        amount,
+        date,
+      });
+    const paid = await payWith();
+    expect(paid.status).toBe(201);
+    const payment = dataOf<CardPaymentResponseDto>(paid);
+    expect(payment).toMatchObject({
+      paymentMethod: 'cashback',
+      amount: '20.00',
+    });
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      balance: '0.00',
+      rewards: { cashback: '10.00' },
+    });
+    // 30 received and 20 spent, once.
+    const summary = () => transactions.summarize(ana.id, '2026-02');
+    expect(await summary()).toMatchObject({
+      loansOut: '0.00',
+      balance: '10.00',
+    });
+    const exceeded = { body: { error: { code: 'REWARDS_EXCEEDED' } } };
+    expect(await payWith('10.01')).toMatchObject(exceeded);
+    const path = `/api/v1/transactions/${income.id}`;
+    expect(await call('delete', path)).toMatchObject(exceeded);
+
+    // The rest pays something that isn't a recorded expense.
+    expect((await payWith('10')).status).toBe(201);
+    expect(await summary()).toMatchObject({
+      loansOut: '10.00',
+      balance: '0.00',
+    });
+    await cards.deletePayment(ana.id, id, payment.id);
+    expect(dataOf(await send('get', `/${id}`)).rewards.cashback).toBe('20.00');
+  });
+
   it('does not spend the same rewards twice at once', async () => {
     const { id } = await cards.create(ana.id, VISA);
     const add = (type: TransactionType) =>
@@ -614,6 +665,17 @@ describe('Credit cards (e2e)', () => {
         'post',
         'NOTHING_TO_PAY',
         await send('post', `/${id}/payments`, { type: Total, date }),
+      ],
+      [
+        '/{id}/payments',
+        'post',
+        'REWARDS_EXCEEDED',
+        await send('post', `/${id}/payments`, {
+          type: Other,
+          amount: '5',
+          paymentMethod: 'cashback',
+          date,
+        }),
       ],
       [
         '/{id}/payments/{paymentId}',

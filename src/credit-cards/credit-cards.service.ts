@@ -14,7 +14,12 @@ import { isRecent, recordLocked } from '../common/record-lock.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { cycleOn } from './card-cycle.js';
-import { CardPaymentType, InsuranceFrequency } from './card-enums.js';
+import {
+  CardPaymentMethod,
+  CardPaymentType,
+  InsuranceFrequency,
+} from './card-enums.js';
+import { REWARD_EVENTS, rewardsExceeded } from './card-rewards.js';
 import { type CardSums, statementOf } from './card-statement.js';
 import { CreditCardPayment } from './credit-card-payment.entity.js';
 import {
@@ -112,7 +117,7 @@ export class CreditCardsService {
   async addPayment(
     userId: string,
     cardId: string,
-    { type, amount, date, description }: CreateCardPaymentDto,
+    { type, paymentMethod, amount, date, description }: CreateCardPaymentDto,
   ): Promise<CreditCardPayment> {
     const id = uuidV7();
     await this.cards.manager.transaction(async (manager) => {
@@ -121,10 +126,15 @@ export class CreditCardsService {
         id,
         cardId,
         type,
+        paymentMethod,
         amount: amount ?? (await amountOf(manager, card, type, date)),
         date,
         description: description ?? null,
       });
+      if (paymentMethod === CardPaymentMethod.Cashback) {
+        const sums = (await sumCards(manager, [card], date)).get(cardId);
+        if (!sums || toCents(sums.cashback) < 0n) throw rewardsExceeded();
+      }
     });
     const payment = await this.payments.findOneBy({ id });
     if (!payment) throw cardPaymentNotFound();
@@ -193,14 +203,12 @@ async function sumCards(
          WHERE "card_id" = "card"."id" AND "date" <= $3::date
        ) "paid"
      CROSS JOIN LATERAL (
-       SELECT COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'cashback'), 0.00) AS "cashback",
-              COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'points'), 0.00) AS "points",
-              COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'miles'), 0.00) AS "miles"
+       SELECT COALESCE(SUM("signed") FILTER (WHERE "reward" = 'cashback'), 0.00) AS "cashback",
+              COALESCE(SUM("signed") FILTER (WHERE "reward" = 'points'), 0.00) AS "points",
+              COALESCE(SUM("signed") FILTER (WHERE "reward" = 'miles'), 0.00) AS "miles"
        FROM (
-         SELECT "payment_method",
-                CASE "type" WHEN 'income' THEN 1 ELSE -1 END * COALESCE("points", "amount") AS "signed"
-         FROM "transactions"
-         WHERE "user_id" = "card"."user_id" AND "credit_card_id" = "card"."id"
+         SELECT "reward", "signed" FROM ${REWARD_EVENTS} "event"
+         WHERE "event"."user_id" = "card"."user_id" AND "event"."card_id" = "card"."id"
        ) "earned"
      ) "rewards"`,
     [

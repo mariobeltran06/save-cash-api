@@ -8,7 +8,7 @@ import {
   ManyToOne,
   PrimaryColumn,
 } from 'typeorm';
-import { CardPaymentType } from './card-enums.js';
+import { CardPaymentMethod, CardPaymentType } from './card-enums.js';
 import { CreditCard } from './credit-card.entity.js';
 
 /** Money that the user paid to a card. It's never edited, only deleted. */
@@ -33,6 +33,15 @@ export class CreditCardPayment {
     enumName: 'credit_card_payment_type',
   })
   type!: CardPaymentType;
+
+  @Column({
+    name: 'payment_method',
+    type: 'enum',
+    enum: CardPaymentMethod,
+    enumName: 'credit_card_payment_method',
+    default: CardPaymentMethod.Cash,
+  })
+  paymentMethod!: CardPaymentMethod;
 
   /** Wide, because a total can be more than one purchase. */
   @Column({ type: 'numeric', precision: 20, scale: 2 })
