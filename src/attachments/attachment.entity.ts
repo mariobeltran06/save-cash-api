@@ -8,20 +8,22 @@ import {
   OneToOne,
   PrimaryColumn,
 } from 'typeorm';
+import { BankCreditPayment } from '../bank-credits/bank-credit-payment.entity.js';
 import { LoanMovement } from '../loans/loan-movement.entity.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 
 /**
- * The receipt of a transaction or of a loan movement. When its owner goes away,
+ * The receipt of a transaction, a loan movement or a payment of a bank credit. When its owner goes away,
  * even by a cascade, the row stays with no owner: that marks a file to delete.
  */
 @Entity('attachments')
 @Index('IDX_attachments_ownerless', ['key'], {
-  where: '"transaction_id" IS NULL AND "loan_movement_id" IS NULL',
+  where:
+    '"transaction_id" IS NULL AND "loan_movement_id" IS NULL AND "bank_credit_payment_id" IS NULL',
 })
 @Check(
   'CHK_attachments_one_owner',
-  'num_nonnulls("transaction_id", "loan_movement_id") <= 1',
+  'num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id") <= 1',
 )
 export class Attachment {
   /** Where the file is in the storage. Random, never the user's file name. */
@@ -51,6 +53,17 @@ export class Attachment {
   @OneToOne(() => LoanMovement, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'loan_movement_id' })
   loanMovement!: LoanMovement | null;
+
+  @Column({
+    name: 'bank_credit_payment_id',
+    type: 'uuid',
+    nullable: true,
+  })
+  bankCreditPaymentId!: string | null;
+
+  @OneToOne(() => BankCreditPayment, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'bank_credit_payment_id' })
+  bankCreditPayment!: BankCreditPayment | null;
 
   @Column({ type: 'varchar', length: 255 })
   name!: string;

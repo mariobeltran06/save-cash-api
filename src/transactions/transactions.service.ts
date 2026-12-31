@@ -12,6 +12,7 @@ import {
   AttachmentsService,
   LockOwner,
 } from '../attachments/attachments.service.js';
+import { CREDIT_BALANCE } from '../bank-credits/bank-credit.entity.js';
 import { violates } from '../common/database-error.js';
 import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
@@ -95,6 +96,10 @@ export class TransactionsService {
          FROM "loans"
          -- A loan that was paid in full doesn't count, not even its interest.
          WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
+       ), "counted_credits" AS (
+         SELECT "id", "date", "amount"
+         FROM "bank_credits"
+         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
        ), "loan_flows" AS (
          SELECT "date", "amount", "direction" = 'borrowed' AS "received"
          FROM "counted_loans"
@@ -104,6 +109,12 @@ export class TransactionsService {
                 ("direction" = 'borrowed') <> ("type" = 'payment')
          FROM "loan_movements" "movement"
          JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
+         UNION ALL
+         SELECT "date", "amount", TRUE FROM "counted_credits"
+         UNION ALL
+         SELECT "payment"."date", "payment"."amount", FALSE
+         FROM "bank_credit_payments" "payment"
+         JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
        ), "loan_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) AS "previous",

@@ -97,6 +97,24 @@ describe('Attachments (e2e)', () => {
     return [loan, `${loan}/movements/${dataOf(payment).id}`];
   };
 
+  const addCreditPayment = async (): Promise<
+    [credit: string, payment: string]
+  > => {
+    const created = await send('post', '/bank-credits', {
+      bankId: 'banco-agricola',
+      amount: '500',
+      interestRate: '12',
+      term: 12,
+      date: '2026-01-10',
+      firstPaymentDate: '2026-02-10',
+    });
+    const credit = `/bank-credits/${dataOf(created).id}`;
+    const body = { amount: '50', date: '2026-02-10' };
+    const payment = await send('post', `${credit}/payments`, body);
+    expect(dataOf(payment).attachment).toBeNull();
+    return [credit, `${credit}/payments/${dataOf(payment).id}`];
+  };
+
   const clean = async (): Promise<void> => {
     await app.get(DataSource).getRepository(User).deleteAll();
     await app.get(DataSource).getRepository(Attachment).deleteAll();
@@ -178,6 +196,21 @@ describe('Attachments (e2e)', () => {
     expect(await storedFiles()).toBe(0);
   });
 
+  it('does the same for a payment of a bank credit', async () => {
+    const [credit, payment] = await addCreditPayment();
+
+    expect((await upload(payment, JPEG, 'foto.jpeg')).status).toBe(200);
+    const [listed] = dataOf<Item[]>(await send('get', `${credit}/payments`));
+    expect(listed?.attachment).toMatchObject({ name: 'foto.jpeg' });
+    expect((await send('get', `${payment}/attachment`)).body).toEqual(JPEG);
+    expect((await send('delete', `${payment}/attachment`)).status).toBe(200);
+    expect(await storedFiles()).toBe(0);
+
+    await upload(payment, PDF);
+    await send('delete', credit);
+    expect(await storedFiles()).toBe(0);
+  });
+
   it('deletes the files along with what they belong to', async () => {
     const expense = await addExpense();
     const [loan, payment] = await addPayment();
@@ -240,7 +273,8 @@ describe('Attachments (e2e)', () => {
   it("hides and protects someone else's receipts", async () => {
     const expense = await addExpense();
     const [, payment] = await addPayment();
-    for (const path of [expense, payment]) {
+    const [, creditPayment] = await addCreditPayment();
+    for (const path of [expense, payment, creditPayment]) {
       await upload(path, PDF);
       const answers = [
         await upload(path, PNG, 'foto.png', luisToken),
@@ -251,13 +285,18 @@ describe('Attachments (e2e)', () => {
       expect((await send('get', `${path}/attachment`)).body).toEqual(PDF);
     }
     // What Luis sent wasn't kept.
-    expect(await storedFiles()).toBe(2);
+    expect(await storedFiles()).toBe(3);
   });
 
   it('adds a receipt to an old record, but keeps the one it has', async () => {
     const expense = await addExpense();
     const [loan, payment] = await addPayment();
-    for (const table of ['transactions', 'loan_movements']) {
+    const [credit, creditPayment] = await addCreditPayment();
+    for (const table of [
+      'transactions',
+      'loan_movements',
+      'bank_credit_payments',
+    ]) {
       await app
         .get(DataSource)
         .query(
@@ -275,13 +314,16 @@ describe('Attachments (e2e)', () => {
     });
     expect(JSON.stringify(docs.body)).toContain(locked);
 
-    // A payment of a loan that is still owed isn't locked.
-    await upload(payment, PDF);
-    expect((await upload(payment, PNG, 'foto.png')).status).toBe(200);
+    // A payment of a debt that is still owed isn't locked.
+    for (const path of [payment, creditPayment]) {
+      await upload(path, PDF);
+      expect((await upload(path, PNG, 'foto.png')).status).toBe(200);
+    }
     await send('post', `${loan}/payoff`, { date: '2026-01-31' });
+    await send('post', `${credit}/payoff`, { date: '2026-02-10' });
     expect((await upload(expense, PNG, 'foto.png')).status).toBe(200);
 
-    for (const path of [expense, payment]) {
+    for (const path of [expense, payment, creditPayment]) {
       const answers = [
         await upload(path, PDF),
         await send('delete', `${path}/attachment`),
@@ -289,7 +331,7 @@ describe('Attachments (e2e)', () => {
       for (const { body } of answers) expect(JSON.stringify(body)).toBe(locked);
       expect((await send('get', `${path}/attachment`)).body).toEqual(PNG);
     }
-    expect(await storedFiles()).toBe(2);
+    expect(await storedFiles()).toBe(3);
   });
 
   it('keeps one receipt when two arrive at once', async () => {
