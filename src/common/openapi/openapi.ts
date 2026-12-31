@@ -22,6 +22,15 @@ El balance del mes y el gasto por categoría están en \`GET /api/v1/transaction
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
+  loans: `**Préstamos personales.** Registra el dinero que te prestó alguien (\`borrowed\`) o que tú prestaste (\`lent\`), lo que se preste después y lo que se va pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos: la otra persona no ve el préstamo aunque tenga cuenta.
+
+Cada préstamo tiene una cuota, su frecuencia (diaria, semanal, quincenal o mensual) y el día de la primera. Con eso la API calcula el total, lo que falta y la próxima fecha de pago. Los montos son en dólares estadounidenses (USD).
+
+El interés es opcional y su porcentaje puede ser mensual o anual. Se cobra cada mes, el día del préstamo, sobre todo lo que aún se debe; el anual, en doceavos. Lo que no se paga se suma a la deuda. El día de hoy es el de El Salvador.
+
+En los quincenales se paga dos veces al mes: el 15 y el último día si la primera cuota cae en uno de ellos; si no, con 15 días de diferencia.
+
+Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -71,6 +80,15 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`VALIDATION_ERROR\` | Un campo falta, no es válido o no existe; mira \`error.details\` |
 | 400 | \`INVALID_CURSOR\` | El \`cursor\` no es válido o es de otra lista; vuelve a la primera página |
 | 400 | \`INVALID_CATEGORY\` | La categoría no existe, es de otro usuario o es de otro tipo que el movimiento |
+| 400 | \`PAYMENT_EXCEEDS_LOAN\` | El pago es mayor que lo que se debía ese día |
+| 400 | \`LOAN_BELOW_PAID\` | El préstamo quedaría en menos de lo ya pagado |
+| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo |
+| 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
+| 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |
+| 400 | \`INVALID_COUNTERPARTY\` | El préstamo necesita \`person\` o \`email\`, no los dos, y de otra persona |
+| 400 | \`USER_NOT_FOUND\` | Nadie tiene una cuenta con ese correo |
+| 400 | \`INVALID_PRINCIPAL_AMOUNT\` | Lo que va a capital pasa del pago, o no es un pago |
+| 400 | \`LOAN_ALREADY_PAID\` | No se debía nada en esa fecha |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |

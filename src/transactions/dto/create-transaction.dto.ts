@@ -1,18 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import {
-  IsEnum,
-  IsOptional,
-  IsString,
-  IsUUID,
-  Length,
-  Matches,
-} from 'class-validator';
+  AMOUNT,
+  IsAmount,
+} from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
+import { IsLine } from '../../common/validation/is-line.decorator.js';
 import { TransactionType } from '../transaction-type.js';
-
-/** Up to 10 digits and 2 decimals, like the column, and more than zero. */
-const AMOUNT = /^(?=.*[1-9])\d{1,10}(\.\d{1,2})?$/;
 
 export class CreateTransactionDto {
   @ApiProperty({
@@ -30,10 +24,7 @@ export class CreateTransactionDto {
     example: '25.50',
     pattern: AMOUNT.source,
   })
-  @Matches(AMOUNT, {
-    message:
-      'amount must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"',
-  })
+  @IsAmount()
   amount!: string;
 
   @ApiProperty({
@@ -66,14 +57,7 @@ export class CreateTransactionDto {
     minLength: 1,
     maxLength: 200,
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
   @IsOptional()
-  @IsString()
-  @Length(1, 200)
-  @Matches(/^\P{Cc}*$/u, {
-    message: 'description must not have control characters',
-  })
+  @IsLine(200)
   description?: string | null;
 }

@@ -22,6 +22,8 @@ interface SummaryRow {
   previousBalance: string;
   income: string;
   expense: string;
+  loansIn: string;
+  loansOut: string;
   balance: string;
   categoryId: string | null;
   categoryName: string | null;
@@ -77,7 +79,27 @@ export class TransactionsService {
   /** One query, so the totals and the categories always add up. */
   async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
     const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
-      `WITH "previous" AS (
+      `WITH "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "loans"
+         WHERE "user_id" = $1
+         UNION ALL
+         -- Who gets a payment is the one who didn't get the loan.
+         SELECT "movement"."date", "movement"."amount",
+                ("direction" = 'borrowed') <> ("type" = 'payment')
+         FROM "loan_movements" "movement"
+         JOIN "loans" ON "loans"."id" = "loan_id"
+         WHERE "user_id" = $1
+       ), "loan_totals" AS (
+         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
+                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "in",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) AS "out"
+         FROM "loan_flows"
+         WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "previous" AS (
          SELECT COALESCE(
                   SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
                   0.00
@@ -94,27 +116,34 @@ export class TransactionsService {
            AND "date" < $2::date + INTERVAL '1 month'
          GROUP BY "category_id"
        )
-       SELECT "previous"."balance" AS "previousBalance",
+       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
               COALESCE(SUM("received") OVER (), 0.00) AS "income",
               COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
-              "previous"."balance"
+              "loan_totals"."in" AS "loansIn",
+              "loan_totals"."out" AS "loansOut",
+              "previous"."balance" + "loan_totals"."previous"
                 + COALESCE(SUM("received") OVER (), 0.00)
-                - COALESCE(SUM("spent") OVER (), 0.00) AS "balance",
+                - COALESCE(SUM("spent") OVER (), 0.00)
+                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
               "category"."id" AS "categoryId",
               "category"."name" AS "categoryName",
               "spent"
        FROM "previous"
+       CROSS JOIN "loan_totals"
        LEFT JOIN "groups" ON TRUE
        LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
        ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
       [userId, `${month}-01`],
     );
-    const [{ previousBalance, income, expense, balance }] = rows;
+    const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
+      rows;
     return {
       month,
       previousBalance,
       income,
       expense,
+      loansIn,
+      loansOut,
       balance,
       expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
         spent === null

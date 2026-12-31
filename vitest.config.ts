@@ -24,6 +24,8 @@ export default defineConfig({
         'src/transactions/transactions.service.ts',
         // Only SQL: covered by test/categories.e2e-spec.ts.
         'src/categories/categories.service.ts',
+        // Transactions and SQL: covered by test/loans.e2e-spec.ts.
+        'src/loans/loans.service.ts',
         // Only SQL: covered by test/pagination.e2e-spec.ts.
         'src/common/pagination/paginate.ts',
         'src/common/pagination/api-page.decorator.ts',
