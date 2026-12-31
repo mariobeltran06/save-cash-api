@@ -3,8 +3,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Attachment } from '../attachments/attachment.entity.js';
+import {
+  attachmentNotFound,
+  AttachmentsService,
+} from '../attachments/attachments.service.js';
 import { violates } from '../common/database-error.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
@@ -23,6 +29,7 @@ export class TransactionsService {
   constructor(
     @InjectRepository(Transaction)
     private readonly transactions: Repository<Transaction>,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   async create(
@@ -52,6 +59,7 @@ export class TransactionsService {
     const query = this.transactions
       .createQueryBuilder('transaction')
       .leftJoinAndSelect('transaction.category', 'category')
+      .leftJoinAndSelect('transaction.attachment', 'attachment')
       .where('transaction.userId = :userId', { userId });
     if (type) query.andWhere('transaction.type = :type', { type });
     if (categoryId) {
@@ -65,7 +73,7 @@ export class TransactionsService {
   async get(userId: string, id: string): Promise<Transaction> {
     const transaction = await this.transactions.findOne({
       where: { id, userId },
-      relations: { category: true },
+      relations: { category: true, attachment: true },
     });
     if (!transaction) throw transactionNotFound();
     return transaction;
@@ -101,6 +109,37 @@ export class TransactionsService {
   async delete(userId: string, id: string): Promise<void> {
     const { affected } = await this.transactions.delete({ id, userId });
     if (!affected) throw transactionNotFound();
+    await this.attachments.purge();
+  }
+
+  async attach(
+    userId: string,
+    id: string,
+    file: StoredUpload,
+  ): Promise<Attachment> {
+    await this.attachments.attach(
+      { transactionId: id },
+      file,
+      async (manager) => {
+        const transaction = await manager.findOne(Transaction, {
+          where: { id, userId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!transaction) throw transactionNotFound();
+      },
+    );
+    return this.attachments.get({ transactionId: id });
+  }
+
+  async getAttachment(userId: string, id: string): Promise<Attachment> {
+    const { attachment } = await this.get(userId, id);
+    if (!attachment) throw attachmentNotFound();
+    return attachment;
+  }
+
+  async detach(userId: string, id: string): Promise<void> {
+    await this.get(userId, id);
+    await this.attachments.detach({ transactionId: id });
   }
 }
 

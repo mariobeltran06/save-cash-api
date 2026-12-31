@@ -90,6 +90,8 @@ function wrapResponses(operation: Operation & { [PAGINATED]?: true }): void {
 
   for (const [status, response] of Object.entries(responses)) {
     if (!response || '$ref' in response) continue;
+    // Files go out without the envelope.
+    if (response.content && !response.content['application/json']) continue;
     const schema = status.startsWith('2')
       ? successSchema(Number(status), response, meta)
       : ERROR_REF;

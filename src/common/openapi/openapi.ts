@@ -16,7 +16,9 @@ Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la
     '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
   transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
-Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.`,
+Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.
+
+Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
@@ -27,6 +29,8 @@ Cada préstamo tiene una cuota, su frecuencia (diaria, semanal, quincenal o mens
 El interés es opcional y su porcentaje puede ser mensual o anual. Se cobra cada mes, el día del préstamo, sobre todo lo que aún se debe; el anual, en doceavos. Lo que no se paga se suma a la deuda. El día de hoy es el de El Salvador.
 
 En los quincenales se paga dos veces al mes: el 15 y el último día si la primera cuota cae en uno de ellos; si no, con 15 días de diferencia.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
 Los préstamos y sus movimientos no son ingresos ni gastos: no aparecen en \`/transactions\` ni cambian el balance.`,
   health:
@@ -88,7 +92,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
 | 404 | \`NOT_FOUND\` | La ruta no existe, o el elemento no existe o es de otro usuario |
 | 409 | \`CONFLICT\` | Choca con un dato que ya existe |
-| 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo es demasiado grande |
+| 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
+| 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |
 | 429 | \`TOO_MANY_REQUESTS\` | Se superó el límite de peticiones |
 | 500 | \`INTERNAL_SERVER_ERROR\` | Falla del servidor; no revela detalles |
 | 503 | \`SERVICE_UNAVAILABLE\` | La API no puede atender, por ejemplo sin base de datos |

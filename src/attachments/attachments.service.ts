@@ -1,0 +1,98 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { StorageDisk, StoredUpload } from '@nestjs/storage';
+import { InjectRepository } from '@nestjs/typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
+import { attachmentName } from './attachment-name.js';
+import { Attachment } from './attachment.entity.js';
+
+export type AttachmentOwner =
+  { transactionId: string } | { loanMovementId: string };
+
+const NO_OWNER = { transactionId: null, loanMovementId: null };
+const PURGE_LIMIT = 100;
+
+export const attachmentNotFound = (): NotFoundException =>
+  new NotFoundException('Attachment not found');
+
+/** It knows nothing about users: check who the owner belongs to before. */
+@Injectable()
+export class AttachmentsService {
+  private readonly log = new Logger(AttachmentsService.name);
+
+  constructor(
+    @InjectRepository(Attachment)
+    private readonly attachments: Repository<Attachment>,
+    private readonly disk: StorageDisk,
+  ) {}
+
+  /**
+   * Gives an already stored file to its owner, in place of the one it had.
+   * `lockOwner` locks the owner's row, or throws if it doesn't exist.
+   */
+  async attach(
+    owner: AttachmentOwner,
+    { key, originalname, contentType, size }: StoredUpload,
+    lockOwner: (manager: EntityManager) => Promise<void>,
+  ): Promise<void> {
+    try {
+      await this.attachments.manager.transaction(async (manager) => {
+        await lockOwner(manager);
+        await manager.update(Attachment, owner, NO_OWNER);
+        await manager.insert(Attachment, {
+          ...owner,
+          key,
+          name: attachmentName(originalname, contentType),
+          contentType,
+          size,
+        });
+      });
+    } catch (error) {
+      await this.disk.delete(key).catch((cause: unknown) => {
+        this.log.error(`Could not delete the unused file ${key}`, cause);
+      });
+      throw error;
+    }
+    await this.purge();
+  }
+
+  async get(owner: AttachmentOwner): Promise<Attachment> {
+    const attachment = await this.attachments.findOneBy(owner);
+    if (!attachment) throw attachmentNotFound();
+    return attachment;
+  }
+
+  /** The attachments of those loan movements, by the movement's id. */
+  async ofLoanMovements(ids: string[]): Promise<Map<string, Attachment>> {
+    const found = await this.attachments.findBy({ loanMovementId: In(ids) });
+    return new Map(found.map((item) => [item.loanMovementId ?? '', item]));
+  }
+
+  async detach(owner: AttachmentOwner): Promise<void> {
+    const { affected } = await this.attachments.update(owner, NO_OWNER);
+    if (!affected) throw attachmentNotFound();
+    await this.purge();
+  }
+
+  /**
+   * Deletes the files that were left with no owner. Call it after deleting
+   * something that can have attachments. If the storage fails, the rows stay
+   * and the next call tries again, so it never fails the request.
+   */
+  async purge(): Promise<void> {
+    try {
+      await this.attachments.manager.transaction(async (manager) => {
+        const ownerless = await manager.find(Attachment, {
+          where: { transactionId: IsNull(), loanMovementId: IsNull() },
+          take: PURGE_LIMIT,
+          lock: { mode: 'pessimistic_write', onLocked: 'skip_locked' },
+        });
+        if (ownerless.length === 0) return;
+        const keys = ownerless.map(({ key }) => key);
+        await this.disk.delete(keys);
+        await manager.delete(Attachment, { key: In(keys) });
+      });
+    } catch (error) {
+      this.log.error('Could not delete the files with no owner', error);
+    }
+  }
+}

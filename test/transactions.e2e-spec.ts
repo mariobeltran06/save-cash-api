@@ -88,6 +88,7 @@ describe('Transactions (e2e)', () => {
       date: '2026-01-15',
       category: null,
       description: 'Supermercado',
+      attachment: null,
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
     });

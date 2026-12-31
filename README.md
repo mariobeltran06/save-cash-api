@@ -109,6 +109,29 @@ npm run start:dev
 - Un movimiento no se edita: se elimina y se registra de nuevo.
 - No cuentan como ingresos ni gastos, así que no cambian el balance.
 
+## Comprobantes
+
+Cada gasto o ingreso, y cada movimiento de un préstamo, puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+
+| Ruta (`/api/v1`)                      | Qué hace                                    |
+| ------------------------------------- | ------------------------------------------- |
+| `PUT /transactions/:id/attachment`    | Guarda el archivo, o reemplaza el que había |
+| `GET /transactions/:id/attachment`    | Lo descarga                                 |
+| `DELETE /transactions/:id/attachment` | Lo elimina                                  |
+
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`.
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \
+  http://localhost:3000/api/v1/transactions/$ID/attachment
+```
+
+- Cada movimiento trae `attachment: { name, contentType, size, createdAt }`, o `null`.
+- El tipo se comprueba con los primeros bytes del archivo, no con su nombre ni con lo que dice el cliente.
+- Sin configurar nada, los archivos quedan en la carpeta `UPLOADS_DIR` (`uploads`). Sirve para desarrollo; en un servidor sin disco permanente se pierden al volver a desplegar.
+- En producción, crea un bucket **privado** en AWS S3 o en un servicio compatible, como Cloudflare R2, y define `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` y `S3_SECRET_ACCESS_KEY`. Fuera de AWS, también `S3_ENDPOINT`; en R2, la región es `auto`. Los archivos ya guardados no se mueven solos de un lugar a otro.
+- Al eliminar un movimiento, su fila en `attachments` queda sin dueño, y `AttachmentsService.purge()` borra el archivo. Llámalo después de eliminar algo que pueda tener comprobantes; si el almacenamiento falla, se reintenta en la siguiente llamada.
+
 ## Formato de las respuestas
 
 Todas las respuestas JSON, exitosas o fallidas, tienen las mismas seis claves:

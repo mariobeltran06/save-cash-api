@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Attachment } from '../../attachments/attachment.entity.js';
+import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
 import { LoanMovementType } from '../loan-enums.js';
 import { LoanMovement } from '../loan-movement.entity.js';
 
@@ -48,20 +50,40 @@ export class LoanMovementResponseDto {
   description!: string | null;
 
   @ApiProperty({
+    description:
+      'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/loans/{id}/movements/{movementId}/attachment`',
+    type: AttachmentResponseDto,
+    nullable: true,
+  })
+  attachment!: AttachmentResponseDto | null;
+
+  @ApiProperty({
     description: 'Cuándo se registró, en UTC (ISO 8601)',
     example: '2026-01-31T14:30:00.000Z',
   })
   createdAt!: Date;
 
-  static from({
-    id,
-    type,
-    amount,
-    extraAmount,
-    date,
-    description,
-    createdAt,
-  }: LoanMovement): LoanMovementResponseDto {
-    return { id, type, amount, extraAmount, date, description, createdAt };
+  static from(
+    {
+      id,
+      type,
+      amount,
+      extraAmount,
+      date,
+      description,
+      createdAt,
+    }: LoanMovement,
+    attachment?: Attachment,
+  ): LoanMovementResponseDto {
+    return {
+      id,
+      type,
+      amount,
+      extraAmount,
+      date,
+      description,
+      attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
+      createdAt,
+    };
   }
 }
