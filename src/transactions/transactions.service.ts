@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
 import {
   attachmentNotFound,
@@ -14,9 +14,11 @@ import {
 } from '../attachments/attachments.service.js';
 import { CREDIT_BALANCE } from '../bank-credits/bank-credit.entity.js';
 import { violates } from '../common/database-error.js';
+import { fromCents } from '../common/money.js';
 import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
@@ -121,134 +123,11 @@ export class TransactionsService {
     return paginate(query, page, 'date');
   }
 
-  /** One query, so the totals and the categories always add up. */
-  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
-    const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
-      `WITH "counted_loans" AS (
-         SELECT "id", "date", "amount", "direction"
-         FROM "loans"
-         -- A loan that was paid in full doesn't count, not even its interest.
-         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
-       ), "counted_credits" AS (
-         SELECT "id", "date", "amount"
-         FROM "bank_credits"
-         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
-       ), "card_events" AS (
-         SELECT "credit_card_id" AS "card_id", "date", "id", "amount",
-                CASE "type" WHEN 'expense' THEN 'expense' ELSE 'refund' END AS "kind"
-         FROM "transactions"
-         WHERE "user_id" = $1 AND "credit_card_id" IS NOT NULL
-         UNION ALL
-         SELECT "card_id", "payment"."date", "payment"."id", "amount", 'payment'
-         FROM "credit_card_payments" "payment"
-         JOIN "credit_cards" "card" ON "card"."id" = "card_id"
-         WHERE "user_id" = $1
-       ), "card_flows" AS (
-         -- What was bought with a card is already an expense. A payment covers
-         -- that first, and only the rest of it leaves the balance: each time
-         -- that the payments go further ahead of the expenses than ever before.
-         -- "kind" in order puts the expenses of a day before its payments.
-         SELECT "date", "kind",
-                "ahead" - LAG("ahead", 1, 0.00) OVER "card" AS "not_an_expense"
-         FROM (
-           SELECT *, GREATEST(MAX("difference") OVER "card", 0.00) AS "ahead"
-           FROM (
-             SELECT *,
-                    SUM(CASE "kind" WHEN 'expense' THEN -"amount" ELSE "amount" END)
-                      OVER "card" AS "difference"
-             FROM "card_events"
-             WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
-           ) "sums"
-           WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
-         ) "peaks"
-         WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
-       ), "loan_flows" AS (
-         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
-         FROM "counted_loans"
-         UNION ALL
-         -- Who gets a payment is the one who didn't get the loan.
-         SELECT "movement"."date", "movement"."amount",
-                ("direction" = 'borrowed') <> ("type" = 'payment')
-         FROM "loan_movements" "movement"
-         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
-         UNION ALL
-         SELECT "date", "amount", TRUE FROM "counted_credits"
-         UNION ALL
-         SELECT "payment"."date", "payment"."amount", FALSE
-         FROM "bank_credit_payments" "payment"
-         JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
-         UNION ALL
-         SELECT "date", "not_an_expense", FALSE
-         FROM "card_flows" WHERE "kind" = 'payment'
-       ), "loan_totals" AS (
-         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
-                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
-                COALESCE(SUM("amount")
-                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "in",
-                COALESCE(SUM("amount")
-                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) AS "out"
-         FROM "loan_flows"
-         WHERE "date" < $2::date + INTERVAL '1 month'
-       ), "previous" AS (
-         SELECT COALESCE(
-                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
-                  0.00
-                ) AS "balance"
-         FROM "transactions"
-         WHERE "user_id" = $1 AND "date" < $2::date
-       ), "groups" AS (
-         SELECT "category_id",
-                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
-                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
-         FROM "transactions"
-         WHERE "user_id" = $1
-           AND "date" >= $2::date
-           AND "date" < $2::date + INTERVAL '1 month'
-         GROUP BY "category_id"
-       )
-       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
-              COALESCE(SUM("received") OVER (), 0.00) AS "income",
-              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
-              "loan_totals"."in" AS "loansIn",
-              "loan_totals"."out" AS "loansOut",
-              "previous"."balance" + "loan_totals"."previous"
-                + COALESCE(SUM("received") OVER (), 0.00)
-                - COALESCE(SUM("spent") OVER (), 0.00)
-                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
-              "category"."id" AS "categoryId",
-              "category"."name" AS "categoryName",
-              "spent"
-       FROM "previous"
-       CROSS JOIN "loan_totals"
-       LEFT JOIN "groups" ON TRUE
-       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
-       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
-      [userId, `${month}-01`],
+  /** From one snapshot, so the totals and the categories always add up. */
+  summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+    return this.transactions.manager.transaction('REPEATABLE READ', (manager) =>
+      summarize(manager, userId, month),
     );
-    const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
-      rows;
-    return {
-      month,
-      previousBalance,
-      income,
-      expense,
-      loansIn,
-      loansOut,
-      balance,
-      expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
-        spent === null
-          ? []
-          : [
-              {
-                category:
-                  categoryId !== null && categoryName !== null
-                    ? { id: categoryId, name: categoryName }
-                    : null,
-                total: spent,
-              },
-            ],
-      ),
-    };
   }
 
   async get(userId: string, id: string): Promise<Transaction> {
@@ -360,6 +239,133 @@ const lockTransaction =
       createdAt: isRecent(),
     }));
   };
+
+async function summarize(
+  manager: EntityManager,
+  userId: string,
+  month: string,
+): Promise<SummaryResponseDto> {
+  const firstDay = `${month}-01`;
+  const events = await manager.query<CardEvent[]>(
+    `SELECT "card"."id" AS "cardId", "initial_balance" AS "initialBalance",
+            "event"."date"::text AS "date", "kind", SUM("amount") AS "amount"
+     FROM (
+       SELECT "credit_card_id" AS "card_id", "date", "amount",
+              CASE "type" WHEN 'expense' THEN 'expense' ELSE 'refund' END AS "kind"
+       FROM "transactions"
+       WHERE "user_id" = $1 AND "credit_card_id" IS NOT NULL
+       UNION ALL
+       SELECT "card_id", "date", "amount", 'payment' FROM "credit_card_payments"
+     ) "event"
+     JOIN "credit_cards" "card" ON "card"."id" = "card_id"
+     WHERE "user_id" = $1 AND "event"."date" < $2::date + INTERVAL '1 month'
+     GROUP BY "card"."id", "event"."date", "kind"
+     -- The kinds in alphabetical order are the one that cardTotals() needs.
+     ORDER BY "card"."id", "event"."date", "kind"`,
+    [userId, firstDay],
+  );
+  const cards = cardTotals(events, firstDay);
+  const rows = await manager.query<[SummaryRow, ...SummaryRow[]]>(
+    `WITH "counted_loans" AS (
+         SELECT "id", "date", "amount", "direction"
+         FROM "loans"
+         -- A loan that was paid in full doesn't count, not even its interest.
+         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
+       ), "counted_credits" AS (
+         SELECT "id", "date", "amount"
+         FROM "bank_credits"
+         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
+       ), "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "counted_loans"
+         UNION ALL
+         -- Who gets a payment is the one who didn't get the loan.
+         SELECT "movement"."date", "movement"."amount",
+                ("direction" = 'borrowed') <> ("type" = 'payment')
+         FROM "loan_movements" "movement"
+         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
+         UNION ALL
+         SELECT "date", "amount", TRUE FROM "counted_credits"
+         UNION ALL
+         SELECT "payment"."date", "payment"."amount", FALSE
+         FROM "bank_credit_payments" "payment"
+         JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
+       ), "loan_totals" AS (
+         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
+                  FILTER (WHERE "date" < $2::date), 0.00) - $3::numeric(20,2) AS "previous",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) + $4::numeric(20,2) AS "in",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) + $5::numeric(20,2) AS "out"
+         FROM "loan_flows"
+         WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "previous" AS (
+         SELECT COALESCE(
+                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
+                  0.00
+                ) AS "balance"
+         FROM "transactions"
+         WHERE "user_id" = $1 AND "date" < $2::date
+       ), "groups" AS (
+         SELECT "category_id",
+                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
+                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
+         FROM "transactions"
+         WHERE "user_id" = $1
+           AND "date" >= $2::date
+           AND "date" < $2::date + INTERVAL '1 month'
+         GROUP BY "category_id"
+       )
+       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
+              COALESCE(SUM("received") OVER (), 0.00) AS "income",
+              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
+              "loan_totals"."in" AS "loansIn",
+              "loan_totals"."out" AS "loansOut",
+              "previous"."balance" + "loan_totals"."previous"
+                + COALESCE(SUM("received") OVER (), 0.00)
+                - COALESCE(SUM("spent") OVER (), 0.00)
+                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
+              "category"."id" AS "categoryId",
+              "category"."name" AS "categoryName",
+              "spent"
+       FROM "previous"
+       CROSS JOIN "loan_totals"
+       LEFT JOIN "groups" ON TRUE
+       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
+       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
+    [
+      userId,
+      firstDay,
+      fromCents(cards.previous),
+      fromCents(cards.in),
+      fromCents(cards.out),
+    ],
+  );
+  const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
+    rows;
+  return {
+    month,
+    previousBalance,
+    income,
+    expense,
+    loansIn,
+    loansOut,
+    balance,
+    expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
+      spent === null
+        ? []
+        : [
+            {
+              category:
+                categoryId !== null && categoryName !== null
+                  ? { id: categoryId, name: categoryName }
+                  : null,
+              total: spent,
+            },
+          ],
+    ),
+  };
+}
 
 /** The card to save. TypeORM leaves it as it is if it's undefined. */
 function cardOf(

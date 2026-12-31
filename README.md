@@ -225,7 +225,7 @@ El resumen del mes suma en SQL y responde así:
 - `statement` es el estado de cuenta del último corte ya terminado. Lo comprado el día de corte todavía entra. La fecha límite es el primer `paymentDay` después del corte.
 - `type`, en un pago, es `minimum`, `statement` (de contado), `total` (toda la deuda) u `other`. Sin `amount`, se calcula lo que faltaba ese día; con `other` es obligatorio.
 - `estimatedCharges` estima el interés (desde el corte), la mora (desde la fecha límite) y el sobregiro. No se suma a `balance`. Las tasas son anuales, en años de 365 días, salvo `overdraftRate`, que es un porcentaje de lo que pasa del límite.
-- En el balance del mes, el gasto resta el día de la compra. Un pago cubre primero los gastos registrados con la tarjeta hasta ese día, y solo lo demás resta, en `loansOut`: con un pago de $100.00 y $80.00 en gastos, resta $20.00. La regla está en `card_flows`, en `transactions.service.ts`.
+- En el balance del mes, el gasto resta el día de la compra. Un pago cubre primero los gastos registrados con la tarjeta hasta ese día, y solo lo demás resta, en `loansOut`: con un pago de $100.00 y $80.00 en gastos, resta $20.00. Si pagaste antes de comprar, el gasto que usa ese saldo a favor lo devuelve en `loansIn` (o deja de contar en `loansOut`, si fue el mismo mes), así que cada dólar resta una sola vez. La regla está en `src/credit-cards/card-balance.ts`.
 - Las recompensas no cambian la deuda ni el balance. El cashback que entrega el banco se registra además como un ingreso, con `creditCardId` si lo abonó a la tarjeta.
 - Pasados 3 meses desde que se registraron, los pagos y las recompensas no se pueden eliminar, ni la tarjeta que los tenga o que tenga gastos así de viejos.
 

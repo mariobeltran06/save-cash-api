@@ -63,7 +63,7 @@ Por seguridad se guardan como máximo los últimos 4 dígitos. Nunca envíes el 
 | Cashback, puntos o millas | \`POST /credit-cards/{id}/rewards\` | No cambia nada; el cashback que te entreguen se registra también como un ingreso |
 | Lo que ya debías al registrarla | \`initialBalance\` | Resta al pagarlo, después de cubrir los gastos registrados |
 
-Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjeta, el pago resta $20.00.
+Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjeta, el pago resta $20.00. Si pagas de más y luego compras con ese saldo a favor, la compra no vuelve a restarlo.
 
 El estado de cuenta (\`statement\`) es el del último corte ya terminado, y la fecha límite es el primer \`paymentDay\` después de ese corte. El día de hoy es el de El Salvador. Con tus tasas, \`estimatedCharges\` estima el interés, la mora y el sobregiro, pero no los suma a la deuda: se registran cuando el banco los cobra.
 

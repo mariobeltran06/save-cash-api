@@ -376,6 +376,25 @@ describe('Credit cards (e2e)', () => {
     });
   });
 
+  it('subtracts each dollar once when the payment comes first', async () => {
+    const { id } = await cards.create(ana.id, VISA);
+    await pay(id, '100', '2026-01-10');
+    await record(id, '60', '2026-02-01');
+    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+      previousBalance: '-100.00',
+      expense: '60.00',
+      loansIn: '60.00',
+      loansOut: '0.00',
+      balance: '-100.00',
+    });
+    await record(id, '70', '2026-02-02');
+    await pay(id, '30', '2026-02-03');
+    // All that was paid, and all that was bought.
+    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+      balance: '-130.00',
+    });
+  });
+
   it('keeps cashback, points and miles apart from the debt', async () => {
     const { id } = await cards.create(ana.id, VISA);
     const path = `/${id}/rewards`;

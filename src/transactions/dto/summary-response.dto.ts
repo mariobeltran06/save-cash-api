@@ -45,7 +45,7 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Dinero que entró por préstamos y créditos bancarios en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste',
+      'Dinero que entró por préstamos y créditos bancarios en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste. También el saldo a favor de una tarjeta de crédito, pagado en meses anteriores, que se usó en gastos de este mes: ya se había restado',
     example: '500.00',
   })
   loansIn!: string;
