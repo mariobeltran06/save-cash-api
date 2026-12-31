@@ -12,6 +12,7 @@ import {
   AttachmentsService,
 } from '../attachments/attachments.service.js';
 import { violates } from '../common/database-error.js';
+import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
@@ -202,16 +203,27 @@ export class TransactionsService {
                 'CASE WHEN "type" = :newType THEN "category_id" END',
             }),
         })
-        .where({ id, userId })
+        .where({ id, userId, createdAt: isRecent() })
         .setParameter('newType', type);
-      await query.execute().catch(rejectWrongCategory);
+      const { affected } = await query.execute().catch(rejectWrongCategory);
+      if (!affected) {
+        await this.get(userId, id);
+        throw recordLocked();
+      }
     }
     return this.get(userId, id);
   }
 
   async delete(userId: string, id: string): Promise<void> {
-    const { affected } = await this.transactions.delete({ id, userId });
-    if (!affected) throw transactionNotFound();
+    const { affected } = await this.transactions.delete({
+      id,
+      userId,
+      createdAt: isRecent(),
+    });
+    if (!affected) {
+      await this.get(userId, id);
+      throw recordLocked();
+    }
     await this.attachments.purge();
   }
 

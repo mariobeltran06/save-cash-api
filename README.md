@@ -57,6 +57,7 @@ npm run start:dev
 - `amount` es texto para no perder centavos. En la base es `numeric(12,2)`: haz las sumas en SQL, no con `number`.
 - `date` es el día que ve el usuario, sin hora ni zona horaria.
 - La app solo maneja dólares estadounidenses (USD), por eso no se guarda la moneda.
+- Un movimiento solo se puede corregir o eliminar durante los 3 meses siguientes a registrarlo (`created_at`, no `date`). Después responde `409 RECORD_LOCKED`.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
 El resumen del mes suma en SQL y responde así:
@@ -135,6 +136,7 @@ El resumen del mes suma en SQL y responde así:
 - `nextPaymentDate` es la primera cuota que aún no cubre lo pagado. No depende de la fecha de hoy, así que puede estar en el pasado si el usuario va atrasado.
 - `src/loans/loan-ledger.ts` recorre los movimientos en orden y calcula las sumas. Se guardan en `loans` hasta el último movimiento, en la misma transacción que cada cambio y con la fila bloqueada; el interés posterior se calcula al leer.
 - Un movimiento no se edita: se elimina y se registra de nuevo.
+- En un préstamo cancelado, un pago registrado hace más de 3 meses ya no se puede eliminar, y el préstamo que lo tiene no se puede corregir ni eliminar. La regla está en `src/common/record-lock.ts`.
 - No son ingresos ni gastos, pero sí cambian el balance del mes (`loansIn` y `loansOut`), salvo con `affectsBalance: false`.
 - Un préstamo cancelado deja de contar en el balance por completo: lo prestado, los pagos y su interés, también en los meses pasados. La regla está en `counted_loans`, en `transactions.service.ts`.
 

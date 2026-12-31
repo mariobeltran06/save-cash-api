@@ -98,6 +98,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
 | 404 | \`NOT_FOUND\` | La ruta no existe, o el elemento no existe o es de otro usuario |
 | 409 | \`CONFLICT\` | Choca con un dato que ya existe |
+| 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |
 | 429 | \`TOO_MANY_REQUESTS\` | Se superó el límite de peticiones |

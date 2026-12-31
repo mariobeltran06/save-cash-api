@@ -40,6 +40,7 @@ import {
   ErrorExample,
 } from '../common/openapi/api-error.decorator.js';
 import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
@@ -203,7 +204,9 @@ export class TransactionsController {
     summary: 'Corregir un gasto o un ingreso',
     description: `Cambia solo los campos que envíes. Para quitar la descripción o la categoría, envíalas como \`null\`.
 
-Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.`,
+Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.
+
+Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.`,
   })
   @ApiTransactionId()
   @ApiOkResponse({
@@ -211,6 +214,7 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
     type: TransactionResponseDto,
   })
   @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], INVALID_CATEGORY)
+  @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async update(
     @CurrentUser() user: User,
@@ -226,10 +230,11 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
   @ApiOperation({
     summary: 'Eliminar un gasto o un ingreso',
     description:
-      'Lo borra para siempre, con su comprobante: no se puede recuperar.',
+      'Lo borra para siempre, con su comprobante: no se puede recuperar. Solo se puede durante los 3 meses siguientes a registrarlo, sin importar su `date`.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
+  @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async delete(
     @CurrentUser() user: User,

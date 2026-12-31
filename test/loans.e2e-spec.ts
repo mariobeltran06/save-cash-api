@@ -350,6 +350,39 @@ describe('Loans (e2e)', () => {
     });
   });
 
+  it('keeps the old payments of a paid loan', async () => {
+    const { id } = await service.create(ana.id, CAR);
+    const old = await service.addMovement(ana.id, id, PAYMENT);
+    await app
+      .get(DataSource)
+      .query(
+        `UPDATE "loan_movements" SET "created_at" = now() - INTERVAL '3 months'`,
+      );
+    const last = await service.payOff(ana.id, id, { date: '2026-02-15' });
+    const expired = {
+      status: 409,
+      body: { error: { code: 'RECORD_LOCKED' } },
+    };
+
+    expect(await send('delete', `/${id}/movements/${old.id}`)).toMatchObject(
+      expired,
+    );
+    const change = { amount: '900' };
+    expect(await send('patch', `/${id}`, change)).toMatchObject(expired);
+    // Deleting the whole loan is no way around it.
+    expect(await send('delete', `/${id}`)).toMatchObject(expired);
+    expect(await service.get(ana.id, id)).toMatchObject({
+      paidAmount: '544.99',
+    });
+
+    // The recent one can go, and the loan isn't paid any more.
+    const recent = await send('delete', `/${id}/movements/${last.id}`);
+    expect(recent.status).toBe(200);
+    expect((await send('delete', `/${id}/movements/${old.id}`)).status).toBe(
+      200,
+    );
+  });
+
   it('hides the loans and movements of other users', async () => {
     const { id } = await service.create(ana.id, CAR);
     const movement = await service.addMovement(ana.id, id, PAYMENT);
@@ -393,6 +426,12 @@ describe('Loans (e2e)', () => {
 
     const settled = await service.create(ana.id, CAR);
     await service.payOff(ana.id, settled.id, { date: '2026-01-31' });
+    await app
+      .get(DataSource)
+      .query(`UPDATE "loan_movements" SET "created_at" = '2020-01-01'`);
+    const [oldPayment] = (
+      await service.listMovements(ana.id, settled.id, { limit: 1 })
+    ).items;
     const payOff = (loan: string, date: string) =>
       send('post', `/${loan}/payoff`, { date });
     const byEmail = (email: string) =>
@@ -400,6 +439,22 @@ describe('Loans (e2e)', () => {
     const tooMuchPrincipal = { ...PAYMENT, principalAmount: '50.11' };
 
     const answers = [
+      [
+        '/{id}',
+        'patch',
+        409,
+        await send('patch', `/${settled.id}`, { amount: '900' }),
+      ],
+      ['/{id}', 'delete', 409, await send('delete', `/${settled.id}`)],
+      [
+        '/{id}/movements/{movementId}',
+        'delete',
+        409,
+        await send(
+          'delete',
+          `/${settled.id}/movements/${oldPayment?.id ?? ''}`,
+        ),
+      ],
       ['', 'post', 400, await byEmail('nobody@example.com')],
       ['', 'post', 400, await byEmail('ana@example.com')],
       ['', 'post', 400, await send('post', '', { ...CAR, person: undefined })],

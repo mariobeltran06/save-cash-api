@@ -4,8 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, Not, Repository } from 'typeorm';
 import { violates } from '../common/database-error.js';
+import { recordLocked, isRecent } from '../common/record-lock.js';
 import { fromCents, toCents } from '../common/money.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
@@ -131,7 +132,8 @@ export class LoansService {
       description: body.description,
     };
     if (Object.values(changes).some((value) => value !== undefined)) {
-      await this.change(userId, id, loanBelowPaid, async (manager) => {
+      await this.change(userId, id, loanBelowPaid, async (manager, loan) => {
+        await keepOldPayments(manager, loan);
         // Without the old sums, which could break the check with a new amount.
         const noSums = {
           addedAmount: '0',
@@ -148,8 +150,11 @@ export class LoansService {
 
   /** Its movements go with it, by the foreign key. */
   async delete(userId: string, id: string): Promise<void> {
-    const { affected } = await this.loans.delete({ id, userId });
-    if (!affected) throw loanNotFound();
+    await this.loans.manager.transaction(async (manager) => {
+      const loan = await lockLoan(manager, userId, id);
+      await keepOldPayments(manager, loan);
+      await manager.delete(Loan, { id });
+    });
   }
 
   async addMovement(
@@ -219,7 +224,8 @@ export class LoansService {
     loanId: string,
     id: string,
   ): Promise<void> {
-    await this.change(userId, loanId, loanBelowPaid, async (manager) => {
+    await this.change(userId, loanId, loanBelowPaid, async (manager, loan) => {
+      await keepOldPayments(manager, loan, id);
       const { affected } = await manager.delete(LoanMovement, { id, loanId });
       if (!affected) throw movementNotFound();
     });
@@ -262,11 +268,7 @@ export class LoansService {
     makeChange: (manager: EntityManager, loan: Loan) => Promise<void>,
   ): Promise<void> {
     await this.loans.manager.transaction(async (manager) => {
-      const loan = await manager.findOne(Loan, {
-        where: { id, userId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!loan) throw loanNotFound();
+      const loan = await lockLoan(manager, userId, id);
       await makeChange(manager, loan);
 
       const changed = await manager.findOneByOrFail(Loan, { id });
@@ -279,6 +281,38 @@ export class LoansService {
       await manager.update(Loan, { id }, sums);
     });
   }
+}
+
+async function lockLoan(
+  manager: EntityManager,
+  userId: string,
+  id: string,
+): Promise<Loan> {
+  const loan = await manager.findOne(Loan, {
+    where: { id, userId },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!loan) throw loanNotFound();
+  return loan;
+}
+
+/**
+ * Once a loan is paid in full, its old payments can't change or go. Checks one
+ * movement, or all of them.
+ */
+async function keepOldPayments(
+  manager: EntityManager,
+  loan: Loan,
+  movementId?: string,
+): Promise<void> {
+  if (balanceOn(loan, loan.settledOn).remaining > 0n) return;
+  const hasOldPayment = await manager.existsBy(LoanMovement, {
+    ...(movementId !== undefined && { id: movementId }),
+    loanId: loan.id,
+    type: LoanMovementType.Payment,
+    createdAt: Not(isRecent()),
+  });
+  if (hasOldPayment) throw recordLocked();
 }
 
 const findMovements = (
