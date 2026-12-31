@@ -63,6 +63,7 @@ Por seguridad se guardan como máximo los últimos 4 dígitos. Nunca envíes el 
 | Recibir cashback, puntos o millas | Un ingreso con \`paymentMethod\` \`cashback\`, \`points\` o \`miles\`, y \`creditCardId\` | El cashback suma; los puntos y las millas no cuentan |
 | Pagar con cashback, puntos o millas | Un gasto con ese mismo \`paymentMethod\` | El cashback resta; los puntos y las millas no cuentan. No sube lo que debes |
 | Pagar la tarjeta con su cashback | El mismo pago, con \`paymentMethod\` \`cashback\` | Igual que cualquier pago; se descuenta del cashback acumulado |
+| Un extrafinanciamiento | \`POST /extra-financings\`, con sus propios pagos | Es una deuda aparte: el monto suma y las cuotas restan |
 | Lo que ya debías al registrarla | \`initialBalance\` | Resta al pagarlo, después de cubrir los gastos registrados |
 
 Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjeta, el pago resta $20.00. Si pagas de más y luego compras con ese saldo a favor, la compra no vuelve a restarlo.
@@ -70,6 +71,17 @@ Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjet
 El estado de cuenta (\`statement\`) es el del último corte ya terminado, y la fecha límite es el primer \`paymentDay\` después de ese corte. El día de hoy es el de El Salvador. Con tus tasas, \`estimatedCharges\` estima el interés, la mora y el sobregiro, pero no los suma a la deuda: se registran cuando el banco los cobra.
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'extra-financings': `**Extrafinanciamientos.** Registra el dinero que te prestó el banco de una de tus tarjetas de crédito, sus cuotas y lo que vas pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+Cada uno pertenece a una tarjeta de \`/credit-cards\`, pero es una deuda aparte: no usa su límite ni aparece en lo que debes en ella. La primera cuota cae en la fecha de pago de la tarjeta, si no indicas otra.
+
+Si pagas la cuota junto con la tarjeta, registra cada parte en su lugar: con $140.00, de los que $40.00 son la cuota, van $40.00 en \`/extra-financings/{id}/payments\` y $100.00 en \`/credit-cards/{id}/payments\`. Así cada dólar resta una sola vez del balance. La tarjeta muestra en \`extraFinancings\` cuánto toca de cuotas.
+
+El interés, la mora, el seguro, la tabla de amortización y los pagos a capital funcionan igual que en los créditos bancarios. Si el banco cobra el seguro como un porcentaje del monto repartido entre las cuotas, divídelo entre el número de cuotas y envíalo en \`insuranceAmount\`.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
+
+No son ingresos ni gastos, pero sí cambian el balance del mes, dentro de \`loansIn\` y \`loansOut\`. No cuentan los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -121,7 +133,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_CATEGORY\` | La categoría no existe, es de otro usuario o es de otro tipo que el movimiento |
 | 400 | \`PAYMENT_EXCEEDS_LOAN\` | El pago es mayor que lo que se debía ese día |
 | 400 | \`LOAN_BELOW_PAID\` | El préstamo quedaría en menos de lo ya pagado |
-| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo o crédito |
+| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo, crédito o extrafinanciamiento |
 | 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
 | 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |
 | 400 | \`INVALID_COUNTERPARTY\` | El préstamo necesita \`person\` o \`email\`, no los dos, y de otra persona |
@@ -131,7 +143,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_PAYMENT_METHOD\` | Todo \`paymentMethod\` necesita \`creditCardId\`, menos \`cash\`, que no lo lleva |
 | 400 | \`INVALID_POINTS\` | Con \`points\` o \`miles\` hay que indicar cuántos en \`points\`, y con lo demás no se envía |
 | 400 | \`AMOUNT_REQUIRED\` | El movimiento pasa de puntos o millas a dinero y no tiene \`amount\` |
-| 400 | \`CREDIT_CARD_NOT_FOUND\` | La tarjeta del movimiento no existe o es de otro usuario |
+| 400 | \`CREDIT_CARD_NOT_FOUND\` | La tarjeta indicada no existe o es de otro usuario |
 | 400 | \`INVALID_CARD_INSURANCE\` | El seguro de la tarjeta necesita frecuencia y monto |
 | 400 | \`INVALID_OVERDRAFT\` | El sobregiro lleva tasa o monto, no los dos |
 | 400 | \`PAYMENT_AMOUNT_REQUIRED\` | Ese pago de la tarjeta necesita \`amount\` |
@@ -151,6 +163,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
 | 404 | \`NOT_FOUND\` | La ruta no existe, o el elemento no existe o es de otro usuario |
 | 409 | \`CONFLICT\` | Choca con un dato que ya existe |
+| 409 | \`CARD_HAS_EXTRA_FINANCINGS\` | La tarjeta tiene extrafinanciamientos y no se puede eliminar |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

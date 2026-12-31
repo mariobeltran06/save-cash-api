@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { AttachmentsService } from '../attachments/attachments.service.js';
+import type { BankCredit } from '../bank-credits/bank-credit.entity.js';
 import {
   ApiError,
   ApiInvalidBody,
@@ -149,7 +150,8 @@ export class CreditCardsController {
     const page = await this.cards.list(user.id, query);
     const day = today();
     const sums = await this.cards.sumsOf(page.items, day);
-    return page.map((card) => respond(card, sums, day));
+    const financings = await this.cards.extraFinancingsOf(page.items);
+    return page.map((card) => respond(card, sums, financings, day));
   }
 
   @Get(':id')
@@ -193,12 +195,17 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
   @ApiOperation({
     summary: 'Eliminar una tarjeta de crédito',
     description:
-      'La borra para siempre, junto con sus pagos y las recompensas acumuladas. Sus compras quedan como gastos sin tarjeta. No se puede si tiene algún movimiento o pago registrado hace más de 3 meses: en ese caso, ciérrala con `"status": "closed"`.',
+      'La borra para siempre, junto con sus pagos y las recompensas acumuladas. Sus compras quedan como gastos sin tarjeta. No se puede si tiene extrafinanciamientos, ni si tiene algún movimiento o pago registrado hace más de 3 meses: en ese caso, ciérrala con `"status": "closed"`.',
   })
   @ApiCardId()
   @ApiOkResponse({ description: 'Tarjeta eliminada; `data` es `null`' })
   @ApiRecordLock(
-    'La tarjeta tiene movimientos o pagos registrados hace más de 3 meses',
+    'La tarjeta tiene extrafinanciamientos, o movimientos o pagos registrados hace más de 3 meses',
+    {
+      summary: 'Tiene extrafinanciamientos',
+      message: 'Credit card has extra financings',
+      code: 'CARD_HAS_EXTRA_FINANCINGS',
+    },
   )
   @ApiCardNotFound()
   async delete(@CurrentUser() user: User, @CardId() id: string): Promise<void> {
@@ -214,6 +221,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
 - En \`type\` va qué pagaste: el mínimo (\`minimum\`), de contado (\`statement\`), toda la deuda (\`total\`) u otro monto (\`other\`). Salvo con \`other\`, puedes omitir \`amount\` y la API lo calcula para ese día.
 - No es un gasto. En el balance solo resta, dentro de \`loansOut\`, lo que no cubra gastos registrados con la tarjeta hasta ese día: si pagas $100.00 y hay $80.00 en gastos sin pagar, resta $20.00.
 - Con \`"paymentMethod": "cashback"\` se paga con el cashback acumulado en esta tarjeta. No resta otra vez del balance: ya sumó al recibirlo. Si el pago es mayor que lo acumulado, regístralo en dos: uno con cashback y otro en efectivo.
+- La cuota de un extrafinanciamiento no va aquí, aunque la pagues junto con la tarjeta: regístrala en \`POST /api/v1/extra-financings/{id}/payments\`.
 - Si pagas más de lo que debes, queda saldo a favor.
 - El seguro, los intereses, la mora y el sobregiro se registran aparte, como un gasto con \`creditCardId\`. Si no lo haces, igual restan del balance al pagarlos, pero \`balance\` queda en menos de lo que debes.
 - Repetir la petición registra otro pago.`,
@@ -310,17 +318,28 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
 
   private async withSums(card: CreditCard): Promise<CreditCardResponseDto> {
     const day = today();
-    return respond(card, await this.cards.sumsOf([card], day), day);
+    return respond(
+      card,
+      await this.cards.sumsOf([card], day),
+      await this.cards.extraFinancingsOf([card]),
+      day,
+    );
   }
 }
 
 function respond(
   card: CreditCard,
   sums: Map<string, CardSums>,
+  financings: Map<string, BankCredit[]>,
   day: string,
 ): CreditCardResponseDto {
   const cardSums = sums.get(card.id);
   // Deleted by another request in between.
   if (!cardSums) throw cardNotFound();
-  return CreditCardResponseDto.from(card, cardSums, day);
+  return CreditCardResponseDto.from(
+    card,
+    cardSums,
+    financings.get(card.id) ?? [],
+    day,
+  );
 }

@@ -82,7 +82,7 @@ El resumen del mes suma en SQL y responde así:
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
-- `loansIn` es lo que entró por préstamos y créditos bancarios (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `loansIn` es lo que entró por préstamos, créditos bancarios y extrafinanciamientos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
 - `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
@@ -228,9 +228,41 @@ El resumen del mes suma en SQL y responde así:
 - El cashback, los puntos y las millas se reciben como un ingreso y se gastan como un gasto en `/transactions`, con su `paymentMethod` y el `creditCardId` de la tarjeta que los acumula. No cambian lo que se debe. El cashback suma y resta en el balance; los puntos y las millas, no. No se puede gastar más de lo recibido (`REWARDS_EXCEEDED`), y lo que queda está en `rewards` de la tarjeta.
 - Pasados 3 meses desde que se registraron, los pagos no se pueden eliminar, ni la tarjeta que los tenga o que tenga gastos así de viejos.
 
+## Extrafinanciamientos
+
+| Ruta (`/api/v1`)                                   | Qué hace                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------ |
+| `POST /extra-financings`                           | Registra uno, de una tarjeta de crédito                                  |
+| `GET /extra-financings`                            | Lista los del usuario; filtros `status` y `creditCardId`, con paginación |
+| `GET /extra-financings/:id`                        | Muestra uno, con lo que falta, y cuánto y cuándo toca pagar              |
+| `GET /extra-financings/:id/amortization`           | Tabla de amortización: lo que falta, o `?view=original`                  |
+| `PATCH /extra-financings/:id`                      | Cambia los campos enviados y recalcula la deuda                          |
+| `DELETE /extra-financings/:id`                     | Lo elimina para siempre, con sus pagos                                   |
+| `POST /extra-financings/:id/payments`              | Registra un pago; el extra a capital va en `principalAmount`             |
+| `POST /extra-financings/:id/payoff`                | Lo cancela: registra un pago por todo lo que se debe                     |
+| `GET /extra-financings/:id/payments`               | Lista los pagos, con paginación                                          |
+| `DELETE /extra-financings/:id/payments/:paymentId` | Elimina uno y recalcula la deuda                                         |
+
+```json
+{
+  "creditCardId": "019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47",
+  "amount": "1000.00",
+  "interestRate": "18",
+  "term": 24,
+  "insuranceAmount": "2.83",
+  "date": "2026-01-10"
+}
+```
+
+- Son filas de `bank_credits` con `credit_card_id` en vez de `bank_id`, así que comparten con los créditos bancarios los cálculos, los pagos, el balance y el bloqueo a los 3 meses. Lo común está en `src/bank-credits/credits.service.ts`. Ninguno aparece en las rutas del otro.
+- No usan el límite de la tarjeta ni cambian su `balance` o su `statement`. La tarjeta los resume en `extraFinancings`: cuántos hay, cuánto falta y cuánto toca de cuotas.
+- Sin `firstPaymentDate`, la primera cuota cae en la fecha de pago del corte que sigue a `date`.
+- Si se paga la tarjeta y la cuota juntas, se registran dos pagos, cada uno en su lugar. La cuota no se registra también como gasto: restaría dos veces.
+- Una tarjeta con extrafinanciamientos no se puede eliminar (`409 CARD_HAS_EXTRA_FINANCINGS`), pero sí cerrar.
+
 ## Comprobantes
 
-Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario, de un extrafinanciamiento o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
 
 | Ruta (`/api/v1`)                      | Qué hace                                    |
 | ------------------------------------- | ------------------------------------------- |
@@ -238,7 +270,7 @@ Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito
 | `GET /transactions/:id/attachment`    | Lo descarga                                 |
 | `DELETE /transactions/:id/attachment` | Lo elimina                                  |
 
-Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`.
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de un extrafinanciamiento, en `/extra-financings/:id/payments/:paymentId/attachment`, y los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`.
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \

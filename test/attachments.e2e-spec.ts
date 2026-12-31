@@ -132,6 +132,23 @@ describe('Attachments (e2e)', () => {
     return [card, `${card}/payments/${dataOf(payment).id}`];
   };
 
+  const addFinancingPayment = async (): Promise<
+    [financing: string, payment: string]
+  > => {
+    const [card] = await addCardPayment();
+    const created = await send('post', '/extra-financings', {
+      creditCardId: card.replace('/credit-cards/', ''),
+      amount: '500',
+      interestRate: '12',
+      term: 12,
+      date: '2026-01-10',
+    });
+    const financing = `/extra-financings/${dataOf(created).id}`;
+    const body = { amount: '50', date: '2026-02-10' };
+    const payment = await send('post', `${financing}/payments`, body);
+    return [financing, `${financing}/payments/${dataOf(payment).id}`];
+  };
+
   const clean = async (): Promise<void> => {
     await app.get(DataSource).getRepository(User).deleteAll();
     await app.get(DataSource).getRepository(Attachment).deleteAll();
@@ -216,6 +233,7 @@ describe('Attachments (e2e)', () => {
   it.each([
     ['bank credit', () => addCreditPayment()],
     ['credit card', () => addCardPayment()],
+    ['extra financing', () => addFinancingPayment()],
   ])('does the same for a payment of a %s', async (_, add) => {
     const [credit, payment] = await add();
 

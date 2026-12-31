@@ -11,6 +11,7 @@ import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
 import { CreditCardsModule } from './credit-cards/credit-cards.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ExtraFinancingsModule } from './extra-financings/extra-financings.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LoansModule } from './loans/loans.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
@@ -35,6 +36,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     BanksModule,
     BankCreditsModule,
     CreditCardsModule,
+    ExtraFinancingsModule,
     HealthModule,
   ],
   providers: [

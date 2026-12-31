@@ -147,6 +147,12 @@ describe('Credit cards (e2e)', () => {
         lateInterest: '0.00',
         overdraft: '0.00',
       },
+      extraFinancings: {
+        count: 0,
+        remainingAmount: '0.00',
+        nextPaymentDate: null,
+        nextPaymentAmount: null,
+      },
       rewards: { cashback: '0.00', points: '0.00', miles: '0.00' },
       nextClosingDate: '2026-03-05',
       interestRate: '36.50',
