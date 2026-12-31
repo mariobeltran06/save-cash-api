@@ -1,3 +1,10 @@
+export enum LoanDirection {
+  /** The user received the money and owes it. */
+  Borrowed = 'borrowed',
+  /** The user gave the money and is owed it. */
+  Lent = 'lent',
+}
+
 export enum LoanFrequency {
   Daily = 'daily',
   Weekly = 'weekly',
@@ -19,7 +26,7 @@ export enum LoanStatus {
 }
 
 export enum LoanMovementType {
-  /** More money borrowed: the debt grows. */
+  /** More money lent: the debt grows. */
   Addition = 'addition',
   /** Money given back: the debt shrinks. */
   Payment = 'payment',

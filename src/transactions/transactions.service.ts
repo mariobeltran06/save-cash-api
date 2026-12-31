@@ -16,12 +16,26 @@ import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
+import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import { Transaction, TRANSACTION_CATEGORY_KEY } from './transaction.entity.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
   new NotFoundException('Transaction not found');
+
+interface SummaryRow {
+  previousBalance: string;
+  income: string;
+  expense: string;
+  loansIn: string;
+  loansOut: string;
+  balance: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** Null in a group with only incomes, or in a month with nothing. */
+  spent: string | null;
+}
 
 /** Every query carries the owner, so nobody reaches someone else's rows. */
 @Injectable()
@@ -68,6 +82,91 @@ export class TransactionsService {
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
     return paginate(query, page, 'date');
+  }
+
+  /** One query, so the totals and the categories always add up. */
+  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+    const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
+      `WITH "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "loans"
+         WHERE "user_id" = $1
+         UNION ALL
+         -- Who gets a payment is the one who didn't get the loan.
+         SELECT "movement"."date", "movement"."amount",
+                ("direction" = 'borrowed') <> ("type" = 'payment')
+         FROM "loan_movements" "movement"
+         JOIN "loans" ON "loans"."id" = "loan_id"
+         WHERE "user_id" = $1
+       ), "loan_totals" AS (
+         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
+                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "in",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) AS "out"
+         FROM "loan_flows"
+         WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "previous" AS (
+         SELECT COALESCE(
+                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
+                  0.00
+                ) AS "balance"
+         FROM "transactions"
+         WHERE "user_id" = $1 AND "date" < $2::date
+       ), "groups" AS (
+         SELECT "category_id",
+                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
+                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
+         FROM "transactions"
+         WHERE "user_id" = $1
+           AND "date" >= $2::date
+           AND "date" < $2::date + INTERVAL '1 month'
+         GROUP BY "category_id"
+       )
+       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
+              COALESCE(SUM("received") OVER (), 0.00) AS "income",
+              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
+              "loan_totals"."in" AS "loansIn",
+              "loan_totals"."out" AS "loansOut",
+              "previous"."balance" + "loan_totals"."previous"
+                + COALESCE(SUM("received") OVER (), 0.00)
+                - COALESCE(SUM("spent") OVER (), 0.00)
+                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
+              "category"."id" AS "categoryId",
+              "category"."name" AS "categoryName",
+              "spent"
+       FROM "previous"
+       CROSS JOIN "loan_totals"
+       LEFT JOIN "groups" ON TRUE
+       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
+       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
+      [userId, `${month}-01`],
+    );
+    const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
+      rows;
+    return {
+      month,
+      previousBalance,
+      income,
+      expense,
+      loansIn,
+      loansOut,
+      balance,
+      expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
+        spent === null
+          ? []
+          : [
+              {
+                category:
+                  categoryId !== null && categoryName !== null
+                    ? { id: categoryId, name: categoryName }
+                    : null,
+                total: spent,
+              },
+            ],
+      ),
+    };
   }
 
   async get(userId: string, id: string): Promise<Transaction> {

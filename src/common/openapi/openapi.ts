@@ -16,13 +16,15 @@ Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la
     '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
   transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
-Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.
+Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. Todos los montos son en dólares estadounidenses (USD).
+
+El balance del mes y el gasto por categoría están en \`GET /api/v1/transactions/summary\`, ya sumados.
 
 Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
-  loans: `**Préstamos familiares.** Registra el dinero que te prestó un familiar, lo que te preste después y lo que vas pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+  loans: `**Préstamos personales.** Registra el dinero que te prestó alguien (\`borrowed\`) o que tú prestaste (\`lent\`), lo que se preste después y lo que se va pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos: la otra persona no ve el préstamo aunque tenga cuenta.
 
 Cada préstamo tiene una cuota, su frecuencia (diaria, semanal, quincenal o mensual) y el día de la primera. Con eso la API calcula el total, lo que falta y la próxima fecha de pago. Los montos son en dólares estadounidenses (USD).
 
@@ -32,7 +34,7 @@ En los quincenales se paga dos veces al mes: el 15 y el último día si la prime
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
-Los préstamos y sus movimientos no son ingresos ni gastos: no aparecen en \`/transactions\` ni cambian el balance.`,
+Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -87,6 +89,10 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo |
 | 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
 | 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |
+| 400 | \`INVALID_COUNTERPARTY\` | El préstamo necesita \`person\` o \`email\`, no los dos, y de otra persona |
+| 400 | \`USER_NOT_FOUND\` | Nadie tiene una cuenta con ese correo |
+| 400 | \`INVALID_PRINCIPAL_AMOUNT\` | Lo que va a capital pasa del pago, o no es un pago |
+| 400 | \`LOAN_ALREADY_PAID\` | No se debía nada en esa fecha |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |

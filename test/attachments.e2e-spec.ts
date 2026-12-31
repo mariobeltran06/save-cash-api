@@ -79,7 +79,8 @@ describe('Attachments (e2e)', () => {
 
   const addPayment = async (): Promise<[loan: string, payment: string]> => {
     const created = await send('post', '/loans', {
-      person: 'Tía Rosa',
+      direction: 'borrowed',
+      person: { firstName: 'Rosa', lastName: 'Pérez' },
       amount: '500',
       installmentAmount: '50',
       frequency: 'monthly',

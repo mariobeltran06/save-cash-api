@@ -11,24 +11,36 @@ import type { Loan } from './loan.entity.js';
 type Terms = Pick<Loan, 'amount' | 'interestRate' | 'interestPeriod' | 'date'>;
 export type LoanSums = Pick<
   Loan,
-  'addedAmount' | 'paidAmount' | 'interestAmount' | 'settledOn'
+  | 'addedAmount'
+  | 'paidAmount'
+  | 'prepaidPrincipal'
+  | 'remainingPrincipal'
+  | 'interestAmount'
+  | 'settledOn'
 >;
-type Movement = Pick<LoanMovement, 'type' | 'amount' | 'date'>;
+type Movement = Pick<
+  LoanMovement,
+  'type' | 'amount' | 'principalAmount' | 'date'
+>;
 
 /** A debt this big stops growing, so that no rate can overflow the columns. */
 const MAX_BALANCE = 999_999_999_999n;
 
 /**
  * Goes over the life of a loan. `movements` come by date; on the same day, the
- * additions go first. Null if a payment is more than what was owed that day.
+ * additions go first. A payment covers the unpaid interest and then the
+ * principal, except for its `principalAmount`, which is only for the principal.
+ * Null if a payment is more than what was owed that day.
  */
 export function settle(loan: Terms, movements: Movement[]): LoanSums | null {
   let balance = toCents(loan.amount);
+  let principal = balance;
+  let prepaid = 0n;
   let added = 0n;
   let paid = 0n;
   let interest = 0n;
   let settledOn = loan.date;
-  for (const { type, amount, date } of movements) {
+  for (const { type, amount, principalAmount, date } of movements) {
     const charged = interestBetween(loan, balance, settledOn, date);
     const cents = toCents(amount);
     interest += charged;
@@ -37,31 +49,41 @@ export function settle(loan: Terms, movements: Movement[]): LoanSums | null {
     if (type === LoanMovementType.Addition) {
       added += cents;
       balance += cents;
+      principal += cents;
     } else {
+      const direct = toCents(principalAmount);
+      const unpaidInterest = balance - principal;
+      const rest = cents - direct;
       paid += cents;
       balance -= cents;
+      prepaid += direct;
+      principal -= direct;
+      if (rest > unpaidInterest) principal -= rest - unpaidInterest;
     }
-    if (balance < 0n) return null;
+    if (balance < 0n || principal < 0n) return null;
   }
   return {
     addedAmount: fromCents(added),
     paidAmount: fromCents(paid),
+    prepaidPrincipal: fromCents(prepaid),
+    remainingPrincipal: fromCents(principal),
     interestAmount: fromCents(interest),
     settledOn,
   };
 }
 
-/** What a loan amounts to on a day, in cents, after its last movement. */
+/** What a loan amounts to on a day, in cents, after the movements of `sums`. */
 export function balanceOn(
   loan: Terms & LoanSums,
   day: string,
+  sums: LoanSums = loan,
 ): { interest: bigint; total: bigint; remaining: bigint } {
-  const charged = toCents(loan.interestAmount);
-  const borrowed = toCents(loan.amount) + toCents(loan.addedAmount);
-  const paid = toCents(loan.paidAmount);
+  const charged = toCents(sums.interestAmount);
+  const borrowed = toCents(loan.amount) + toCents(sums.addedAmount);
+  const paid = toCents(sums.paidAmount);
   const interest =
     charged +
-    interestBetween(loan, borrowed + charged - paid, loan.settledOn, day);
+    interestBetween(loan, borrowed + charged - paid, sums.settledOn, day);
   const total = borrowed + interest;
   return { interest, total, remaining: total - paid };
 }
