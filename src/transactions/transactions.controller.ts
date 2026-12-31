@@ -131,9 +131,10 @@ export class TransactionsController {
     summary: 'Ver el balance del mes y el gasto por categoría',
     description: `Suma los movimientos de un mes de quien inició sesión: ingresos, gastos, balance y cuánto se gastó en cada categoría.
 
-- El balance es solo de ese mes: no arrastra lo que sobró o faltó en los anteriores.
+- El balance arrastra lo que sobró o faltó en todos los meses anteriores, que llega aparte en \`previousBalance\`.
+- Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
-- Un mes sin movimientos responde con los totales en \`"0.00"\` y sin categorías.
+- Un mes sin movimientos conserva el balance anterior y no trae categorías.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
   })
   @ApiOkResponse({

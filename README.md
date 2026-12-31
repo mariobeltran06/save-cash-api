@@ -64,9 +64,10 @@ El resumen del mes suma en SQL y responde así:
 ```json
 {
   "month": "2026-01",
+  "previousBalance": "150.00",
   "income": "1200.00",
   "expense": "320.75",
-  "balance": "879.25",
+  "balance": "1029.25",
   "expensesByCategory": [
     { "category": { "id": "…", "name": "Alimentación" }, "total": "300.75" },
     { "category": null, "total": "20.00" }
@@ -75,7 +76,7 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
-- El balance es solo de ese mes y puede ser negativo. `category: null` agrupa los gastos sin categoría.
+- `balance` es `previousBalance` más `income` menos `expense`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
 

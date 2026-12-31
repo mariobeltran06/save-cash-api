@@ -24,6 +24,13 @@ export class SummaryResponseDto {
   month!: string;
 
   @ApiProperty({
+    description:
+      'Lo que sobró de todos los meses anteriores, en dólares (USD). Es negativo si faltó',
+    example: '150.00',
+  })
+  previousBalance!: string;
+
+  @ApiProperty({
     description: 'Suma de los ingresos del mes, en dólares (USD)',
     example: '1200.00',
   })
@@ -37,8 +44,8 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Ingresos menos gastos del mes, en dólares (USD). Es negativo (`"-50.00"`) si se gastó más de lo que entró',
-    example: '879.25',
+      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income` menos `expense`. Es negativo (`"-50.00"`) si falta',
+    example: '1029.25',
   })
   balance!: string;
 

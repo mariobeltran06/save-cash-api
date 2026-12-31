@@ -19,12 +19,13 @@ export const transactionNotFound = (): NotFoundException =>
   new NotFoundException('Transaction not found');
 
 interface SummaryRow {
+  previousBalance: string;
   income: string;
   expense: string;
   balance: string;
   categoryId: string | null;
   categoryName: string | null;
-  /** Null in a group that has only incomes. */
+  /** Null in a group with only incomes, or in a month with nothing. */
   spent: string | null;
 }
 
@@ -75,8 +76,15 @@ export class TransactionsService {
 
   /** One query, so the totals and the categories always add up. */
   async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
-    const rows = await this.transactions.query<SummaryRow[]>(
-      `WITH "groups" AS (
+    const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
+      `WITH "previous" AS (
+         SELECT COALESCE(
+                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
+                  0.00
+                ) AS "balance"
+         FROM "transactions"
+         WHERE "user_id" = $1 AND "date" < $2::date
+       ), "groups" AS (
          SELECT "category_id",
                 SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
                 SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
@@ -86,25 +94,25 @@ export class TransactionsService {
            AND "date" < $2::date + INTERVAL '1 month'
          GROUP BY "category_id"
        )
-       SELECT COALESCE(SUM("received") OVER (), 0.00) AS "income",
+       SELECT "previous"."balance" AS "previousBalance",
+              COALESCE(SUM("received") OVER (), 0.00) AS "income",
               COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
-              COALESCE(SUM("received") OVER (), 0.00)
+              "previous"."balance"
+                + COALESCE(SUM("received") OVER (), 0.00)
                 - COALESCE(SUM("spent") OVER (), 0.00) AS "balance",
               "category"."id" AS "categoryId",
               "category"."name" AS "categoryName",
               "spent"
-       FROM "groups"
+       FROM "previous"
+       LEFT JOIN "groups" ON TRUE
        LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
        ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
       [userId, `${month}-01`],
     );
-    const { income, expense, balance } = rows[0] ?? {
-      income: '0.00',
-      expense: '0.00',
-      balance: '0.00',
-    };
+    const [{ previousBalance, income, expense, balance }] = rows;
     return {
       month,
+      previousBalance,
       income,
       expense,
       balance,

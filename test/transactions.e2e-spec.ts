@@ -212,8 +212,10 @@ describe('Transactions (e2e)', () => {
     await record(Expense, '0.10', '2028-02-01', food.id);
     await record(Expense, '0.20', '2028-02-29', food.id);
     await record(Expense, '150', '2028-02-10');
-    // Out of the month, or of someone else.
+    // Before the month, after it, or of someone else.
     await record(Expense, '7', '2028-01-31', food.id);
+    await record(Income, '2.50', '2026-05-01', salary.id);
+    await record(Income, '6', '2026-05-01', undefined, luis.id);
     await record(Income, '9', '2028-03-01', salary.id);
     await record(Expense, '8', '2028-03-01', unused.id);
     await record(Expense, '5', '2028-02-10', undefined, luis.id);
@@ -222,9 +224,10 @@ describe('Transactions (e2e)', () => {
     expect(summary.status).toBe(200);
     expect((summary.body as SuccessEnvelope<SummaryResponseDto>).data).toEqual({
       month: '2028-02',
+      previousBalance: '-4.50',
       income: '100.10',
       expense: '150.30',
-      balance: '-50.20',
+      balance: '-54.70',
       expensesByCategory: [
         { category: null, total: '150.00' },
         { category: { id: food.id, name: 'Mercado' }, total: '0.30' },
@@ -242,7 +245,19 @@ describe('Transactions (e2e)', () => {
     expect(await send('get', '/summary?month=2026-12')).toMatchObject({
       body: {
         data: {
+          previousBalance: '0.00',
           income: '5.00',
+          expense: '0.00',
+          balance: '5.00',
+          expensesByCategory: [],
+        },
+      },
+    });
+    expect(await send('get', '/summary?month=2027-02')).toMatchObject({
+      body: {
+        data: {
+          previousBalance: '5.00',
+          income: '0.00',
           expense: '0.00',
           balance: '5.00',
           expensesByCategory: [],
@@ -252,6 +267,7 @@ describe('Transactions (e2e)', () => {
     expect(await send('get', '/summary?month=2026-11')).toMatchObject({
       body: {
         data: {
+          previousBalance: '0.00',
           income: '0.00',
           expense: '0.00',
           balance: '0.00',
