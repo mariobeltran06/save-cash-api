@@ -1,11 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsObject,
   IsOptional,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -127,6 +129,17 @@ export class CreateLoanDto {
   })
   @IsCalendarDate()
   firstPaymentDate!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Si el préstamo cuenta en el balance del mes mientras no esté cancelado. Envía `false` si es de hace tiempo y ese dinero ya no lo tienes',
+    default: true,
+    example: true,
+  })
+  // Not optional with null: it's true or false.
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  affectsBalance?: boolean;
 
   @ApiPropertyOptional({
     description:

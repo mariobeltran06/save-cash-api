@@ -176,6 +176,13 @@ export class LoanResponseDto {
   nextPaymentDate!: string | null;
 
   @ApiProperty({
+    description:
+      'Si el préstamo cuenta en el balance del mes. Aunque sea `true`, deja de contar cuando su `status` es `paid`',
+    example: true,
+  })
+  affectsBalance!: boolean;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -239,6 +246,7 @@ export class LoanResponseDto {
             loan.frequency,
             Number(installmentsPaid),
           ),
+      affectsBalance: loan.affectsBalance,
       description: loan.description,
       createdAt: loan.createdAt,
       updatedAt: loan.updatedAt,

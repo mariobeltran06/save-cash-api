@@ -40,6 +40,7 @@ import {
   ErrorExample,
 } from '../common/openapi/api-error.decorator.js';
 import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
@@ -154,7 +155,7 @@ export class TransactionsController {
 
 - El balance arrastra lo que sobró o faltó en todos los meses anteriores, que llega aparte en \`previousBalance\`.
 - Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
-- Los préstamos también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta.
+- Los préstamos también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y un préstamo cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
@@ -203,7 +204,9 @@ export class TransactionsController {
     summary: 'Corregir un gasto o un ingreso',
     description: `Cambia solo los campos que envíes. Para quitar la descripción o la categoría, envíalas como \`null\`.
 
-Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.`,
+Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.
+
+Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.`,
   })
   @ApiTransactionId()
   @ApiOkResponse({
@@ -211,6 +214,7 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
     type: TransactionResponseDto,
   })
   @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], INVALID_CATEGORY)
+  @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async update(
     @CurrentUser() user: User,
@@ -226,10 +230,11 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
   @ApiOperation({
     summary: 'Eliminar un gasto o un ingreso',
     description:
-      'Lo borra para siempre, con su comprobante: no se puede recuperar.',
+      'Lo borra para siempre, con su comprobante: no se puede recuperar. Solo se puede durante los 3 meses siguientes a registrarlo, sin importar su `date`.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
+  @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async delete(
     @CurrentUser() user: User,
@@ -245,6 +250,7 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
 
 - Es opcional. Primero se registra el movimiento y después se adjunta su archivo.
 - Hay un solo comprobante por movimiento: si ya tenía uno, el nuevo lo reemplaza.
+- Pasados 3 meses desde que se registró el movimiento, se puede agregar un comprobante si no tiene, pero no reemplazarlo.
 - El tipo se comprueba con el contenido del archivo, no con su nombre.`,
   })
   @ApiTransactionId()
@@ -253,6 +259,7 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
     description: 'Comprobante guardado',
     type: AttachmentResponseDto,
   })
+  @ApiRecordLock('Se registró hace más de 3 meses y ya tiene comprobante')
   @ApiTransactionNotFound()
   async attach(
     @CurrentUser() user: User,
@@ -287,10 +294,11 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
   @ApiOperation({
     summary: 'Quitar el comprobante de un gasto o un ingreso',
     description:
-      'Borra el archivo para siempre. El movimiento queda como estaba.',
+      'Borra el archivo para siempre. El movimiento queda como estaba. Solo se puede durante los 3 meses siguientes a registrar el movimiento.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Comprobante eliminado; `data` es `null`' })
+  @ApiRecordLock('Se registró hace más de 3 meses y ya tiene comprobante')
   @ApiTransactionNotFound(ATTACHMENT_NOT_FOUND)
   async detach(
     @CurrentUser() user: User,

@@ -10,6 +10,7 @@ import { CategoriesService } from '../src/categories/categories.service.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import {
+  InterestPeriod,
   LoanDirection,
   LoanFrequency,
   LoanMovementType,
@@ -183,6 +184,42 @@ describe('Transactions (e2e)', () => {
     expect(rest.body).toMatchObject({ meta: { hasMore: false } });
   });
 
+  it('changes and deletes only what was recorded less than 3 months ago', async () => {
+    const service = app.get(TransactionsService);
+    // An old date is fine: what counts is when it was recorded.
+    const recent = await service.create(ana.id, {
+      ...GROCERIES,
+      date: '2020-01-01',
+    });
+    const old = await service.create(ana.id, GROCERIES);
+    const record = (id: string, age: string) =>
+      app
+        .get(DataSource)
+        .query(
+          `UPDATE "transactions" SET "created_at" = now() - $2::interval WHERE "id" = $1`,
+          [id, age],
+        );
+    await record(recent.id, '3 months -1 minute');
+    await record(old.id, '3 months');
+
+    const change = { amount: '1' };
+    const changed = await send('patch', `/${recent.id}`, change);
+    expect(dataOf(changed).amount).toBe('1.00');
+    expect(await send('patch', `/${old.id}`, change)).toMatchObject({
+      status: 409,
+      body: { error: { code: 'RECORD_LOCKED' } },
+    });
+    expect(dataOf(await send('get', `/${old.id}`)).amount).toBe('25.50');
+    expect((await send('delete', `/${recent.id}`)).status).toBe(200);
+    expect(await send('delete', `/${old.id}`)).toMatchObject({
+      status: 409,
+      body: { error: { code: 'RECORD_LOCKED' } },
+    });
+    // It isn't hers to know about.
+    const other = await send('delete', `/${old.id}`, undefined, luisToken);
+    expect(other.status).toBe(404);
+  });
+
   it('rejects invalid filters', async () => {
     for (const query of ['?type=gasto', '?from=ayer', '?to=2026-02-30']) {
       expect(await send('get', query)).toMatchObject({
@@ -334,13 +371,57 @@ describe('Transactions (e2e)', () => {
     });
   });
 
+  it('leaves out the loans that are paid or that the user excludes', async () => {
+    const loans = app.get(LoansService);
+    const borrow = (amount: string, affectsBalance?: boolean) =>
+      loans.create(ana.id, {
+        direction: LoanDirection.Borrowed,
+        person: { firstName: 'Rosa', lastName: 'Pérez' },
+        amount,
+        interestRate: '10',
+        interestPeriod: InterestPeriod.Monthly,
+        installmentAmount: '10',
+        frequency: LoanFrequency.Monthly,
+        date: '2028-01-15',
+        firstPaymentDate: '2028-02-15',
+        affectsBalance,
+      });
+    const totals = async (month: string) => {
+      const response = await send('get', `/summary?month=${month}`);
+      const { data } = response.body as SuccessEnvelope<SummaryResponseDto>;
+      return [data?.previousBalance, data?.loansIn, data?.loansOut];
+    };
+    const { id } = await borrow('500');
+    const old = await borrow('80', false);
+
+    expect(await totals('2028-01')).toEqual(['0.00', '500.00', '0.00']);
+    const payment = await loans.payOff(ana.id, id, { date: '2028-02-20' });
+    // Not even the interest, nor in the month of the loan.
+    expect(await totals('2028-01')).toEqual(['0.00', '0.00', '0.00']);
+    expect(await totals('2028-02')).toEqual(['0.00', '0.00', '0.00']);
+
+    // It counts again when it's owed again.
+    await loans.deleteMovement(ana.id, id, payment.id);
+    await loans.update(ana.id, old.id, { affectsBalance: true });
+    expect(await totals('2028-02')).toEqual(['580.00', '0.00', '0.00']);
+  });
+
   it('documents the errors it really answers', async () => {
     const docs = await request(app.getHttpServer()).get('/docs-json');
     const { paths } = docs.body as OpenAPIObject;
     const unknown = '/019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
     const wrong = { amount: 25.5, date: '15/01/2026' };
 
+    const { id: old } = await app
+      .get(TransactionsService)
+      .create(ana.id, GROCERIES);
+    await app
+      .get(DataSource)
+      .query(`UPDATE "transactions" SET "created_at" = '2020-01-01'`);
+
     const answers = [
+      ['/{id}', 'patch', 409, await send('patch', `/${old}`, { amount: '1' })],
+      ['/{id}', 'delete', 409, await send('delete', `/${old}`)],
       ['', 'post', 400, await send('post', '', wrong)],
       ['', 'post', 400, await send('post', '', { ...GROCERIES, isAdmin: 1 })],
       [

@@ -10,10 +10,13 @@ import { Attachment } from '../attachments/attachment.entity.js';
 import {
   attachmentNotFound,
   AttachmentsService,
+  LockOwner,
 } from '../attachments/attachments.service.js';
 import { violates } from '../common/database-error.js';
+import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
@@ -87,17 +90,20 @@ export class TransactionsService {
   /** One query, so the totals and the categories always add up. */
   async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
     const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
-      `WITH "loan_flows" AS (
-         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+      `WITH "counted_loans" AS (
+         SELECT "id", "date", "amount", "direction"
          FROM "loans"
-         WHERE "user_id" = $1
+         -- A loan that was paid in full doesn't count, not even its interest.
+         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
+       ), "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "counted_loans"
          UNION ALL
          -- Who gets a payment is the one who didn't get the loan.
          SELECT "movement"."date", "movement"."amount",
                 ("direction" = 'borrowed') <> ("type" = 'payment')
          FROM "loan_movements" "movement"
-         JOIN "loans" ON "loans"."id" = "loan_id"
-         WHERE "user_id" = $1
+         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
        ), "loan_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
@@ -198,16 +204,27 @@ export class TransactionsService {
                 'CASE WHEN "type" = :newType THEN "category_id" END',
             }),
         })
-        .where({ id, userId })
+        .where({ id, userId, createdAt: isRecent() })
         .setParameter('newType', type);
-      await query.execute().catch(rejectWrongCategory);
+      const { affected } = await query.execute().catch(rejectWrongCategory);
+      if (!affected) {
+        await this.get(userId, id);
+        throw recordLocked();
+      }
     }
     return this.get(userId, id);
   }
 
   async delete(userId: string, id: string): Promise<void> {
-    const { affected } = await this.transactions.delete({ id, userId });
-    if (!affected) throw transactionNotFound();
+    const { affected } = await this.transactions.delete({
+      id,
+      userId,
+      createdAt: isRecent(),
+    });
+    if (!affected) {
+      await this.get(userId, id);
+      throw recordLocked();
+    }
     await this.attachments.purge();
   }
 
@@ -219,13 +236,7 @@ export class TransactionsService {
     await this.attachments.attach(
       { transactionId: id },
       file,
-      async (manager) => {
-        const transaction = await manager.findOne(Transaction, {
-          where: { id, userId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!transaction) throw transactionNotFound();
-      },
+      lockTransaction(userId, id),
     );
     return this.attachments.get({ transactionId: id });
   }
@@ -237,10 +248,27 @@ export class TransactionsService {
   }
 
   async detach(userId: string, id: string): Promise<void> {
-    await this.get(userId, id);
-    await this.attachments.detach({ transactionId: id });
+    await this.attachments.detach(
+      { transactionId: id },
+      lockTransaction(userId, id),
+    );
   }
 }
+
+/** Returns whether it was recorded too long ago to change. */
+const lockTransaction =
+  (userId: string, id: string): LockOwner =>
+  async (manager) => {
+    const transaction = await manager.findOne(Transaction, {
+      where: { id, userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!transaction) throw transactionNotFound();
+    return !(await manager.existsBy(Transaction, {
+      id,
+      createdAt: isRecent(),
+    }));
+  };
 
 function rejectWrongCategory(error: unknown): never {
   if (violates(error, TRANSACTION_CATEGORY_KEY)) {

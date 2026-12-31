@@ -27,6 +27,7 @@ import {
   ApiSession,
 } from '../common/openapi/api-error.decorator.js';
 import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { today } from '../common/today.js';
 import { User } from '../users/user.entity.js';
@@ -129,7 +130,7 @@ export class LoansController {
 - El interés es opcional. Si lo hay, \`interestPeriod\` dice si el porcentaje es mensual o anual.
 - Cada mes, el día del préstamo, el interés se suma a la deuda y se calcula sobre lo que aún se debe. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
 - Los pagos, y el dinero que se preste después, van en \`POST /api/v1/loans/{id}/movements\`.
-- No crea un ingreso ni un gasto, pero sí cambia el balance: lo que te prestan suma y lo que prestas resta.
+- No crea un ingreso ni un gasto, pero sí cambia el balance: lo que te prestan suma y lo que prestas resta. Con \`affectsBalance: false\` no cuenta, y tampoco cuando queda cancelado.
 - Máximo 10 peticiones por minuto.
 - Repetir la petición crea otro préstamo.`,
   })
@@ -199,6 +200,8 @@ export class LoansController {
     summary: 'Corregir un préstamo',
     description: `Cambia solo los campos que envíes. Para quitar el interés o la descripción, envíalos como \`null\`. Si cambias el monto, el interés o la fecha, la deuda se recalcula desde el inicio. Para cambiar a la otra persona, envía \`person\` completo o \`email\`: uno reemplaza al otro. Máximo 10 peticiones por minuto.
 
+Un préstamo cancelado ya no se puede corregir si tiene algún pago registrado hace más de 3 meses.
+
 El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o que se prestó más dinero, no cambies el monto: usa \`POST /api/v1/loans/{id}/movements\`.`,
   })
   @ApiLoanId()
@@ -221,6 +224,9 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       ...LOAN_BELOW_PAID,
     },
   )
+  @ApiRecordLock(
+    'El préstamo está cancelado y tiene pagos registrados hace más de 3 meses',
+  )
   @ApiLoanNotFound()
   async update(
     @CurrentUser() user: User,
@@ -237,10 +243,13 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
   @ApiOperation({
     summary: 'Eliminar un préstamo',
     description:
-      'Lo borra para siempre, junto con sus movimientos. Si ya se pagó no hace falta eliminarlo: queda como `paid`.',
+      'Lo borra para siempre, junto con sus movimientos. Si ya se pagó no hace falta eliminarlo: queda como `paid`, y ya no se puede eliminar si tiene algún pago registrado hace más de 3 meses.',
   })
   @ApiLoanId()
   @ApiOkResponse({ description: 'Préstamo eliminado; `data` es `null`' })
+  @ApiRecordLock(
+    'El préstamo está cancelado y tiene pagos registrados hace más de 3 meses',
+  )
   @ApiLoanNotFound()
   async delete(@CurrentUser() user: User, @LoanId() id: string): Promise<void> {
     await this.loans.delete(user.id, id);
@@ -357,7 +366,7 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
   @ApiOperation({
     summary: 'Eliminar un movimiento de un préstamo',
     description:
-      'Lo borra para siempre y recalcula la deuda. Para corregir un movimiento, elimínalo y regístralo de nuevo.',
+      'Lo borra para siempre y recalcula la deuda. Para corregir un movimiento, elimínalo y regístralo de nuevo. Si el préstamo está cancelado, un pago solo se puede eliminar durante los 3 meses siguientes a registrarlo.',
   })
   @ApiLoanId()
   @ApiParam({
@@ -366,6 +375,9 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
     schema: { type: 'string', format: 'uuid' },
   })
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
+  @ApiRecordLock(
+    'El préstamo está cancelado y el pago se registró hace más de 3 meses',
+  )
   @ApiError(
     HttpStatus.BAD_REQUEST,
     'Sin ese dinero prestado, la deuda quedaría en menos de lo ya pagado. Elimina antes los pagos que sobran.',

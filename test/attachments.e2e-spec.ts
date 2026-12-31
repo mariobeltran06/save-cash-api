@@ -254,6 +254,44 @@ describe('Attachments (e2e)', () => {
     expect(await storedFiles()).toBe(2);
   });
 
+  it('adds a receipt to an old record, but keeps the one it has', async () => {
+    const expense = await addExpense();
+    const [loan, payment] = await addPayment();
+    for (const table of ['transactions', 'loan_movements']) {
+      await app
+        .get(DataSource)
+        .query(
+          `UPDATE "${table}" SET "created_at" = now() - INTERVAL '3 months'`,
+        );
+    }
+    const docs = await request(app.getHttpServer()).get('/docs-json');
+    const locked = JSON.stringify({
+      success: false,
+      statusCode: 409,
+      message: 'Records older than 3 months cannot be changed or deleted',
+      data: null,
+      meta: null,
+      error: { code: 'RECORD_LOCKED', details: [] },
+    });
+    expect(JSON.stringify(docs.body)).toContain(locked);
+
+    // A payment of a loan that is still owed isn't locked.
+    await upload(payment, PDF);
+    expect((await upload(payment, PNG, 'foto.png')).status).toBe(200);
+    await send('post', `${loan}/payoff`, { date: '2026-01-31' });
+    expect((await upload(expense, PNG, 'foto.png')).status).toBe(200);
+
+    for (const path of [expense, payment]) {
+      const answers = [
+        await upload(path, PDF),
+        await send('delete', `${path}/attachment`),
+      ];
+      for (const { body } of answers) expect(JSON.stringify(body)).toBe(locked);
+      expect((await send('get', `${path}/attachment`)).body).toEqual(PNG);
+    }
+    expect(await storedFiles()).toBe(2);
+  });
+
   it('keeps one receipt when two arrive at once', async () => {
     const expense = await addExpense();
 

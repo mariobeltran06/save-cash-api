@@ -159,6 +159,10 @@ export class Loan {
   @Column({ name: 'first_payment_date', type: 'date' })
   firstPaymentDate!: string;
 
+  /** The user's choice. Even so, a loan paid in full never counts. */
+  @Column({ name: 'affects_balance', type: 'boolean', default: true })
+  affectsBalance!: boolean;
+
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
 
