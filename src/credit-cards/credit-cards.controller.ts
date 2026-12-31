@@ -37,14 +37,8 @@ import {
   cardNotFound,
   cardPaymentNotFound,
   CreditCardsService,
-  rewardNotFound,
 } from './credit-cards.service.js';
 import { CardPaymentResponseDto } from './dto/card-payment-response.dto.js';
-import {
-  CardRewardResponseDto,
-  CreateCardRewardDto,
-  ListCardRewardsQueryDto,
-} from './dto/card-reward.dto.js';
 import { CreateCardPaymentDto } from './dto/create-card-payment.dto.js';
 import { CreateCreditCardDto } from './dto/create-credit-card.dto.js';
 import { CreditCardResponseDto } from './dto/credit-card-response.dto.js';
@@ -58,11 +52,6 @@ const CardId = (): ParameterDecorator =>
 function PaymentId(): ParameterDecorator {
   const pipe = new ParseUUIDPipe({ exceptionFactory: cardPaymentNotFound });
   return Param('paymentId', pipe);
-}
-
-function RewardId(): ParameterDecorator {
-  const pipe = new ParseUUIDPipe({ exceptionFactory: rewardNotFound });
-  return Param('rewardId', pipe);
 }
 
 const ApiCardId = (): MethodDecorator =>
@@ -95,11 +84,6 @@ const BANK_NOT_FOUND = {
   code: 'BANK_NOT_FOUND',
 };
 
-const REWARDS_EXCEEDED = {
-  summary: 'Se usa más de lo que se ha ganado',
-  message: 'More rewards were redeemed than earned',
-  code: 'REWARDS_EXCEEDED',
-};
 const BROKEN_RULES = [
   BANK_NOT_FOUND,
   {
@@ -209,7 +193,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
   @ApiOperation({
     summary: 'Eliminar una tarjeta de crédito',
     description:
-      'La borra para siempre, junto con sus pagos y recompensas. Sus compras quedan como gastos sin tarjeta. No se puede si tiene algún movimiento o pago registrado hace más de 3 meses: en ese caso, ciérrala con `"status": "closed"`.',
+      'La borra para siempre, junto con sus pagos y las recompensas acumuladas. Sus compras quedan como gastos sin tarjeta. No se puede si tiene algún movimiento o pago registrado hace más de 3 meses: en ese caso, ciérrala con `"status": "closed"`.',
   })
   @ApiCardId()
   @ApiOkResponse({ description: 'Tarjeta eliminada; `data` es `null`' })
@@ -316,83 +300,6 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
   ): Promise<void> {
     await this.cards.deletePayment(user.id, id, paymentId);
     await this.attachments.purge();
-  }
-
-  @Post(':id/rewards')
-  @ApiOperation({
-    summary: 'Registrar cashback, puntos o millas',
-    description: `Registra las recompensas que ganaste (\`earned\`) o que usaste o se vencieron (\`redeemed\`). El total que queda está en \`rewards\` de la tarjeta.
-
-- No cambia lo que debes ni el balance del mes.
-- El cashback es dinero cuando te lo entregan: entonces regístralo también como un ingreso en \`POST /api/v1/transactions\`, con \`creditCardId\` si te lo abonaron a la tarjeta, o sin él si fue a tu cuenta.
-- Repetir la petición registra otra recompensa.`,
-  })
-  @ApiCardId()
-  @ApiCreatedResponse({
-    description: 'Recompensa registrada',
-    type: CardRewardResponseDto,
-  })
-  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], REWARDS_EXCEEDED)
-  @ApiCardNotFound()
-  async addReward(
-    @CurrentUser() user: User,
-    @CardId() id: string,
-    @Body() body: CreateCardRewardDto,
-  ): Promise<CardRewardResponseDto> {
-    return CardRewardResponseDto.from(
-      await this.cards.addReward(user.id, id, body),
-    );
-  }
-
-  @Get(':id/rewards')
-  @ApiOperation({
-    summary: 'Listar las recompensas de una tarjeta',
-    description:
-      'Devuelve lo ganado y lo usado por páginas y por fecha, de lo más reciente a lo más antiguo. Se puede filtrar con `type`.',
-  })
-  @ApiCardId()
-  @ApiPage(CardRewardResponseDto, 'Una página de recompensas')
-  @ApiCardNotFound()
-  async listRewards(
-    @CurrentUser() user: User,
-    @CardId() id: string,
-    @Query() query: ListCardRewardsQueryDto,
-  ): Promise<Page<CardRewardResponseDto>> {
-    const page = await this.cards.listRewards(user.id, id, query);
-    return page.map((reward) => CardRewardResponseDto.from(reward));
-  }
-
-  @Delete(':id/rewards/:rewardId')
-  @ApiOperation({
-    summary: 'Eliminar una recompensa',
-    description:
-      'La borra para siempre. Para corregirla, elimínala y regístrala de nuevo. Solo se puede durante los 3 meses siguientes a registrarla, y si lo ya usado no queda en más de lo ganado.',
-  })
-  @ApiCardId()
-  @ApiParam({
-    name: 'rewardId',
-    description: 'El `id` de la recompensa',
-    schema: { type: 'string', format: 'uuid' },
-  })
-  @ApiOkResponse({ description: 'Recompensa eliminada; `data` es `null`' })
-  @ApiError(HttpStatus.BAD_REQUEST, 'Ya se usó más de lo que quedaría', [
-    REWARDS_EXCEEDED,
-  ])
-  @ApiRecordLock('La recompensa se registró hace más de 3 meses')
-  @ApiError(
-    HttpStatus.NOT_FOUND,
-    'No existe la tarjeta o no tiene esa recompensa, o es de otro usuario',
-    [
-      CARD_NOT_FOUND,
-      { summary: 'Recompensa no encontrada', message: 'Reward not found' },
-    ],
-  )
-  async deleteReward(
-    @CurrentUser() user: User,
-    @CardId() id: string,
-    @RewardId() rewardId: string,
-  ): Promise<void> {
-    await this.cards.deleteReward(user.id, id, rewardId);
   }
 
   private async withSums(card: CreditCard): Promise<CreditCardResponseDto> {

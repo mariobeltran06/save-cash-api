@@ -23,10 +23,13 @@ export class TransactionResponseDto {
   type!: TransactionType;
 
   @ApiProperty({
-    description: 'Monto como texto, siempre positivo y con 2 decimales',
+    description:
+      'Monto en dólares (USD), como texto, siempre positivo y con 2 decimales. Si `paymentMethod` es `points` o `miles`, es solo informativo, y `null` si no se indicó',
+    type: String,
+    nullable: true,
     example: '25.50',
   })
-  amount!: string;
+  amount!: string | null;
 
   @ApiProperty({
     description: 'Día del movimiento (`YYYY-MM-DD`)',
@@ -44,7 +47,7 @@ export class TransactionResponseDto {
 
   @ApiProperty({
     description:
-      '`credit_card` si fue con tarjeta de crédito; `cash` si fue en efectivo, débito o transferencia',
+      'Cómo se pagó el gasto, o qué se recibió en el ingreso: `cash` (efectivo, débito o transferencia), `credit_card` (tarjeta de crédito), `cashback`, `points` (puntos) o `miles` (millas)',
     enum: PaymentMethod,
     enumName: 'PaymentMethod',
     example: PaymentMethod.Cash,
@@ -53,7 +56,16 @@ export class TransactionResponseDto {
 
   @ApiProperty({
     description:
-      'La tarjeta de crédito con la que se pagó, o a la que se reembolsó; `null` si no fue con una',
+      'Cuántos puntos o millas se gastaron o se recibieron; `null` si `paymentMethod` no es `points` ni `miles`',
+    type: String,
+    nullable: true,
+    example: null,
+  })
+  points!: string | null;
+
+  @ApiProperty({
+    description:
+      'La tarjeta de crédito con la que se pagó, a la que se reembolsó o que acumula las recompensas; `null` si fue en efectivo o la tarjeta se eliminó',
     type: CreditCardSummaryDto,
     nullable: true,
   })
@@ -93,6 +105,8 @@ export class TransactionResponseDto {
     amount,
     date,
     category,
+    paymentMethod,
+    points,
     creditCard,
     description,
     attachment,
@@ -105,7 +119,8 @@ export class TransactionResponseDto {
       amount,
       date,
       category: category && { id: category.id, name: category.name },
-      paymentMethod: creditCard ? PaymentMethod.CreditCard : PaymentMethod.Cash,
+      paymentMethod,
+      points,
       creditCard: creditCard && {
         id: creditCard.id,
         name: creditCard.name,

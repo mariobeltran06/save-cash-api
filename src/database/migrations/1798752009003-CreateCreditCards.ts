@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateCreditCards1798751326203 implements MigrationInterface {
-  name = 'CreateCreditCards1798751326203';
+export class CreateCreditCards1798752009003 implements MigrationInterface {
+  name = 'CreateCreditCards1798752009003';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
@@ -26,19 +26,16 @@ export class CreateCreditCards1798751326203 implements MigrationInterface {
       `CREATE INDEX "IDX_7ad523e692b0e8a770fd203beb" ON "credit_card_payments"  ("card_id", "date", "id") `,
     );
     await queryRunner.query(
-      `CREATE TYPE "public"."card_reward_type" AS ENUM('cashback', 'points', 'miles')`,
+      `CREATE TYPE "public"."payment_method" AS ENUM('cash', 'credit_card', 'cashback', 'points', 'miles')`,
     );
     await queryRunner.query(
-      `CREATE TYPE "public"."card_reward_action" AS ENUM('earned', 'redeemed')`,
-    );
-    await queryRunner.query(
-      `CREATE TABLE "credit_card_rewards" ("id" uuid NOT NULL, "card_id" uuid NOT NULL, "type" "public"."card_reward_type" NOT NULL, "action" "public"."card_reward_action" NOT NULL, "amount" numeric(12,2) NOT NULL, "date" date NOT NULL, "description" character varying(200), "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(), CONSTRAINT "CHK_credit_card_rewards_amount_positive" CHECK ("amount" > 0), CONSTRAINT "PK_b4b319a38c05b6fbb38b1dbf356" PRIMARY KEY ("id"))`,
-    );
-    await queryRunner.query(
-      `CREATE INDEX "IDX_1d32cedc8973e8a299258631ee" ON "credit_card_rewards"  ("card_id", "date", "id") `,
+      `ALTER TABLE "transactions" ADD "payment_method" "public"."payment_method" NOT NULL DEFAULT 'cash'`,
     );
     await queryRunner.query(
       `ALTER TABLE "transactions" ADD "credit_card_id" uuid`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" ADD "points" numeric(12,2)`,
     );
     await queryRunner.query(
       `ALTER TABLE "attachments" ADD "credit_card_payment_id" uuid`,
@@ -57,7 +54,19 @@ export class CreateCreditCards1798751326203 implements MigrationInterface {
       `ALTER TABLE "attachments" ADD CONSTRAINT "UQ_b0c1d80df8ba44f42e089601186" UNIQUE ("credit_card_payment_id")`,
     );
     await queryRunner.query(
+      `ALTER TABLE "transactions" ALTER COLUMN "amount" DROP NOT NULL`,
+    );
+    await queryRunner.query(
       `CREATE INDEX "IDX_336d2a64f243ff4db7cbea4347" ON "transactions"  ("user_id", "credit_card_id", "date", "id") `,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" ADD CONSTRAINT "CHK_transactions_cash_without_card" CHECK ("payment_method" <> 'cash' OR "credit_card_id" IS NULL)`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" ADD CONSTRAINT "CHK_transactions_points" CHECK (("points" IS NOT NULL) = ("payment_method" IN ('points', 'miles')) AND "points" > 0)`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" ADD CONSTRAINT "CHK_transactions_amount_of_money" CHECK ("amount" IS NOT NULL OR "payment_method" IN ('points', 'miles'))`,
     );
     await queryRunner.query(
       `ALTER TABLE "credit_cards" ADD CONSTRAINT "FK_9b45d5bea143bd999722d512195" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE NO ACTION`,
@@ -74,15 +83,9 @@ export class CreateCreditCards1798751326203 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "attachments" ADD CONSTRAINT "FK_b0c1d80df8ba44f42e089601186" FOREIGN KEY ("credit_card_payment_id") REFERENCES "credit_card_payments"("id") ON DELETE SET NULL ON UPDATE NO ACTION`,
     );
-    await queryRunner.query(
-      `ALTER TABLE "credit_card_rewards" ADD CONSTRAINT "FK_6a18b81687a2892d47206ee911f" FOREIGN KEY ("card_id") REFERENCES "credit_cards"("id") ON DELETE CASCADE ON UPDATE NO ACTION`,
-    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `ALTER TABLE "credit_card_rewards" DROP CONSTRAINT "FK_6a18b81687a2892d47206ee911f"`,
-    );
     await queryRunner.query(
       `ALTER TABLE "attachments" DROP CONSTRAINT "FK_b0c1d80df8ba44f42e089601186"`,
     );
@@ -99,7 +102,19 @@ export class CreateCreditCards1798751326203 implements MigrationInterface {
       `ALTER TABLE "credit_cards" DROP CONSTRAINT "FK_9b45d5bea143bd999722d512195"`,
     );
     await queryRunner.query(
+      `ALTER TABLE "transactions" DROP CONSTRAINT "CHK_transactions_amount_of_money"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" DROP CONSTRAINT "CHK_transactions_points"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" DROP CONSTRAINT "CHK_transactions_cash_without_card"`,
+    );
+    await queryRunner.query(
       `DROP INDEX "public"."IDX_336d2a64f243ff4db7cbea4347"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "transactions" ALTER COLUMN "amount" SET NOT NULL`,
     );
     await queryRunner.query(
       `ALTER TABLE "attachments" DROP CONSTRAINT "UQ_b0c1d80df8ba44f42e089601186"`,
@@ -117,15 +132,14 @@ export class CreateCreditCards1798751326203 implements MigrationInterface {
     await queryRunner.query(
       `CREATE INDEX "IDX_attachments_ownerless" ON "attachments" ("key") WHERE "transaction_id" IS NULL AND "loan_movement_id" IS NULL AND "bank_credit_payment_id" IS NULL`,
     );
+    await queryRunner.query(`ALTER TABLE "transactions" DROP COLUMN "points"`);
     await queryRunner.query(
       `ALTER TABLE "transactions" DROP COLUMN "credit_card_id"`,
     );
     await queryRunner.query(
-      `DROP INDEX "public"."IDX_1d32cedc8973e8a299258631ee"`,
+      `ALTER TABLE "transactions" DROP COLUMN "payment_method"`,
     );
-    await queryRunner.query(`DROP TABLE "credit_card_rewards"`);
-    await queryRunner.query(`DROP TYPE "public"."card_reward_action"`);
-    await queryRunner.query(`DROP TYPE "public"."card_reward_type"`);
+    await queryRunner.query(`DROP TYPE "public"."payment_method"`);
     await queryRunner.query(
       `DROP INDEX "public"."IDX_7ad523e692b0e8a770fd203beb"`,
     );

@@ -21,16 +21,3 @@ export enum CardPaymentType {
   Total = 'total',
   Other = 'other',
 }
-
-export enum RewardType {
-  /** In dollars. */
-  Cashback = 'cashback',
-  Points = 'points',
-  Miles = 'miles',
-}
-
-export enum RewardAction {
-  Earned = 'earned',
-  /** Used, or lost because it expired. */
-  Redeemed = 'redeemed',
-}

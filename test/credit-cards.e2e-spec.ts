@@ -11,13 +11,10 @@ import { configureApp } from '../src/configure-app.js';
 import {
   CardPaymentType,
   InsuranceFrequency,
-  RewardAction,
-  RewardType,
 } from '../src/credit-cards/card-enums.js';
 import { CreditCardPayment } from '../src/credit-cards/credit-card-payment.entity.js';
 import { CreditCardsService } from '../src/credit-cards/credit-cards.service.js';
 import { CardPaymentResponseDto } from '../src/credit-cards/dto/card-payment-response.dto.js';
-import { CardRewardResponseDto } from '../src/credit-cards/dto/card-reward.dto.js';
 import { CreditCardResponseDto } from '../src/credit-cards/dto/credit-card-response.dto.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { PaymentMethod } from '../src/transactions/payment-method.js';
@@ -395,48 +392,106 @@ describe('Credit cards (e2e)', () => {
     });
   });
 
-  it('keeps cashback, points and miles apart from the debt', async () => {
+  it('receives cashback, points and miles, and pays with them', async () => {
     const { id } = await cards.create(ana.id, VISA);
-    const path = `/${id}/rewards`;
-    const date = '2026-02-05';
-    const earned = await send('post', path, {
-      type: RewardType.Cashback,
+    const path = '/api/v1/transactions';
+    const base = { date: '2026-02-05', creditCardId: id };
+    const cashback = { ...base, paymentMethod: PaymentMethod.Cashback };
+    const received = await call('post', path, {
+      ...cashback,
+      type: 'income',
       amount: '12.5',
-      date,
     });
-    expect(earned.status).toBe(201);
-    const reward = dataOf<CardRewardResponseDto>(earned);
-    expect(reward).toEqual({
-      id: expect.any(String) as string,
-      type: 'cashback',
-      action: 'earned',
+    expect(received.status).toBe(201);
+    const income = dataOf<TransactionResponseDto>(received);
+    expect(income).toMatchObject({
+      type: 'income',
       amount: '12.50',
-      date,
-      description: null,
-      createdAt: expect.any(String) as string,
+      paymentMethod: 'cashback',
+      creditCard: { id },
     });
-    const add = (type: RewardType, action: RewardAction, amount: string) =>
-      cards.addReward(ana.id, id, { type, action, amount, date });
-    await add(RewardType.Miles, RewardAction.Earned, '900');
-    await add(RewardType.Cashback, RewardAction.Redeemed, '10');
+    const spent = await call('post', path, {
+      ...cashback,
+      type: 'expense',
+      amount: '10',
+    });
+    expect(spent.status).toBe(201);
+    const expense = dataOf<TransactionResponseDto>(spent);
+    const points = { ...base, paymentMethod: PaymentMethod.Points };
+    await transactions.create(ana.id, {
+      ...points,
+      type: TransactionType.Income,
+      points: '900',
+    });
+    const paid = await call('post', path, {
+      ...points,
+      type: 'expense',
+      amount: '25',
+      points: '300',
+    });
+    expect(paid.status).toBe(201);
+    const withPoints = dataOf<TransactionResponseDto>(paid);
+    expect(withPoints).toMatchObject({ amount: '25.00', points: '300.00' });
+
     expect(dataOf(await send('get', `/${id}`))).toMatchObject({
       balance: '0.00',
-      rewards: { cashback: '2.50', points: '0.00', miles: '900.00' },
+      rewards: { cashback: '2.50', points: '600.00', miles: '0.00' },
     });
-    expect((await transactions.summarize(ana.id, '2026-02')).balance).toBe(
-      '0.00',
-    );
+    // The points aren't dollars.
+    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+      income: '12.50',
+      expense: '10.00',
+      loansIn: '0.00',
+      loansOut: '0.00',
+      balance: '2.50',
+      expensesByCategory: [{ category: null, total: '10.00' }],
+    });
+    expect(await transactions.summarize(ana.id, '2026-03')).toMatchObject({
+      previousBalance: '2.50',
+    });
+    const listed = await call('get', `${path}?paymentMethod=points`);
+    expect(dataOf<unknown[]>(listed)).toHaveLength(2);
 
-    const listed = await send('get', `${path}?type=cashback`);
-    expect(dataOf<CardRewardResponseDto[]>(listed)).toHaveLength(2);
-    // 10 of it were used.
-    const used = await send('delete', `${path}/${reward.id}`);
-    expect(used.body).toMatchObject({ error: { code: 'REWARDS_EXCEEDED' } });
-    const miles = dataOf<CardRewardResponseDto[]>(
-      await send('get', `${path}?type=miles`),
+    const exceeded = { body: { error: { code: 'REWARDS_EXCEEDED' } } };
+    const change = (item: { id: string }, body: object) =>
+      call('patch', `${path}/${item.id}`, body);
+    expect(await change(expense, { amount: '12.51' })).toMatchObject(exceeded);
+    expect(
+      await change(income, { paymentMethod: 'miles', points: '5' }),
+    ).toMatchObject(exceeded);
+    expect(await call('delete', `${path}/${income.id}`)).toMatchObject(
+      exceeded,
     );
-    const gone = await send('delete', `${path}/${miles[0]?.id ?? ''}`);
-    expect(gone.status).toBe(200);
+    // Without points, it's money again.
+    const money = await transactions.update(ana.id, withPoints.id, {
+      paymentMethod: PaymentMethod.Cash,
+    });
+    expect(money).toMatchObject({ points: null, creditCardId: null });
+    // Nothing changed.
+    expect(dataOf(await send('get', `/${id}`)).rewards.cashback).toBe('2.50');
+    expect((await change(expense, { paymentMethod: 'cash' })).status).toBe(200);
+    expect((await call('delete', `${path}/${income.id}`)).status).toBe(200);
+  });
+
+  it('does not spend the same rewards twice at once', async () => {
+    const { id } = await cards.create(ana.id, VISA);
+    const add = (type: TransactionType) =>
+      transactions.create(ana.id, {
+        type,
+        points: '10',
+        date: '2026-02-05',
+        paymentMethod: PaymentMethod.Miles,
+        creditCardId: id,
+      });
+    await add(TransactionType.Income);
+    const results = await Promise.allSettled([
+      add(TransactionType.Expense),
+      add(TransactionType.Expense),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
   });
 
   it("hides and protects someone else's card", async () => {
@@ -447,14 +502,7 @@ describe('Credit cards (e2e)', () => {
       await send('get', `/${id}`, undefined, luisToken),
       await send('patch', `/${id}`, { name: 'x' }, luisToken),
       await send('get', `/${id}/payments`, undefined, luisToken),
-      await send('get', `/${id}/rewards`, undefined, luisToken),
       await send('post', `/${id}/payments`, { type: Total, date }, luisToken),
-      await send(
-        'post',
-        `/${id}/rewards`,
-        { type: 'miles', amount: '1', date },
-        luisToken,
-      ),
       await send(
         'delete',
         `/${id}/payments/${payment.id}`,
@@ -463,7 +511,7 @@ describe('Credit cards (e2e)', () => {
       ),
       await send('delete', `/${id}`, undefined, luisToken),
     ];
-    expect(answers.map(({ status }) => status)).toEqual(Array(8).fill(404));
+    expect(answers.map(({ status }) => status)).toEqual(Array(6).fill(404));
     expect(
       dataOf<unknown[]>(await send('get', '', undefined, luisToken)),
     ).toEqual([]);
@@ -485,23 +533,17 @@ describe('Credit cards (e2e)', () => {
     const old = await cards.create(ana.id, VISA);
     const date = '2026-02-10';
     const payment = await pay(old.id, '5', date);
-    const reward = await cards.addReward(ana.id, old.id, {
-      type: RewardType.Points,
-      action: RewardAction.Earned,
-      amount: '5',
-      date,
-    });
     const bought = await cards.create(ana.id, VISA);
     await record(bought.id, '5', date);
     await makeOld('credit_card_payments');
-    await makeOld('credit_card_rewards');
     await makeOld('transactions');
-    const wrongRewards = {
-      type: 'miles',
-      action: 'redeemed',
-      amount: '1',
+    const earned = await transactions.create(ana.id, {
+      type: TransactionType.Income,
+      points: '1',
       date,
-    };
+      paymentMethod: PaymentMethod.Miles,
+      creditCardId: id,
+    });
     const transaction = { type: 'expense', amount: '5', date };
     const path = '/api/v1/transactions';
 
@@ -586,24 +628,6 @@ describe('Credit cards (e2e)', () => {
         await send('delete', `/${id}/payments/${UNKNOWN}`),
       ],
       [
-        '/{id}/rewards',
-        'post',
-        'REWARDS_EXCEEDED',
-        await send('post', `/${id}/rewards`, wrongRewards),
-      ],
-      [
-        '/{id}/rewards/{rewardId}',
-        'delete',
-        'RECORD_LOCKED',
-        await send('delete', `/${old.id}/rewards/${reward.id}`),
-      ],
-      [
-        '/{id}/rewards/{rewardId}',
-        'delete',
-        'NOT_FOUND',
-        await send('delete', `/${id}/rewards/not-a-uuid`),
-      ],
-      [
         path,
         'post',
         'INVALID_PAYMENT_METHOD',
@@ -627,6 +651,34 @@ describe('Credit cards (e2e)', () => {
         'post',
         'CREDIT_CARD_NOT_FOUND',
         await call('post', path, { ...transaction, creditCardId: UNKNOWN }),
+      ],
+      [
+        path,
+        'post',
+        'REWARDS_EXCEEDED',
+        await call('post', path, {
+          ...transaction,
+          paymentMethod: 'points',
+          points: '5',
+          creditCardId: id,
+        }),
+      ],
+      // It's always needed to say how many.
+      [
+        path,
+        'post',
+        'INVALID_POINTS',
+        await call('post', path, {
+          ...transaction,
+          paymentMethod: 'miles',
+          creditCardId: id,
+        }),
+      ],
+      [
+        `${path}/{id}`,
+        'patch',
+        'AMOUNT_REQUIRED',
+        await call('patch', `${path}/${earned.id}`, { paymentMethod: 'cash' }),
       ],
     ] as const;
 

@@ -93,9 +93,24 @@ const CARD_NOT_FOUND = {
   code: 'CREDIT_CARD_NOT_FOUND',
 };
 const INVALID_PAYMENT_METHOD = {
-  summary: 'Tarjeta sin `creditCardId`, o efectivo con él',
+  summary: 'Falta `creditCardId`, o es efectivo y lo lleva',
   message: 'Payment method and credit card do not match',
   code: 'INVALID_PAYMENT_METHOD',
+};
+const INVALID_POINTS = {
+  summary: 'Puntos o millas sin `points`, o `points` con otra forma de pago',
+  message: 'Points are required with points or miles, and only with them',
+  code: 'INVALID_POINTS',
+};
+const AMOUNT_REQUIRED = {
+  summary: 'Pasa de puntos o millas a dinero sin `amount`',
+  message: 'Amount is required',
+  code: 'AMOUNT_REQUIRED',
+};
+const REWARDS_EXCEEDED = {
+  summary: 'Se gasta más cashback, puntos o millas de lo recibido',
+  message: 'More rewards were spent than received',
+  code: 'REWARDS_EXCEEDED',
 };
 const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
 
@@ -116,7 +131,9 @@ export class TransactionsController {
 
 - El monto va como texto (\`"25.50"\`) y siempre positivo: \`type\` dice si es gasto o ingreso.
 - La categoría es opcional y debe ser del mismo tipo: las tuyas están en \`GET /api/v1/categories\`.
-- En \`paymentMethod\` va si fue en efectivo (\`cash\`) o con tarjeta de crédito (\`credit_card\`); con tarjeta, envía también su \`id\` en \`creditCardId\`: cuenta como gasto ese día y sube lo que debes en la tarjeta. Los intereses y comisiones que cobre el banco se registran igual.
+- En \`paymentMethod\` va cómo se pagó un gasto: efectivo (\`cash\`), tarjeta de crédito (\`credit_card\`), \`cashback\`, puntos (\`points\`) o millas (\`miles\`). Menos en efectivo, envía también el \`id\` de la tarjeta en \`creditCardId\`.
+- Con \`credit_card\`, el gasto cuenta ese día y sube lo que debes en la tarjeta. Los intereses y comisiones que cobre el banco se registran igual.
+- Las recompensas que recibes se registran como un ingreso con \`cashback\`, \`points\` o \`miles\`, y un gasto pagado con ellas las descuenta. Con puntos o millas es obligatorio indicar cuántos en \`points\`, y \`amount\` es opcional. El cashback cuenta en el balance; los puntos y las millas no, porque no son dólares.
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
 - Repetir la petición crea otro movimiento.`,
   })
@@ -133,6 +150,8 @@ export class TransactionsController {
     INVALID_CATEGORY,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
+    INVALID_POINTS,
+    REWARDS_EXCEEDED,
   )
   async create(
     @CurrentUser() user: User,
@@ -170,6 +189,7 @@ export class TransactionsController {
 - Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
 - Los préstamos y los créditos bancarios también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
 - Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
+- El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
@@ -232,6 +252,9 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
     INVALID_CATEGORY,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
+    INVALID_POINTS,
+    AMOUNT_REQUIRED,
+    REWARDS_EXCEEDED,
   )
   @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
@@ -253,6 +276,11 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
+  @ApiError(
+    HttpStatus.BAD_REQUEST,
+    'Ya se gastó el cashback, los puntos o las millas de ese ingreso',
+    [REWARDS_EXCEEDED],
+  )
   @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async delete(

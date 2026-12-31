@@ -6,7 +6,7 @@ import {
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
-import { PaymentMethod } from '../payment-method.js';
+import { isPoints, PaymentMethod } from '../payment-method.js';
 import { TransactionType } from '../transaction-type.js';
 
 export class CreateTransactionDto {
@@ -19,14 +19,20 @@ export class CreateTransactionDto {
   @IsEnum(TransactionType)
   type!: TransactionType;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'Monto como texto, para no perder centavos: mayor que cero, con punto decimal, hasta 10 enteros y 2 decimales. No lleva signo, porque `type` dice si suma o resta',
+      'Monto como texto, para no perder centavos: mayor que cero, con punto decimal, hasta 10 enteros y 2 decimales. No lleva signo, porque `type` dice si suma o resta. Es en dólares (USD). Es obligatorio, salvo si `paymentMethod` es `points` o `miles`: ahí es cuánto valía, si lo sabes, y no cuenta en el balance',
+    type: String,
+    nullable: true,
     example: '25.50',
     pattern: AMOUNT.source,
   })
+  @ValidateIf(
+    ({ paymentMethod }: CreateTransactionDto, value: unknown) =>
+      !isPoints(paymentMethod) || (value !== undefined && value !== null),
+  )
   @IsAmount()
-  amount!: string;
+  amount?: string | null;
 
   @ApiProperty({
     description:
@@ -51,7 +57,7 @@ export class CreateTransactionDto {
 
   @ApiPropertyOptional({
     description:
-      'Cómo se pagó: `cash` (efectivo, débito o transferencia) o `credit_card` (tarjeta de crédito, con su `creditCardId`). Sin él se toma `credit_card` si envías `creditCardId`, y si no, `cash`',
+      'Cómo se pagó el gasto, o qué se recibió en el ingreso: `cash` (efectivo, débito o transferencia), `credit_card` (tarjeta de crédito), `cashback`, `points` (puntos) o `miles` (millas). Todos menos `cash` necesitan `creditCardId`. Sin él se toma `credit_card` si envías `creditCardId`, y si no, `cash`',
     enum: PaymentMethod,
     enumName: 'PaymentMethod',
     example: PaymentMethod.Cash,
@@ -62,7 +68,19 @@ export class CreateTransactionDto {
 
   @ApiPropertyOptional({
     description:
-      'El `id` de una de tus tarjetas de crédito. En un gasto, es la tarjeta con la que se pagó y sube lo que debes en ella; en un ingreso, la que recibió el reembolso. `null` si no fue con tarjeta de crédito',
+      'Cuántos puntos o millas se gastaron o se recibieron, como texto. Es obligatorio si `paymentMethod` es `points` o `miles`, y no se envía con los demás',
+    type: String,
+    nullable: true,
+    example: null,
+    pattern: AMOUNT.source,
+  })
+  @IsOptional()
+  @IsAmount()
+  points?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'El `id` de una de tus tarjetas de crédito. En un gasto, es la tarjeta con la que se pagó y sube lo que debes en ella; en un ingreso, la que recibió el reembolso. Con `cashback`, `points` o `miles`, es la tarjeta que los acumula. `null` con `cash`',
     type: String,
     format: 'uuid',
     nullable: true,

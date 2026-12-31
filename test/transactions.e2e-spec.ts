@@ -99,6 +99,7 @@ describe('Transactions (e2e)', () => {
       date: '2026-01-15',
       category: null,
       paymentMethod: 'cash',
+      points: null,
       creditCard: null,
       description: 'Supermercado',
       attachment: null,

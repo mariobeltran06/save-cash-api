@@ -11,7 +11,6 @@ import { Page } from '../common/pagination/page.js';
 import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
-import { today } from '../common/today.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { cycleOn } from './card-cycle.js';
@@ -24,11 +23,6 @@ import {
   CARD_OVERDRAFT_CHECK,
   CreditCard,
 } from './credit-card.entity.js';
-import { CreditCardReward } from './credit-card-reward.entity.js';
-import {
-  CreateCardRewardDto,
-  ListCardRewardsQueryDto,
-} from './dto/card-reward.dto.js';
 import { CreateCardPaymentDto } from './dto/create-card-payment.dto.js';
 import { CreateCreditCardDto } from './dto/create-credit-card.dto.js';
 import { ListCreditCardsQueryDto } from './dto/list-credit-cards-query.dto.js';
@@ -39,9 +33,6 @@ export const cardNotFound = (): NotFoundException =>
 
 export const cardPaymentNotFound = (): NotFoundException =>
   new NotFoundException('Payment not found');
-
-export const rewardNotFound = (): NotFoundException =>
-  new NotFoundException('Reward not found');
 
 const badRequest = (message: string, errorCode: string): BadRequestException =>
   new BadRequestException(message, { errorCode });
@@ -54,8 +45,6 @@ export class CreditCardsService {
     private readonly cards: Repository<CreditCard>,
     @InjectRepository(CreditCardPayment)
     private readonly payments: Repository<CreditCardPayment>,
-    @InjectRepository(CreditCardReward)
-    private readonly rewards: Repository<CreditCardReward>,
   ) {}
 
   async create(userId: string, body: CreateCreditCardDto): Promise<CreditCard> {
@@ -169,84 +158,8 @@ export class CreditCardsService {
     if (await this.payments.existsBy({ id, cardId })) throw recordLocked();
     throw cardPaymentNotFound();
   }
-
-  async addReward(
-    userId: string,
-    cardId: string,
-    { type, action, amount, date, description }: CreateCardRewardDto,
-  ): Promise<CreditCardReward> {
-    const id = uuidV7();
-    await this.cards.manager.transaction(async (manager) => {
-      const card = await lockCard(manager, userId, cardId);
-      await manager.insert(CreditCardReward, {
-        id,
-        cardId,
-        type,
-        action,
-        amount,
-        date,
-        description: description ?? null,
-      });
-      await checkRewards(manager, card);
-    });
-    const reward = await this.rewards.findOneBy({ id });
-    if (!reward) throw rewardNotFound();
-    return reward;
-  }
-
-  async listRewards(
-    userId: string,
-    cardId: string,
-    { type, ...page }: ListCardRewardsQueryDto,
-  ): Promise<Page<CreditCardReward>> {
-    await this.get(userId, cardId);
-    const query = this.rewards
-      .createQueryBuilder('reward')
-      .where('reward.cardId = :cardId', { cardId });
-    if (type) query.andWhere('reward.type = :type', { type });
-    return paginate(query, page, 'date');
-  }
-
-  async deleteReward(
-    userId: string,
-    cardId: string,
-    id: string,
-  ): Promise<void> {
-    await this.cards.manager.transaction(async (manager) => {
-      const card = await lockCard(manager, userId, cardId);
-      const { affected } = await manager.delete(CreditCardReward, {
-        id,
-        cardId,
-        createdAt: isRecent(),
-      });
-      if (!affected) {
-        throw (await manager.existsBy(CreditCardReward, { id, cardId }))
-          ? recordLocked()
-          : rewardNotFound();
-      }
-      await checkRewards(manager, card);
-    });
-  }
 }
 
-/** Nobody can use more than they earned. */
-async function checkRewards(
-  manager: EntityManager,
-  card: CreditCard,
-): Promise<void> {
-  const sums = (await sumCards(manager, [card], today())).get(card.id);
-  if (!sums) throw cardNotFound();
-  if (
-    [sums.cashback, sums.points, sums.miles].some((left) => toCents(left) < 0n)
-  ) {
-    throw badRequest(
-      'More rewards were redeemed than earned',
-      'REWARDS_EXCEEDED',
-    );
-  }
-}
-
-/** What is owed on each card on a day, by the card's id. */
 async function sumCards(
   manager: EntityManager,
   cards: CreditCard[],
@@ -270,7 +183,7 @@ async function sumCards(
                   CASE "type" WHEN 'expense' THEN "amount" ELSE -"amount" END AS "signed"
            FROM "transactions"
            WHERE "user_id" = "card"."user_id" AND "credit_card_id" = "card"."id"
-             AND "date" <= $3::date
+             AND "payment_method" = 'credit_card' AND "date" <= $3::date
          ) "charges"
        ) "charged"
        CROSS JOIN LATERAL (
@@ -280,14 +193,14 @@ async function sumCards(
          WHERE "card_id" = "card"."id" AND "date" <= $3::date
        ) "paid"
      CROSS JOIN LATERAL (
-       SELECT COALESCE(SUM("signed") FILTER (WHERE "type" = 'cashback'), 0.00) AS "cashback",
-              COALESCE(SUM("signed") FILTER (WHERE "type" = 'points'), 0.00) AS "points",
-              COALESCE(SUM("signed") FILTER (WHERE "type" = 'miles'), 0.00) AS "miles"
+       SELECT COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'cashback'), 0.00) AS "cashback",
+              COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'points'), 0.00) AS "points",
+              COALESCE(SUM("signed") FILTER (WHERE "payment_method" = 'miles'), 0.00) AS "miles"
        FROM (
-         SELECT "type",
-                CASE "action" WHEN 'earned' THEN "amount" ELSE -"amount" END AS "signed"
-         FROM "credit_card_rewards"
-         WHERE "card_id" = "card"."id"
+         SELECT "payment_method",
+                CASE "type" WHEN 'income' THEN 1 ELSE -1 END * COALESCE("points", "amount") AS "signed"
+         FROM "transactions"
+         WHERE "user_id" = "card"."user_id" AND "credit_card_id" = "card"."id"
        ) "earned"
      ) "rewards"`,
     [
@@ -376,7 +289,6 @@ async function keepOldRecords(
   const createdAt = Not(isRecent());
   if (
     (await manager.existsBy(CreditCardPayment, { cardId: id, createdAt })) ||
-    (await manager.existsBy(CreditCardReward, { cardId: id, createdAt })) ||
     (await manager.existsBy(Transaction, { creditCardId: id, createdAt }))
   ) {
     throw recordLocked();

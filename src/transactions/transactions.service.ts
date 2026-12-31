@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
 import {
   attachmentNotFound,
@@ -19,6 +19,7 @@ import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
+import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
@@ -26,10 +27,16 @@ import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import {
   Transaction,
+  TRANSACTION_AMOUNT_CHECK,
   TRANSACTION_CARD_KEY,
   TRANSACTION_CATEGORY_KEY,
 } from './transaction.entity.js';
-import { PaymentMethod } from './payment-method.js';
+import {
+  IS_MONEY,
+  isPoints,
+  isReward,
+  PaymentMethod,
+} from './payment-method.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
@@ -65,23 +72,33 @@ export class TransactionsService {
       date,
       categoryId,
       paymentMethod,
+      points,
       creditCardId,
       description,
     }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
-    await this.transactions
-      .insert({
-        id,
-        userId,
-        type,
-        amount,
-        date,
-        categoryId: categoryId ?? null,
-        creditCardId: cardOf(paymentMethod, creditCardId) ?? null,
-        description: description ?? null,
-      })
-      .catch(rejectWrongReference);
+    const payment = paymentOf(NO_CARD, {
+      paymentMethod,
+      points,
+      creditCardId,
+    });
+    await this.transactions.manager.transaction((manager) =>
+      keepRewards(manager, userId, [payment], async () => {
+        await manager
+          .insert(Transaction, {
+            id,
+            userId,
+            type,
+            amount: amount ?? null,
+            date,
+            categoryId: categoryId ?? null,
+            ...payment,
+            description: description ?? null,
+          })
+          .catch(rejectWrongReference);
+      }),
+    );
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     return this.get(userId, id);
   }
@@ -109,9 +126,9 @@ export class TransactionsService {
       query.andWhere('transaction.categoryId = :categoryId', { categoryId });
     }
     if (paymentMethod) {
-      const has =
-        paymentMethod === PaymentMethod.CreditCard ? 'NOT NULL' : 'NULL';
-      query.andWhere(`transaction.creditCardId IS ${has}`);
+      query.andWhere('transaction.paymentMethod = :paymentMethod', {
+        paymentMethod,
+      });
     }
     if (creditCardId) {
       query.andWhere('transaction.creditCardId = :creditCardId', {
@@ -148,6 +165,7 @@ export class TransactionsService {
       date,
       categoryId,
       paymentMethod,
+      points,
       creditCardId,
       description,
     }: UpdateTransactionDto,
@@ -158,43 +176,43 @@ export class TransactionsService {
       amount,
       date,
       categoryId,
-      creditCardId: cardOf(paymentMethod, creditCardId),
+      paymentMethod,
+      points,
+      creditCardId,
       description,
     };
     if (Object.values(changes).some((value) => value !== undefined)) {
-      const query = this.transactions
-        .createQueryBuilder()
-        .update()
-        .set({
-          ...changes,
-          // A category is of one type, so another type leaves it behind.
-          ...(type !== undefined &&
-            categoryId === undefined && {
-              categoryId: () =>
-                'CASE WHEN "type" = :newType THEN "category_id" END',
-            }),
-        })
-        .where({ id, userId, createdAt: isRecent() })
-        .setParameter('newType', type);
-      const { affected } = await query.execute().catch(rejectWrongReference);
-      if (!affected) {
-        await this.get(userId, id);
-        throw recordLocked();
-      }
+      await this.transactions.manager.transaction(async (manager) => {
+        const old = await lockRecent(manager, userId, id);
+        const payment = paymentOf(old, changes);
+        await keepRewards(manager, userId, [old, payment], async () => {
+          await manager
+            .update(
+              Transaction,
+              { id },
+              {
+                ...changes,
+                ...payment,
+                // A category is of one type, so another type leaves it behind.
+                ...(type !== undefined &&
+                  type !== old.type &&
+                  categoryId === undefined && { categoryId: null }),
+              },
+            )
+            .catch(rejectWrongReference);
+        });
+      });
     }
     return this.get(userId, id);
   }
 
   async delete(userId: string, id: string): Promise<void> {
-    const { affected } = await this.transactions.delete({
-      id,
-      userId,
-      createdAt: isRecent(),
+    await this.transactions.manager.transaction(async (manager) => {
+      const old = await lockRecent(manager, userId, id);
+      await keepRewards(manager, userId, [old], async () => {
+        await manager.delete(Transaction, { id });
+      });
     });
-    if (!affected) {
-      await this.get(userId, id);
-      throw recordLocked();
-    }
     await this.attachments.purge();
   }
 
@@ -253,7 +271,7 @@ async function summarize(
        SELECT "credit_card_id" AS "card_id", "date", "amount",
               CASE "type" WHEN 'expense' THEN 'expense' ELSE 'refund' END AS "kind"
        FROM "transactions"
-       WHERE "user_id" = $1 AND "credit_card_id" IS NOT NULL
+       WHERE "user_id" = $1 AND "payment_method" = 'credit_card'
        UNION ALL
        SELECT "card_id", "date", "amount", 'payment' FROM "credit_card_payments"
      ) "event"
@@ -305,7 +323,7 @@ async function summarize(
                   0.00
                 ) AS "balance"
          FROM "transactions"
-         WHERE "user_id" = $1 AND "date" < $2::date
+         WHERE "user_id" = $1 AND "date" < $2::date AND ${IS_MONEY}
        ), "groups" AS (
          SELECT "category_id",
                 SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
@@ -314,6 +332,7 @@ async function summarize(
          WHERE "user_id" = $1
            AND "date" >= $2::date
            AND "date" < $2::date + INTERVAL '1 month'
+           AND ${IS_MONEY}
          GROUP BY "category_id"
        )
        SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
@@ -367,25 +386,124 @@ async function summarize(
   };
 }
 
-/** The card to save. TypeORM leaves it as it is if it's undefined. */
-function cardOf(
-  method: PaymentMethod | undefined,
+type Payment = Pick<Transaction, 'paymentMethod' | 'creditCardId' | 'points'>;
+
+const NO_CARD: Payment = {
+  paymentMethod: PaymentMethod.Cash,
+  creditCardId: null,
+  points: null,
+};
+
+/**
+ * The payment after a change. Everything but cash has a card, and only points
+ * and miles have, always, how many.
+ */
+function paymentOf(
+  old: Payment,
+  { paymentMethod, creditCardId, points }: Partial<Payment>,
+): Payment {
+  const { method, card } =
+    paymentMethod === undefined && creditCardId === undefined
+      ? { method: old.paymentMethod, card: old.creditCardId }
+      : methodAndCard(old, paymentMethod, creditCardId);
+  // Without the ones that it had, if it isn't paid with points any more.
+  const usual = isPoints(method) ? old.points : null;
+  const newPoints = points === undefined ? usual : points;
+  if (isPoints(method) !== (newPoints !== null)) {
+    throw new BadRequestException(
+      'Points are required with points or miles, and only with them',
+      { errorCode: 'INVALID_POINTS' },
+    );
+  }
+  return { paymentMethod: method, creditCardId: card, points: newPoints };
+}
+
+function methodAndCard(
+  old: Payment,
+  paymentMethod: PaymentMethod | undefined,
   creditCardId: string | null | undefined,
-): string | null | undefined {
-  if (method === undefined) return creditCardId;
-  if ((method === PaymentMethod.CreditCard) !== Boolean(creditCardId)) {
+): { method: PaymentMethod; card: string | null } {
+  const isCash = paymentMethod === PaymentMethod.Cash;
+  const card =
+    creditCardId === undefined && !isCash
+      ? old.creditCardId
+      : (creditCardId ?? null);
+  const wasCash = old.paymentMethod === PaymentMethod.Cash;
+  const usual = wasCash ? PaymentMethod.CreditCard : old.paymentMethod;
+  const method = paymentMethod ?? (card === null ? PaymentMethod.Cash : usual);
+  if ((method === PaymentMethod.Cash) !== (card === null)) {
     throw new BadRequestException(
       'Payment method and credit card do not match',
       { errorCode: 'INVALID_PAYMENT_METHOD' },
     );
   }
-  return creditCardId ?? null;
+  return { method, card };
+}
+
+/** For a change: throws if it doesn't exist or was recorded too long ago. */
+async function lockRecent(
+  manager: EntityManager,
+  userId: string,
+  id: string,
+): Promise<Transaction> {
+  const transaction = await manager.findOne(Transaction, {
+    where: { id, userId },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!transaction) throw transactionNotFound();
+  if (!(await manager.existsBy(Transaction, { id, createdAt: isRecent() }))) {
+    throw recordLocked();
+  }
+  return transaction;
+}
+
+/**
+ * Makes a change to transactions with those payments, and undoes it if more
+ * rewards of a card end up spent than received. The lock on the card keeps two
+ * expenses from using the same ones.
+ */
+async function keepRewards(
+  manager: EntityManager,
+  userId: string,
+  payments: Payment[],
+  makeChange: () => Promise<void>,
+): Promise<void> {
+  const cardIds = payments.flatMap(({ paymentMethod, creditCardId }) =>
+    creditCardId !== null && isReward(paymentMethod) ? [creditCardId] : [],
+  );
+  if (cardIds.length === 0) return makeChange();
+
+  await manager.find(CreditCard, {
+    select: { id: true },
+    where: { id: In(cardIds), userId },
+    order: { id: 'ASC' },
+    lock: { mode: 'pessimistic_write' },
+  });
+  await makeChange();
+  const overspent = await manager.query<unknown[]>(
+    `SELECT FROM "transactions"
+     WHERE "user_id" = $1 AND "credit_card_id" = ANY($2::uuid[])
+       AND "payment_method" NOT IN ('cash', 'credit_card')
+     GROUP BY "credit_card_id", "payment_method"
+     HAVING SUM(CASE "type" WHEN 'income' THEN 1 ELSE -1 END * COALESCE("points", "amount")) < 0`,
+    [userId, cardIds],
+  );
+  if (overspent.length > 0) {
+    throw new BadRequestException('More rewards were spent than received', {
+      errorCode: 'REWARDS_EXCEEDED',
+    });
+  }
 }
 
 function rejectWrongReference(error: unknown): never {
   if (violates(error, TRANSACTION_CATEGORY_KEY)) {
     throw new BadRequestException('Category not found for this type', {
       errorCode: 'INVALID_CATEGORY',
+    });
+  }
+  if (violates(error, TRANSACTION_AMOUNT_CHECK)) {
+    throw new BadRequestException('Amount is required', {
+      errorCode: 'AMOUNT_REQUIRED',
     });
   }
   if (violates(error, TRANSACTION_CARD_KEY)) {

@@ -26,7 +26,7 @@ export class ListTransactionsQueryDto extends PageQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Solo los de efectivo (`cash`) o solo los de tarjeta de crédito (`credit_card`). Sin él llegan los dos',
+      'Solo los de una forma de pago: `cash`, `credit_card`, `cashback`, `points` o `miles`. Sin él llegan todos',
     enum: PaymentMethod,
     enumName: 'PaymentMethod',
   })

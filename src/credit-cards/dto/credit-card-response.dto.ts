@@ -160,7 +160,7 @@ export class CreditCardResponseDto {
 
   @ApiProperty({
     description:
-      'Las recompensas que quedan: lo ganado menos lo usado. No cambian `balance` ni el balance del mes',
+      'Las recompensas que quedan: lo recibido menos lo gastado. Se registran en `/transactions` con `paymentMethod` `cashback`, `points` o `miles`, y no cambian `balance`',
     type: CardRewardsDto,
   })
   rewards!: CardRewardsDto;

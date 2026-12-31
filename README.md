@@ -58,7 +58,8 @@ npm run start:dev
 - `date` es el día que ve el usuario, sin hora ni zona horaria.
 - La app solo maneja dólares estadounidenses (USD), por eso no se guarda la moneda.
 - Un movimiento solo se puede corregir o eliminar durante los 3 meses siguientes a registrarlo (`created_at`, no `date`). Después responde `409 RECORD_LOCKED`.
-- `paymentMethod` es `cash` (efectivo, débito o transferencia) o `credit_card`, que necesita `creditCardId`. No es una columna: sale de si el movimiento tiene tarjeta, así que los anteriores a las tarjetas son `cash`.
+- `paymentMethod` es `cash` (efectivo, débito o transferencia, por defecto), `credit_card`, `cashback`, `points` o `miles`. Todos menos `cash` necesitan `creditCardId`.
+- Con `points` o `miles` es obligatorio `points`: cuántos se gastaron o se recibieron. `amount` es opcional (lo que valía, en dólares) y no entra en ningún total. Al sumar movimientos en SQL, filtra con `IS_MONEY`, de `src/transactions/payment-method.ts`.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
 El resumen del mes suma en SQL y responde así:
@@ -196,9 +197,6 @@ El resumen del mes suma en SQL y responde así:
 | `POST /credit-cards/:id/payments`              | Registra un pago: mínimo, de contado, total u otro monto           |
 | `GET /credit-cards/:id/payments`               | Lista los pagos, con paginación                                    |
 | `DELETE /credit-cards/:id/payments/:paymentId` | Elimina un pago                                                    |
-| `POST /credit-cards/:id/rewards`               | Registra cashback, puntos o millas, ganados o usados               |
-| `GET /credit-cards/:id/rewards`                | Los lista; filtro `type`, con paginación                           |
-| `DELETE /credit-cards/:id/rewards/:rewardId`   | Elimina uno                                                        |
 
 ```json
 {
@@ -220,14 +218,14 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - Solo son obligatorios `bankId`, `name`, `creditLimit`, `interestRate`, `closingDay`, `paymentDay` y `date`. Nunca se guardan el número completo, el vencimiento ni el CVV.
-- Una compra es un gasto en `/transactions` con `creditCardId`. También se registran así el seguro, los intereses, la mora y el sobregiro cuando el banco los cobra. Un ingreso con `creditCardId` es un reembolso.
+- Una compra es un gasto en `/transactions` con `paymentMethod: "credit_card"` y `creditCardId`. También se registran así el seguro, los intereses, la mora y el sobregiro cuando el banco los cobra. Un ingreso con `credit_card` es un reembolso.
 - `balance` es lo que se debe hoy y se suma en cada petición: `initialBalance` más gastos, menos reembolsos y pagos. Es negativo si hay saldo a favor.
 - `statement` es el estado de cuenta del último corte ya terminado. Lo comprado el día de corte todavía entra. La fecha límite es el primer `paymentDay` después del corte.
 - `type`, en un pago, es `minimum`, `statement` (de contado), `total` (toda la deuda) u `other`. Sin `amount`, se calcula lo que faltaba ese día; con `other` es obligatorio.
 - `estimatedCharges` estima el interés (desde el corte), la mora (desde la fecha límite) y el sobregiro. No se suma a `balance`. Las tasas son anuales, en años de 365 días, salvo `overdraftRate`, que es un porcentaje de lo que pasa del límite.
 - En el balance del mes, el gasto resta el día de la compra. Un pago cubre primero los gastos registrados con la tarjeta hasta ese día, y solo lo demás resta, en `loansOut`: con un pago de $100.00 y $80.00 en gastos, resta $20.00. Si pagaste antes de comprar, el gasto que usa ese saldo a favor lo devuelve en `loansIn` (o deja de contar en `loansOut`, si fue el mismo mes), así que cada dólar resta una sola vez. La regla está en `src/credit-cards/card-balance.ts`.
-- Las recompensas no cambian la deuda ni el balance. El cashback que entrega el banco se registra además como un ingreso, con `creditCardId` si lo abonó a la tarjeta.
-- Pasados 3 meses desde que se registraron, los pagos y las recompensas no se pueden eliminar, ni la tarjeta que los tenga o que tenga gastos así de viejos.
+- El cashback, los puntos y las millas se reciben como un ingreso y se gastan como un gasto en `/transactions`, con su `paymentMethod` y el `creditCardId` de la tarjeta que los acumula. No cambian lo que se debe. El cashback suma y resta en el balance; los puntos y las millas, no. No se puede gastar más de lo recibido (`REWARDS_EXCEEDED`), y lo que queda está en `rewards` de la tarjeta.
+- Pasados 3 meses desde que se registraron, los pagos no se pueden eliminar, ni la tarjeta que los tenga o que tenga gastos así de viejos.
 
 ## Comprobantes
 
