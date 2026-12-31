@@ -35,7 +35,7 @@ npm run start:dev
 
 ## Formato de las respuestas
 
-Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
+Todas las respuestas JSON, exitosas o fallidas, tienen las mismas seis claves:
 
 ```json
 {
@@ -43,6 +43,7 @@ Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
   "statusCode": 200,
   "message": "OK",
   "data": { "id": "…", "name": "Ana Pérez" },
+  "meta": null,
   "error": null
 }
 ```
@@ -53,6 +54,7 @@ Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
   "statusCode": 400,
   "message": "Validation failed",
   "data": null,
+  "meta": null,
   "error": {
     "code": "VALIDATION_ERROR",
     "details": ["email must be an email"]
@@ -65,12 +67,49 @@ Todas las respuestas JSON, exitosas o fallidas, tienen las mismas cinco claves:
 - No uses `204 No Content`, porque HTTP no le permite llevar cuerpo. Responde `200` y `data` queda en `null`.
 - Quedan fuera las descargas de archivos (`StreamableFile`). Una ruta `@Sse()` también tendría que excluirse en `EnvelopeInterceptor`.
 
+## Paginación
+
+Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los elementos en `data` y la posición en `meta`, que es `null` en las demás respuestas.
+
+```json
+{
+  "data": [{ "id": "…" }],
+  "meta": { "limit": 20, "nextCursor": "WyJk…", "hasMore": true }
+}
+```
+
+Para la página siguiente se envía `nextCursor` en `cursor`, con los mismos filtros. `limit` es 20 por defecto y 100 como máximo. No se incluye el total, porque contar todos los registros es lento.
+
+Para paginar un endpoint nuevo:
+
+```ts
+// Controlador
+@Get()
+@ApiPage(ExpenseResponseDto, 'Gastos del usuario, del más reciente al más antiguo')
+async list(@CurrentUser() user: User, @Query() query: PageQueryDto) {
+  const page = await this.expenses.list(user.id, query);
+  return page.map((expense) => ExpenseResponseDto.from(expense));
+}
+
+// Servicio
+list(userId: string, query: PageQueryDto): Promise<Page<Expense>> {
+  const expenses = this.repository
+    .createQueryBuilder('expense')
+    .where('expense.userId = :userId', { userId });
+  return paginate(expenses, query, 'date'); // 'ASC' como cuarto dato invierte el orden
+}
+```
+
+- Para agregar filtros, extiende `PageQueryDto` y aplícalos en la consulta.
+- La columna de orden no puede admitir nulos. Crea un índice con los filtros, esa columna y el id: `@Index(['userId', 'date', 'id'])`.
+- Las relaciones de "uno a muchos" no se pueden unir en la consulta paginada: cárgalas aparte.
+
 ## Documentar un endpoint
 
 Swagger UI (`/docs`) se genera del código. Cada endpoint nuevo necesita:
 
 - `@ApiOperation({ summary, description })` y la descripción de cada respuesta.
-- `@ApiSession()` si exige sesión, `@ApiRateLimited()` si tiene límite, `@ApiInvalidBody([...])` si recibe un cuerpo y `@ApiError(...)` para sus demás errores.
+- `@ApiSession()` si exige sesión, `@ApiRateLimited()` si tiene límite, `@ApiInvalidBody([...])` si recibe un cuerpo, `@ApiPage(...)` si devuelve una lista y `@ApiError(...)` para sus demás errores.
 - `description` y `example` en cada campo de sus DTO.
 - Si el módulo es nuevo, su descripción en `TAGS`, en `src/common/openapi/openapi.ts`.
 

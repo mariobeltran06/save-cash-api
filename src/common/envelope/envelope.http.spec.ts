@@ -4,7 +4,9 @@ import {
   INestApplication,
   Logger,
   Post,
+  Query,
   StreamableFile,
+  ValidationPipe,
 } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import {
@@ -16,6 +18,8 @@ import {
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { PageQueryDto } from '../pagination/page-query.dto.js';
+import { Page } from '../pagination/page.js';
 import { EnvelopeFilter } from './envelope.filter.js';
 import { EnvelopeInterceptor } from './envelope.interceptor.js';
 import { documentEnvelope } from './envelope.openapi.js';
@@ -27,6 +31,12 @@ class ProbeController {
   @ApiNotFoundResponse({ description: 'No existe' })
   text(): string {
     return 'hi';
+  }
+
+  @Get('list')
+  list(@Query() { limit }: PageQueryDto): Page<string> {
+    const meta = { limit, nextCursor: null, hasMore: false };
+    return new Page([1, 2], meta).map((item) => `item ${String(item)}`);
   }
 
   @Get('file')
@@ -57,6 +67,7 @@ describe('envelope over HTTP', () => {
       ],
     }).compile();
     app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ transform: true }));
     await app.init();
   });
 
@@ -70,6 +81,19 @@ describe('envelope over HTTP', () => {
 
     expect(text.body).toMatchObject({ success: true, data: 'hi' });
     expect(empty.body).toMatchObject({ statusCode: 201, data: null });
+  });
+
+  it('puts the items of a page in data and its position in meta', async () => {
+    const response = await request(app.getHttpServer()).get('/list?limit=5');
+
+    expect(response.body).toEqual({
+      success: true,
+      statusCode: 200,
+      message: 'OK',
+      data: ['item 1', 'item 2'],
+      meta: { limit: 5, nextCursor: null, hasMore: false },
+      error: null,
+    });
   });
 
   it('sends files untouched', async () => {
@@ -88,6 +112,7 @@ describe('envelope over HTTP', () => {
       statusCode: 500,
       message: 'Internal server error',
       data: null,
+      meta: null,
       error: { code: 'INTERNAL_SERVER_ERROR', details: [] },
     });
     expect(log).toHaveBeenCalledWith(new Error('secret detail'));

@@ -31,7 +31,7 @@ const describeApi = (
 
 ## Formato de las respuestas
 
-Toda respuesta JSON, exitosa o fallida, trae las mismas cinco claves:
+Toda respuesta JSON, exitosa o fallida, trae las mismas seis claves:
 
 | Clave | Contenido |
 | --- | --- |
@@ -39,7 +39,20 @@ Toda respuesta JSON, exitosa o fallida, trae las mismas cinco claves:
 | \`statusCode\` | El mismo código HTTP de la respuesta |
 | \`message\` | Texto breve en inglés, útil para depurar |
 | \`data\` | El resultado; \`null\` si hubo un error o no hay nada que devolver |
+| \`meta\` | La posición de la página en las listas paginadas; \`null\` en lo demás |
 | \`error\` | \`null\` si salió bien; si no, \`code\` y \`details\` |
+
+## Listas paginadas
+
+Las listas llegan por páginas. Con \`limit\` eliges cuántos elementos traer (20 si no lo envías, 100 como máximo), y \`meta\` dice cómo seguir:
+
+| Clave | Contenido |
+| --- | --- |
+| \`limit\` | El máximo de elementos que se aplicó |
+| \`nextCursor\` | Envíalo en \`cursor\` para pedir la página siguiente; \`null\` en la última |
+| \`hasMore\` | \`true\` si hay más elementos |
+
+Mantén los mismos filtros al pasar de página. El cursor no se arma ni se modifica a mano.
 
 ## Errores
 
@@ -48,6 +61,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | HTTP | \`error.code\` | Qué significa |
 | --- | --- | --- |
 | 400 | \`VALIDATION_ERROR\` | Un campo falta, no es válido o no existe; mira \`error.details\` |
+| 400 | \`INVALID_CURSOR\` | El \`cursor\` no es válido o es de otra lista; vuelve a la primera página |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |

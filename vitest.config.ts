@@ -20,6 +20,9 @@ export default defineConfig({
         'src/**/*.entity.ts',
         // Only SQL: the e2e tests run the library's contract suite against it.
         'src/auth/refresh-token.store.ts',
+        // Only SQL: covered by test/pagination.e2e-spec.ts.
+        'src/common/pagination/paginate.ts',
+        'src/common/pagination/api-page.decorator.ts',
       ],
       // No branch threshold: the metadata emitted for decorators counts as
       // branches that no test can reach.

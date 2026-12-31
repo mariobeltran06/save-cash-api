@@ -13,7 +13,10 @@ type Schema = NonNullable<
 >;
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
-const KEYS = ['success', 'statusCode', 'message', 'data', 'error'];
+const KEYS = ['success', 'statusCode', 'message', 'data', 'meta', 'error'];
+const PAGE_META_REF = { $ref: '#/components/schemas/PageMeta' };
+/** Marks the operations that return a `Page`. It isn't published. */
+export const PAGINATED = 'x-paginated';
 const ERROR_REF = { $ref: '#/components/schemas/ErrorEnvelope' };
 const STATUS_TEXT = 'El mismo código HTTP de la respuesta';
 const NULL_SCHEMA: Schema = {
@@ -38,6 +41,7 @@ const ERROR_SCHEMA: Schema = {
       example: 'Validation failed',
     },
     data: { ...NULL_SCHEMA, description: 'Siempre `null` en un error' },
+    meta: { ...NULL_SCHEMA, description: 'Siempre `null` en un error' },
     error: {
       type: 'object',
       description: 'Qué falló',
@@ -77,11 +81,17 @@ export function documentEnvelope(document: OpenAPIObject): OpenAPIObject {
   return document;
 }
 
-function wrapResponses({ responses }: Operation): void {
+function wrapResponses(operation: Operation & { [PAGINATED]?: true }): void {
+  const { responses } = operation;
+  const meta: Schema | typeof PAGE_META_REF = operation[PAGINATED]
+    ? PAGE_META_REF
+    : { ...NULL_SCHEMA, description: '`null`: la respuesta no es paginada' };
+  delete operation['x-paginated'];
+
   for (const [status, response] of Object.entries(responses)) {
     if (!response || '$ref' in response) continue;
     const schema = status.startsWith('2')
-      ? successSchema(Number(status), response)
+      ? successSchema(Number(status), response, meta)
       : ERROR_REF;
     const examples = response.content?.['application/json']?.examples;
     response.content = {
@@ -100,7 +110,11 @@ function wrapResponses({ responses }: Operation): void {
   };
 }
 
-function successSchema(status: number, response: ResponseObject): Schema {
+function successSchema(
+  status: number,
+  response: ResponseObject,
+  meta: Schema | typeof PAGE_META_REF,
+): Schema {
   const data = response.content?.['application/json']?.schema ?? NULL_SCHEMA;
   return {
     type: 'object',
@@ -122,6 +136,7 @@ function successSchema(status: number, response: ResponseObject): Schema {
         example: STATUS_CODES[status],
       },
       data,
+      meta,
       error: { ...NULL_SCHEMA, description: 'Siempre `null` en un éxito' },
     },
   };

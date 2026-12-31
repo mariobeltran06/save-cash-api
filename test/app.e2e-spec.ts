@@ -101,6 +101,7 @@ describe('App (e2e)', () => {
         statusCode: 201,
         message: 'Created',
         data: { amount: 100 },
+        meta: null,
         error: null,
       });
     await request(server)
@@ -111,6 +112,7 @@ describe('App (e2e)', () => {
         statusCode: 400,
         message: 'Validation failed',
         data: null,
+        meta: null,
         error: {
           code: 'VALIDATION_ERROR',
           details: ['amount must be an integer number'],
@@ -146,6 +148,7 @@ describe('App (e2e)', () => {
         statusCode: status,
         message: expect.any(String) as string,
         data: null,
+        meta: null,
         error: { code: HttpStatus[status], details: [] },
       });
     }
@@ -167,6 +170,7 @@ describe('App (e2e)', () => {
     expect(last).toMatchObject({
       success: false,
       statusCode: 429,
+      meta: null,
       error: { code: 'TOO_MANY_REQUESTS' },
     });
   });
