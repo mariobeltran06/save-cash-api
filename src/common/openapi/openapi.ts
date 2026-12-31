@@ -14,6 +14,9 @@ const TAGS = {
 Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la cierra en la web.`,
   users:
     '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
+  transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -65,7 +68,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
-| 404 | \`NOT_FOUND\` | La ruta no existe |
+| 404 | \`NOT_FOUND\` | La ruta no existe, o el elemento no existe o es de otro usuario |
 | 409 | \`CONFLICT\` | Choca con un dato que ya existe |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo es demasiado grande |
 | 429 | \`TOO_MANY_REQUESTS\` | Se superó el límite de peticiones |
