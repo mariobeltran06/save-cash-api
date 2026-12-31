@@ -16,7 +16,9 @@ Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la
     '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
   transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
-Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.`,
+Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. Todos los montos son en dólares estadounidenses (USD).
+
+El balance del mes y el gasto por categoría están en \`GET /api/v1/transactions/summary\`, ya sumados.`,
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,

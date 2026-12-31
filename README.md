@@ -35,13 +35,14 @@ npm run start:dev
 
 ## Gastos e ingresos
 
-| Ruta (`/api/v1`)           | Qué hace                                                                           |
-| -------------------------- | ---------------------------------------------------------------------------------- |
-| `POST /transactions`       | Registra un gasto o un ingreso                                                     |
-| `GET /transactions`        | Lista los del usuario; filtros `type`, `categoryId`, `from` y `to`, con paginación |
-| `GET /transactions/:id`    | Muestra uno                                                                        |
-| `PATCH /transactions/:id`  | Cambia los campos enviados                                                         |
-| `DELETE /transactions/:id` | Lo elimina para siempre                                                            |
+| Ruta (`/api/v1`)            | Qué hace                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `POST /transactions`        | Registra un gasto o un ingreso                                                     |
+| `GET /transactions`         | Lista los del usuario; filtros `type`, `categoryId`, `from` y `to`, con paginación |
+| `GET /transactions/summary` | Balance de un mes (`?month=2026-01`) y gasto por categoría                         |
+| `GET /transactions/:id`     | Muestra uno                                                                        |
+| `PATCH /transactions/:id`   | Cambia los campos enviados                                                         |
+| `DELETE /transactions/:id`  | Lo elimina para siempre                                                            |
 
 ```json
 {
@@ -55,8 +56,26 @@ npm run start:dev
 - `type` es `expense` o `income`. El monto siempre es positivo.
 - `amount` es texto para no perder centavos. En la base es `numeric(12,2)`: haz las sumas en SQL, no con `number`.
 - `date` es el día que ve el usuario, sin hora ni zona horaria.
-- No se guarda la moneda: se supone una sola por usuario.
+- La app solo maneja dólares estadounidenses (USD), por eso no se guarda la moneda.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
+
+El resumen del mes suma en SQL y responde así:
+
+```json
+{
+  "month": "2026-01",
+  "income": "1200.00",
+  "expense": "320.75",
+  "balance": "879.25",
+  "expensesByCategory": [
+    { "category": { "id": "…", "name": "Alimentación" }, "total": "300.75" },
+    { "category": null, "total": "20.00" }
+  ]
+}
+```
+
+- `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
+- El balance es solo de ese mes y puede ser negativo. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
 

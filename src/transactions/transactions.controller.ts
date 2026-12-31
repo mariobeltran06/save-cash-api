@@ -29,6 +29,8 @@ import { Page } from '../common/pagination/page.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
+import { SummaryQueryDto } from './dto/summary-query.dto.js';
+import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { TransactionResponseDto } from './dto/transaction-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import {
@@ -121,6 +123,36 @@ export class TransactionsController {
   ): Promise<Page<TransactionResponseDto>> {
     const page = await this.transactions.list(user.id, query);
     return page.map((transaction) => TransactionResponseDto.from(transaction));
+  }
+
+  // Before `:id`, which would take "summary" as an id.
+  @Get('summary')
+  @ApiOperation({
+    summary: 'Ver el balance del mes y el gasto por categoría',
+    description: `Suma los movimientos de un mes de quien inició sesión: ingresos, gastos, balance y cuánto se gastó en cada categoría.
+
+- El balance es solo de ese mes: no arrastra lo que sobró o faltó en los anteriores.
+- Los gastos sin categoría van juntos en un elemento con \`category: null\`.
+- Un mes sin movimientos responde con los totales en \`"0.00"\` y sin categorías.
+- Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
+  })
+  @ApiOkResponse({
+    description: 'Los totales del mes',
+    type: SummaryResponseDto,
+  })
+  @ApiError(HttpStatus.BAD_REQUEST, 'Falta el mes o no es válido', [
+    {
+      summary: 'Mes no válido',
+      message: 'Validation failed',
+      code: 'VALIDATION_ERROR',
+      details: ['month must be a valid month (YYYY-MM)'],
+    },
+  ])
+  summarize(
+    @CurrentUser() user: User,
+    @Query() { month }: SummaryQueryDto,
+  ): Promise<SummaryResponseDto> {
+    return this.transactions.summarize(user.id, month);
   }
 
   @Get(':id')

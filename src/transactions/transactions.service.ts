@@ -10,12 +10,23 @@ import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
+import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import { Transaction, TRANSACTION_CATEGORY_KEY } from './transaction.entity.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
   new NotFoundException('Transaction not found');
+
+interface SummaryRow {
+  income: string;
+  expense: string;
+  balance: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** Null in a group that has only incomes. */
+  spent: string | null;
+}
 
 /** Every query carries the owner, so nobody reaches someone else's rows. */
 @Injectable()
@@ -60,6 +71,57 @@ export class TransactionsService {
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
     return paginate(query, page, 'date');
+  }
+
+  /** One query, so the totals and the categories always add up. */
+  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+    const rows = await this.transactions.query<SummaryRow[]>(
+      `WITH "groups" AS (
+         SELECT "category_id",
+                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
+                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
+         FROM "transactions"
+         WHERE "user_id" = $1
+           AND "date" >= $2::date
+           AND "date" < $2::date + INTERVAL '1 month'
+         GROUP BY "category_id"
+       )
+       SELECT COALESCE(SUM("received") OVER (), 0.00) AS "income",
+              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
+              COALESCE(SUM("received") OVER (), 0.00)
+                - COALESCE(SUM("spent") OVER (), 0.00) AS "balance",
+              "category"."id" AS "categoryId",
+              "category"."name" AS "categoryName",
+              "spent"
+       FROM "groups"
+       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
+       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
+      [userId, `${month}-01`],
+    );
+    const { income, expense, balance } = rows[0] ?? {
+      income: '0.00',
+      expense: '0.00',
+      balance: '0.00',
+    };
+    return {
+      month,
+      income,
+      expense,
+      balance,
+      expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
+        spent === null
+          ? []
+          : [
+              {
+                category:
+                  categoryId !== null && categoryName !== null
+                    ? { id: categoryId, name: categoryName }
+                    : null,
+                total: spent,
+              },
+            ],
+      ),
+    };
   }
 
   async get(userId: string, id: string): Promise<Transaction> {
