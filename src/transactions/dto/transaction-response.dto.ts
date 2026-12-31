@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
 import { CategorySummaryDto } from '../../categories/dto/category-response.dto.js';
 import { TransactionType } from '../transaction-type.js';
 import { Transaction } from '../transaction.entity.js';
@@ -48,6 +49,14 @@ export class TransactionResponseDto {
   description!: string | null;
 
   @ApiProperty({
+    description:
+      'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/transactions/{id}/attachment`',
+    type: AttachmentResponseDto,
+    nullable: true,
+  })
+  attachment!: AttachmentResponseDto | null;
+
+  @ApiProperty({
     description: 'Cuándo se registró, en UTC (ISO 8601)',
     example: '2026-01-15T14:30:00.000Z',
   })
@@ -66,6 +75,7 @@ export class TransactionResponseDto {
     date,
     category,
     description,
+    attachment,
     createdAt,
     updatedAt,
   }: Transaction): TransactionResponseDto {
@@ -76,6 +86,7 @@ export class TransactionResponseDto {
       date,
       category: category && { id: category.id, name: category.name },
       description,
+      attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,
       updatedAt,
     };

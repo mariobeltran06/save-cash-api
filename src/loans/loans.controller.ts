@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { minutes, Throttle } from '@nestjs/throttler';
+import { AttachmentsService } from '../attachments/attachments.service.js';
 import {
   ApiError,
   ApiInvalidBody,
@@ -111,7 +112,10 @@ const LOAN_BELOW_PAID = {
 @ApiRateLimited()
 @Controller('loans')
 export class LoansController {
-  constructor(private readonly loans: LoansService) {}
+  constructor(
+    private readonly loans: LoansService,
+    private readonly attachments: AttachmentsService,
+  ) {}
 
   @Post()
   @Throttle(EMAIL_LIMIT)
@@ -240,6 +244,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
   @ApiLoanNotFound()
   async delete(@CurrentUser() user: User, @LoanId() id: string): Promise<void> {
     await this.loans.delete(user.id, id);
+    await this.attachments.purge();
   }
 
   @Post(':id/movements')
@@ -340,7 +345,12 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
     @Query() query: ListLoanMovementsQueryDto,
   ): Promise<Page<LoanMovementResponseDto>> {
     const page = await this.loans.listMovements(user.id, id, query);
-    return page.map((movement) => LoanMovementResponseDto.from(movement));
+    const attachments = await this.attachments.ofLoanMovements(
+      page.items.map((movement) => movement.id),
+    );
+    return page.map((movement) =>
+      LoanMovementResponseDto.from(movement, attachments.get(movement.id)),
+    );
   }
 
   @Delete(':id/movements/:movementId')
@@ -375,5 +385,6 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
     @MovementId() movementId: string,
   ): Promise<void> {
     await this.loans.deleteMovement(user.id, id, movementId);
+    await this.attachments.purge();
   }
 }

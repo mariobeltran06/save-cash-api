@@ -9,8 +9,13 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  Req,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import { StorageDisk, type StoredUpload } from '@nestjs/storage';
 import {
   ApiCreatedResponse,
   ApiOkResponse,
@@ -18,11 +23,21 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import {
+  ApiAttachmentFile,
+  ATTACHMENT_NOT_FOUND,
+  AttachmentFile,
+  ReceivesAttachment,
+  serveAttachment,
+} from '../attachments/attachments.http.js';
+import { AttachmentResponseDto } from '../attachments/dto/attachment-response.dto.js';
 import {
   ApiError,
   ApiInvalidBody,
   ApiRateLimited,
   ApiSession,
+  ErrorExample,
 } from '../common/openapi/api-error.decorator.js';
 import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { Page } from '../common/pagination/page.js';
@@ -49,7 +64,9 @@ const ApiTransactionId = (): MethodDecorator =>
     schema: { type: 'string', format: 'uuid' },
   });
 
-const ApiTransactionNotFound = (): MethodDecorator =>
+const ApiTransactionNotFound = (
+  ...otherExamples: ErrorExample[]
+): MethodDecorator =>
   ApiError(
     HttpStatus.NOT_FOUND,
     'No existe un movimiento con ese `id`, o es de otro usuario',
@@ -58,6 +75,7 @@ const ApiTransactionNotFound = (): MethodDecorator =>
         summary: 'Movimiento no encontrado',
         message: 'Transaction not found',
       },
+      ...otherExamples,
     ],
   );
 
@@ -75,7 +93,10 @@ const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
 @ApiRateLimited()
 @Controller('transactions')
 export class TransactionsController {
-  constructor(private readonly transactions: TransactionsService) {}
+  constructor(
+    private readonly transactions: TransactionsService,
+    private readonly disk: StorageDisk,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -204,7 +225,8 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
   @Delete(':id')
   @ApiOperation({
     summary: 'Eliminar un gasto o un ingreso',
-    description: 'Lo borra para siempre: no se puede recuperar.',
+    description:
+      'Lo borra para siempre, con su comprobante: no se puede recuperar.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
@@ -214,5 +236,66 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
     @TransactionId() id: string,
   ): Promise<void> {
     await this.transactions.delete(user.id, id);
+  }
+
+  @Put(':id/attachment')
+  @ApiOperation({
+    summary: 'Adjuntar el comprobante de un gasto o un ingreso',
+    description: `Guarda un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo, enviado como \`multipart/form-data\` en el campo \`file\`.
+
+- Es opcional. Primero se registra el movimiento y después se adjunta su archivo.
+- Hay un solo comprobante por movimiento: si ya tenía uno, el nuevo lo reemplaza.
+- El tipo se comprueba con el contenido del archivo, no con su nombre.`,
+  })
+  @ApiTransactionId()
+  @ReceivesAttachment()
+  @ApiOkResponse({
+    description: 'Comprobante guardado',
+    type: AttachmentResponseDto,
+  })
+  @ApiTransactionNotFound()
+  async attach(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+    @AttachmentFile() file: StoredUpload,
+  ): Promise<AttachmentResponseDto> {
+    return AttachmentResponseDto.from(
+      await this.transactions.attach(user.id, id, file),
+    );
+  }
+
+  @Get(':id/attachment')
+  @ApiOperation({
+    summary: 'Descargar el comprobante de un gasto o un ingreso',
+    description:
+      'Devuelve el archivo. Pide `accessToken` como las demás rutas, así que no se puede abrir con un enlace directo.',
+  })
+  @ApiTransactionId()
+  @ApiAttachmentFile()
+  @ApiTransactionNotFound(ATTACHMENT_NOT_FOUND)
+  async download(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile | undefined> {
+    const attachment = await this.transactions.getAttachment(user.id, id);
+    return serveAttachment(this.disk, attachment, req, res);
+  }
+
+  @Delete(':id/attachment')
+  @ApiOperation({
+    summary: 'Quitar el comprobante de un gasto o un ingreso',
+    description:
+      'Borra el archivo para siempre. El movimiento queda como estaba.',
+  })
+  @ApiTransactionId()
+  @ApiOkResponse({ description: 'Comprobante eliminado; `data` es `null`' })
+  @ApiTransactionNotFound(ATTACHMENT_NOT_FOUND)
+  async detach(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+  ): Promise<void> {
+    await this.transactions.detach(user.id, id);
   }
 }

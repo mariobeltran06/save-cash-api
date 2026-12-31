@@ -172,6 +172,7 @@ describe('Loans (e2e)', () => {
       extraAmount: '0.10',
       date: '2026-01-31',
       description: null,
+      attachment: null,
       createdAt: expect.any(String) as string,
     });
     const more = { ...ADDITION, date: '2026-02-10' };

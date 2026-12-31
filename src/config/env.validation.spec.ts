@@ -13,6 +13,8 @@ describe('validateEnv', () => {
       DATABASE_POOL_SIZE: 10,
       CORS_ORIGINS: [],
       RATE_LIMIT_PER_MINUTE: 100,
+      UPLOADS_DIR: 'uploads',
+      S3_BUCKET: '',
     });
   });
 
@@ -37,6 +39,9 @@ describe('validateEnv', () => {
     ['JWT_SECRET', { DATABASE_URL, JWT_SECRET: 'too-short' }],
     ['PORT', { ...REQUIRED, PORT: 'abc' }],
     ['PORT', { ...REQUIRED, PORT: '70000' }],
+    ['S3_REGION', { ...REQUIRED, S3_BUCKET: 'receipts' }],
+    ['S3_ACCESS_KEY_ID', { ...REQUIRED, S3_BUCKET: 'receipts' }],
+    ['S3_ENDPOINT', { ...REQUIRED, S3_ENDPOINT: 'not a url' }],
     ['NODE_ENV', { ...REQUIRED, NODE_ENV: 'staging' }],
   ])('rejects an invalid %s', (name, config) => {
     expect(() => validateEnv(config)).toThrow(name);

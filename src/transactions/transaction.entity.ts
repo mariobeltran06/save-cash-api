@@ -6,9 +6,12 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryColumn,
+  Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { Attachment } from '../attachments/attachment.entity.js';
 import { Category } from '../categories/category.entity.js';
 import { User } from '../users/user.entity.js';
 import { TransactionType } from './transaction-type.js';
@@ -69,6 +72,10 @@ export class Transaction {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
+
+  /** The receipt. `Relation`, because the two entities import each other. */
+  @OneToOne(() => Attachment, (attachment) => attachment.transaction)
+  attachment!: Relation<Attachment> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

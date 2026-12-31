@@ -4,10 +4,12 @@ import {
   IsEnum,
   IsInt,
   IsString,
+  IsNotEmpty,
   IsUrl,
   Max,
   Min,
   MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
@@ -19,6 +21,9 @@ export enum NodeEnv {
 
 const toNumber = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+
+const usesBucket = ({ S3_BUCKET }: { S3_BUCKET: string }): boolean =>
+  S3_BUCKET !== '';
 
 export class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -66,6 +71,39 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   RATE_LIMIT_PER_MINUTE: number = 100;
+
+  /** Where attachments are kept when there is no `S3_BUCKET`. */
+  @IsString()
+  @IsNotEmpty()
+  UPLOADS_DIR: string = 'uploads';
+
+  /** Bucket for attachments, in AWS S3 or a compatible service. */
+  @IsString()
+  S3_BUCKET: string = '';
+
+  /** Only for compatible services: AWS doesn't need it. */
+  @ValidateIf(({ S3_ENDPOINT }: EnvironmentVariables) => S3_ENDPOINT !== '')
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  S3_ENDPOINT: string = '';
+
+  @ValidateIf(usesBucket)
+  @IsNotEmpty()
+  @IsString()
+  S3_REGION: string = '';
+
+  @ValidateIf(usesBucket)
+  @IsNotEmpty()
+  @IsString()
+  S3_ACCESS_KEY_ID: string = '';
+
+  @ValidateIf(usesBucket)
+  @IsNotEmpty()
+  @IsString()
+  S3_SECRET_ACCESS_KEY: string = '';
 }
 
 export function validateEnv(
