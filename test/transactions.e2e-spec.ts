@@ -10,6 +10,7 @@ import { CategoriesService } from '../src/categories/categories.service.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import {
+  InterestPeriod,
   LoanDirection,
   LoanFrequency,
   LoanMovementType,
@@ -332,6 +333,41 @@ describe('Transactions (e2e)', () => {
         },
       },
     });
+  });
+
+  it('leaves out the loans that are paid or that the user excludes', async () => {
+    const loans = app.get(LoansService);
+    const borrow = (amount: string, affectsBalance?: boolean) =>
+      loans.create(ana.id, {
+        direction: LoanDirection.Borrowed,
+        person: { firstName: 'Rosa', lastName: 'Pérez' },
+        amount,
+        interestRate: '10',
+        interestPeriod: InterestPeriod.Monthly,
+        installmentAmount: '10',
+        frequency: LoanFrequency.Monthly,
+        date: '2028-01-15',
+        firstPaymentDate: '2028-02-15',
+        affectsBalance,
+      });
+    const totals = async (month: string) => {
+      const response = await send('get', `/summary?month=${month}`);
+      const { data } = response.body as SuccessEnvelope<SummaryResponseDto>;
+      return [data?.previousBalance, data?.loansIn, data?.loansOut];
+    };
+    const { id } = await borrow('500');
+    const old = await borrow('80', false);
+
+    expect(await totals('2028-01')).toEqual(['0.00', '500.00', '0.00']);
+    const payment = await loans.payOff(ana.id, id, { date: '2028-02-20' });
+    // Not even the interest, nor in the month of the loan.
+    expect(await totals('2028-01')).toEqual(['0.00', '0.00', '0.00']);
+    expect(await totals('2028-02')).toEqual(['0.00', '0.00', '0.00']);
+
+    // It counts again when it's owed again.
+    await loans.deleteMovement(ana.id, id, payment.id);
+    await loans.update(ana.id, old.id, { affectsBalance: true });
+    expect(await totals('2028-02')).toEqual(['580.00', '0.00', '0.00']);
   });
 
   it('documents the errors it really answers', async () => {

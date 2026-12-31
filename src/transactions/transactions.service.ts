@@ -14,6 +14,7 @@ import {
 import { violates } from '../common/database-error.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
@@ -87,17 +88,20 @@ export class TransactionsService {
   /** One query, so the totals and the categories always add up. */
   async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
     const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
-      `WITH "loan_flows" AS (
-         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+      `WITH "counted_loans" AS (
+         SELECT "id", "date", "amount", "direction"
          FROM "loans"
-         WHERE "user_id" = $1
+         -- A loan that was paid in full doesn't count, not even its interest.
+         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
+       ), "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "counted_loans"
          UNION ALL
          -- Who gets a payment is the one who didn't get the loan.
          SELECT "movement"."date", "movement"."amount",
                 ("direction" = 'borrowed') <> ("type" = 'payment')
          FROM "loan_movements" "movement"
-         JOIN "loans" ON "loans"."id" = "loan_id"
-         WHERE "user_id" = $1
+         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
        ), "loan_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) AS "previous",

@@ -30,6 +30,7 @@ describe('CreateLoanDto', () => {
   it.each([
     {},
     { direction: 'lent' },
+    { affectsBalance: false },
     { person: undefined, email: ' Luis@Example.com ' },
     {
       person: { firstName: 'Rosa', lastName: 'Pérez', relationship: 'Tía' },
@@ -52,6 +53,8 @@ describe('CreateLoanDto', () => {
     ['person', { firstName: ' ', lastName: 'Pérez' }],
     ['person', [{ firstName: 'Rosa', lastName: 'Pérez' }]],
     ['email', 'rosa'],
+    ['affectsBalance', 'no'],
+    ['affectsBalance', null],
     ['amount', '0'],
     ['installmentAmount', 50],
     ['installmentAmount', undefined],

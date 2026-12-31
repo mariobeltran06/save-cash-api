@@ -34,7 +34,7 @@ En los quincenales se paga dos veces al mes: el 15 y el último día si la prime
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
-Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta.`,
+Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta. No cuentan los que tienen \`affectsBalance: false\`, y un préstamo cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };

@@ -85,6 +85,7 @@ export class LoansService {
         date: body.date,
         settledOn: body.date,
         firstPaymentDate: body.firstPaymentDate,
+        affectsBalance: body.affectsBalance,
         description: body.description ?? null,
       })
       .catch(rejectBrokenRule);
@@ -126,6 +127,7 @@ export class LoansService {
       frequency: body.frequency,
       date: body.date,
       firstPaymentDate: body.firstPaymentDate,
+      affectsBalance: body.affectsBalance,
       description: body.description,
     };
     if (Object.values(changes).some((value) => value !== undefined)) {

@@ -129,7 +129,7 @@ export class LoansController {
 - El interés es opcional. Si lo hay, \`interestPeriod\` dice si el porcentaje es mensual o anual.
 - Cada mes, el día del préstamo, el interés se suma a la deuda y se calcula sobre lo que aún se debe. Con $500.00, al 10 % mensual se suman $50.00 el primer mes; al 12 % anual, $5.00.
 - Los pagos, y el dinero que se preste después, van en \`POST /api/v1/loans/{id}/movements\`.
-- No crea un ingreso ni un gasto, pero sí cambia el balance: lo que te prestan suma y lo que prestas resta.
+- No crea un ingreso ni un gasto, pero sí cambia el balance: lo que te prestan suma y lo que prestas resta. Con \`affectsBalance: false\` no cuenta, y tampoco cuando queda cancelado.
 - Máximo 10 peticiones por minuto.
 - Repetir la petición crea otro préstamo.`,
   })

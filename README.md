@@ -135,7 +135,8 @@ El resumen del mes suma en SQL y responde así:
 - `nextPaymentDate` es la primera cuota que aún no cubre lo pagado. No depende de la fecha de hoy, así que puede estar en el pasado si el usuario va atrasado.
 - `src/loans/loan-ledger.ts` recorre los movimientos en orden y calcula las sumas. Se guardan en `loans` hasta el último movimiento, en la misma transacción que cada cambio y con la fila bloqueada; el interés posterior se calcula al leer.
 - Un movimiento no se edita: se elimina y se registra de nuevo.
-- No son ingresos ni gastos, pero sí cambian el balance del mes (`loansIn` y `loansOut`).
+- No son ingresos ni gastos, pero sí cambian el balance del mes (`loansIn` y `loansOut`), salvo con `affectsBalance: false`.
+- Un préstamo cancelado deja de contar en el balance por completo: lo prestado, los pagos y su interés, también en los meses pasados. La regla está en `counted_loans`, en `transactions.service.ts`.
 
 ## Comprobantes
 

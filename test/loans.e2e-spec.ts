@@ -127,6 +127,7 @@ describe('Loans (e2e)', () => {
       date: '2026-01-10',
       firstPaymentDate: '2026-01-31',
       nextPaymentDate: '2026-01-31',
+      affectsBalance: true,
       description: null,
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
@@ -341,6 +342,8 @@ describe('Loans (e2e)', () => {
       date: '2026-02-15',
     });
     expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      // The interest that was paid stays in the loan.
+      interestAmount: '45.00',
       remainingAmount: '0.00',
       remainingPrincipal: '0.00',
       status: 'paid',
