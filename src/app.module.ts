@@ -3,6 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { minutes, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
+import { BankCreditsModule } from './bank-credits/bank-credits.module.js';
+import { BanksModule } from './banks/banks.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { EnvelopeFilter } from './common/envelope/envelope.filter.js';
 import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
@@ -29,6 +31,8 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     TransactionsModule,
     CategoriesModule,
     LoansModule,
+    BanksModule,
+    BankCreditsModule,
     HealthModule,
   ],
   providers: [

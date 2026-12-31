@@ -79,7 +79,7 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
-- `loansIn` es lo que entró por préstamos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `loansIn` es lo que entró por préstamos y créditos bancarios (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
 - `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
@@ -140,9 +140,51 @@ El resumen del mes suma en SQL y responde así:
 - No son ingresos ni gastos, pero sí cambian el balance del mes (`loansIn` y `loansOut`), salvo con `affectsBalance: false`.
 - Un préstamo cancelado deja de contar en el balance por completo: lo prestado, los pagos y su interés, también en los meses pasados. La regla está en `counted_loans`, en `transactions.service.ts`.
 
+## Créditos bancarios
+
+| Ruta (`/api/v1`)                               | Qué hace                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /banks`                                   | Lista los bancos de El Salvador; filtro `type`, con paginación     |
+| `POST /bank-credits`                           | Registra un crédito                                                |
+| `GET /bank-credits`                            | Lista los del usuario; filtros `status` y `bankId`, con paginación |
+| `GET /bank-credits/:id`                        | Muestra uno, con lo que falta, y cuánto y cuándo toca pagar        |
+| `GET /bank-credits/:id/amortization`           | Tabla de amortización: lo que falta, o `?view=original`            |
+| `PATCH /bank-credits/:id`                      | Cambia los campos enviados y recalcula la deuda                    |
+| `DELETE /bank-credits/:id`                     | Lo elimina para siempre, con sus pagos                             |
+| `POST /bank-credits/:id/payments`              | Registra un pago; el extra a capital va en `principalAmount`       |
+| `POST /bank-credits/:id/payoff`                | Cancela el crédito: registra un pago por todo lo que se debe       |
+| `GET /bank-credits/:id/payments`               | Lista los pagos, con paginación                                    |
+| `DELETE /bank-credits/:id/payments/:paymentId` | Elimina uno y recalcula la deuda                                   |
+
+```json
+{
+  "bankId": "banco-agricola",
+  "amount": "5000.00",
+  "interestRate": "12",
+  "lateInterestRate": "5",
+  "term": 3,
+  "termUnit": "years",
+  "installmentAmount": "169.05",
+  "insuranceAmount": "3.00",
+  "principalPaymentDays": [15, 30],
+  "extraPaymentEffect": "shorter_term",
+  "date": "2026-01-10",
+  "firstPaymentDate": "2026-02-10"
+}
+```
+
+- Solo son obligatorios `bankId`, `amount`, `interestRate`, `term`, `date` y `firstPaymentDate`. Sin `installmentAmount` se calcula una cuota fija, y se le suma el seguro.
+- Las tasas son anuales. El interés se cobra por día sobre el capital que falta, en años de 365 días, y el interés sin pagar no genera más interés. El banco puede redondear distinto.
+- La mora (`lateInterestRate`) también va por día, además del interés normal, solo sobre el capital de las cuotas vencidas. Sube `nextPaymentAmount`. Si el recibo trae otra cantidad, envíala en el pago como `lateInterestAmount`.
+- Un pago cubre primero el seguro, luego la mora, el interés y el capital.
+- Un pago extra a capital solo se acepta el día del mes en que vence la cuota o en `principalPaymentDays` (`PRINCIPAL_PAYMENT_NOT_ALLOWED`). `extraPaymentEffect` dice si acorta el plazo (`shorter_term`) o baja la cuota (`lower_installment`).
+- `src/bank-credits/credit-ledger.ts` hace los cálculos. Las sumas se guardan en `bank_credits`, con la fila bloqueada, igual que en los préstamos.
+- Cuentan en el balance dentro de `loansIn` y `loansOut`, con las mismas reglas que los préstamos: no cuentan con `affectsBalance: false` ni cuando ya están cancelados. También se bloquean igual a los 3 meses.
+- El listado de bancos está en la tabla `banks` y cambia solo por migraciones. Sale de [ssf.gob.sv](https://ssf.gob.sv/supervisadas/) y de [igd.gob.sv](https://igd.gob.sv/entidades-miembros/), consultados el 31 de diciembre de 2026.
+
 ## Comprobantes
 
-Cada gasto o ingreso, y cada movimiento de un préstamo, puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
 
 | Ruta (`/api/v1`)                      | Qué hace                                    |
 | ------------------------------------- | ------------------------------------------- |
@@ -150,7 +192,7 @@ Cada gasto o ingreso, y cada movimiento de un préstamo, puede llevar un archivo
 | `GET /transactions/:id/attachment`    | Lo descarga                                 |
 | `DELETE /transactions/:id/attachment` | Lo elimina                                  |
 
-Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`.
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`.
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \

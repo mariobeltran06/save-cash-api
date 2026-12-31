@@ -9,3 +9,11 @@ export const IsAmount = (): PropertyDecorator =>
     message:
       '$property must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"',
   });
+
+export const AMOUNT_OR_ZERO = /^\d{1,10}(\.\d{1,2})?$/;
+
+export const IsAmountOrZero = (): PropertyDecorator =>
+  Matches(AMOUNT_OR_ZERO, {
+    message:
+      '$property must be a string with a number of up to 10 digits and 2 decimals, such as "25.50" or "0"',
+  });

@@ -354,7 +354,8 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
     @Query() query: ListLoanMovementsQueryDto,
   ): Promise<Page<LoanMovementResponseDto>> {
     const page = await this.loans.listMovements(user.id, id, query);
-    const attachments = await this.attachments.ofLoanMovements(
+    const attachments = await this.attachments.ofOwners(
+      'loanMovementId',
       page.items.map((movement) => movement.id),
     );
     return page.map((movement) =>

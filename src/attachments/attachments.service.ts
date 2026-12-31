@@ -13,9 +13,15 @@ import { Attachment } from './attachment.entity.js';
 export type LockOwner = (manager: EntityManager) => Promise<boolean>;
 
 export type AttachmentOwner =
-  { transactionId: string } | { loanMovementId: string };
+  | { transactionId: string }
+  | { loanMovementId: string }
+  | { bankCreditPaymentId: string };
 
-const NO_OWNER = { transactionId: null, loanMovementId: null };
+const NO_OWNER = {
+  transactionId: null,
+  loanMovementId: null,
+  bankCreditPaymentId: null,
+};
 const PURGE_LIMIT = 100;
 
 export const attachmentNotFound = (): NotFoundException =>
@@ -68,10 +74,13 @@ export class AttachmentsService {
     return attachment;
   }
 
-  /** The attachments of those loan movements, by the movement's id. */
-  async ofLoanMovements(ids: string[]): Promise<Map<string, Attachment>> {
-    const found = await this.attachments.findBy({ loanMovementId: In(ids) });
-    return new Map(found.map((item) => [item.loanMovementId ?? '', item]));
+  /** The attachments of those owners, by the owner's id. */
+  async ofOwners(
+    owner: 'loanMovementId' | 'bankCreditPaymentId',
+    ids: string[],
+  ): Promise<Map<string, Attachment>> {
+    const found = await this.attachments.findBy({ [owner]: In(ids) });
+    return new Map(found.map((item) => [item[owner] ?? '', item]));
   }
 
   async detach(owner: AttachmentOwner, lockOwner: LockOwner): Promise<void> {
@@ -92,7 +101,11 @@ export class AttachmentsService {
     try {
       await this.attachments.manager.transaction(async (manager) => {
         const ownerless = await manager.find(Attachment, {
-          where: { transactionId: IsNull(), loanMovementId: IsNull() },
+          where: {
+            transactionId: IsNull(),
+            loanMovementId: IsNull(),
+            bankCreditPaymentId: IsNull(),
+          },
           take: PURGE_LIMIT,
           lock: { mode: 'pessimistic_write', onLocked: 'skip_locked' },
         });

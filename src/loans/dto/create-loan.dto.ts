@@ -6,7 +6,6 @@ import {
   IsEnum,
   IsObject,
   IsOptional,
-  Matches,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -16,11 +15,12 @@ import {
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
+import {
+  IsPercentage,
+  PERCENTAGE,
+} from '../../common/validation/is-percentage.decorator.js';
 import { InterestPeriod, LoanDirection, LoanFrequency } from '../loan-enums.js';
 import { LoanPersonDto } from './loan-person.dto.js';
-
-/** From 0 to 100, with up to 2 decimals. */
-const PERCENTAGE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
 export class CreateLoanDto {
   @ApiProperty({
@@ -75,10 +75,7 @@ export class CreateLoanDto {
     pattern: PERCENTAGE.source,
   })
   @IsOptional()
-  @Matches(PERCENTAGE, {
-    message:
-      'interestRate must be a string with a percentage from 0 to 100 with up to 2 decimals, such as "10.50"',
-  })
+  @IsPercentage()
   interestRate?: string | null;
 
   @ApiPropertyOptional({

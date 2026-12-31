@@ -44,14 +44,14 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Dinero que entró por préstamos en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste',
+      'Dinero que entró por préstamos y créditos bancarios en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste',
     example: '500.00',
   })
   loansIn!: string;
 
   @ApiProperty({
     description:
-      'Dinero que salió por préstamos en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes',
+      'Dinero que salió por préstamos y créditos bancarios en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes',
     example: '50.00',
   })
   loansOut!: string;

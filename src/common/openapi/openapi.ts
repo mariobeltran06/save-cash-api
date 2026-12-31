@@ -35,6 +35,19 @@ En los quincenales se paga dos veces al mes: el 15 y el último día si la prime
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
 Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta. No cuentan los que tienen \`affectsBalance: false\`, y un préstamo cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
+  banks:
+    '**Bancos de El Salvador.** El listado para elegir un banco: bancos, bancos cooperativos y sociedades de ahorro y crédito. Es el mismo para todos los usuarios y solo se puede consultar. Sale de las entidades que supervisa la Superintendencia del Sistema Financiero y de las que cubre el Instituto de Garantía de Depósitos. No incluye las cajas de crédito.',
+  'bank-credits': `**Créditos bancarios.** Registra lo que debes a un banco, lo que vas pagando y su tabla de amortización. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+El interés se cobra por día sobre el capital que falta, con la tasa anual del contrato y años de 365 días. El interés sin pagar no genera más interés. Son cálculos para llevar la cuenta: el estado de cuenta del banco puede variar en centavos.
+
+Si hay una tasa de interés moratorio y pasa la fecha de pago, cada día se suma mora sobre el capital de las cuotas vencidas, y sube lo que toca pagar (\`nextPaymentAmount\`). El día de hoy es el de El Salvador.
+
+Los pagos extra a capital se aceptan el día de la cuota y en los días que registres según tu banco. Con \`extraPaymentEffect\` eliges si acortan el plazo o bajan la cuota.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
+
+No son ingresos ni gastos, pero sí cambian el balance del mes, dentro de \`loansIn\` y \`loansOut\`. No cuentan los que tienen \`affectsBalance: false\`, y un crédito cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -86,13 +99,22 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_CATEGORY\` | La categoría no existe, es de otro usuario o es de otro tipo que el movimiento |
 | 400 | \`PAYMENT_EXCEEDS_LOAN\` | El pago es mayor que lo que se debía ese día |
 | 400 | \`LOAN_BELOW_PAID\` | El préstamo quedaría en menos de lo ya pagado |
-| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo |
+| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo o crédito |
 | 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
 | 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |
 | 400 | \`INVALID_COUNTERPARTY\` | El préstamo necesita \`person\` o \`email\`, no los dos, y de otra persona |
 | 400 | \`USER_NOT_FOUND\` | Nadie tiene una cuenta con ese correo |
 | 400 | \`INVALID_PRINCIPAL_AMOUNT\` | Lo que va a capital pasa del pago, o no es un pago |
 | 400 | \`LOAN_ALREADY_PAID\` | No se debía nada en esa fecha |
+| 400 | \`BANK_NOT_FOUND\` | El banco no está en \`GET /api/v1/banks\` |
+| 400 | \`INVALID_TERM\` | El plazo de un crédito pasa de 40 años |
+| 400 | \`INVALID_INSURANCE_AMOUNT\` | El seguro es toda la cuota o más |
+| 400 | \`INVALID_PAYMENT_PARTS\` | Las partes de un pago suman más que su monto |
+| 400 | \`PRINCIPAL_PAYMENT_NOT_ALLOWED\` | El banco no acepta pagos a capital ese día |
+| 400 | \`PAYMENT_EXCEEDS_CREDIT\` | El pago es mayor que lo que falta del crédito |
+| 400 | \`PAYMENT_BEFORE_CREDIT\` | Hay un pago anterior a la fecha del crédito |
+| 400 | \`CREDIT_BELOW_PAID\` | El crédito quedaría en menos de lo ya pagado |
+| 400 | \`CREDIT_ALREADY_PAID\` | No se debía nada en esa fecha |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
