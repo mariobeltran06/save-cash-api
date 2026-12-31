@@ -16,7 +16,7 @@ export class BankResponseDto {
 
   @ApiProperty({
     description:
-      '`bank` (banco), `cooperative` (banco cooperativo) o `savings_and_loan` (sociedad de ahorro y crédito)',
+      '`bank` (banco), `cooperative` (banco cooperativo), `savings_and_loan` (sociedad de ahorro y crédito) o `credit_union` (caja de crédito)',
     enum: BankType,
     enumName: 'BankType',
     example: BankType.Bank,

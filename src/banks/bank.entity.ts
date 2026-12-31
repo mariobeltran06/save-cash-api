@@ -6,6 +6,8 @@ export enum BankType {
   Cooperative = 'cooperative',
   /** "Sociedad de ahorro y crédito". */
   SavingsAndLoan = 'savings_and_loan',
+  /** "Caja de crédito", of the FEDECRÉDITO system. */
+  CreditUnion = 'credit_union',
 }
 
 /** Where people in El Salvador can have money. It changes by migrations. */

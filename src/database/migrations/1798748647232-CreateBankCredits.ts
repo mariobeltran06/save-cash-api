@@ -32,6 +32,165 @@ const BANKS = [
   ['lafise', 'LAFISE', 'savings_and_loan'],
   ['multimoney', 'Multimoney', 'savings_and_loan'],
   ['optima', 'Óptima', 'savings_and_loan'],
+  // The rest of the FEDECRÉDITO system, from its annual report of 2024.
+  [
+    'banco-cooperacion-financiera',
+    'Banco de Cooperación Financiera de los Trabajadores',
+    'cooperative',
+  ],
+  [
+    'banco-trabajadores-san-miguel',
+    'Banco de los Trabajadores de San Miguel',
+    'cooperative',
+  ],
+  [
+    'primer-banco-trabajadores-santa-ana',
+    'Primer Banco de los Trabajadores de Santa Ana',
+    'cooperative',
+  ],
+  ['caja-credito-acajutla', 'Caja de Crédito de Acajutla', 'credit_union'],
+  ['caja-credito-aguilares', 'Caja de Crédito de Aguilares', 'credit_union'],
+  ['caja-credito-ahuachapan', 'Caja de Crédito de Ahuachapán', 'credit_union'],
+  ['caja-credito-armenia', 'Caja de Crédito de Armenia', 'credit_union'],
+  ['caja-credito-atiquizaya', 'Caja de Crédito de Atiquizaya', 'credit_union'],
+  ['caja-credito-berlin', 'Caja de Crédito de Berlín', 'credit_union'],
+  [
+    'caja-credito-candelaria-de-la-frontera',
+    'Caja de Crédito de Candelaria de la Frontera',
+    'credit_union',
+  ],
+  [
+    'caja-credito-chalatenango',
+    'Caja de Crédito de Chalatenango',
+    'credit_union',
+  ],
+  ['caja-credito-chalchuapa', 'Caja de Crédito de Chalchuapa', 'credit_union'],
+  [
+    'caja-credito-ciudad-arce',
+    'Caja de Crédito de Ciudad Arce',
+    'credit_union',
+  ],
+  [
+    'caja-credito-ciudad-barrios',
+    'Caja de Crédito de Ciudad Barrios',
+    'credit_union',
+  ],
+  [
+    'caja-credito-cojutepeque',
+    'Caja de Crédito de Cojutepeque',
+    'credit_union',
+  ],
+  [
+    'caja-credito-concepcion-batres',
+    'Caja de Crédito de Concepción Batres',
+    'credit_union',
+  ],
+  ['caja-credito-ilobasco', 'Caja de Crédito de Ilobasco', 'credit_union'],
+  ['caja-credito-izalco', 'Caja de Crédito de Izalco', 'credit_union'],
+  ['caja-credito-jocoro', 'Caja de Crédito de Jocoro', 'credit_union'],
+  ['caja-credito-juayua', 'Caja de Crédito de Juayúa', 'credit_union'],
+  ['caja-credito-jucuapa', 'Caja de Crédito de Jucuapa', 'credit_union'],
+  [
+    'caja-credito-la-libertad',
+    'Caja de Crédito de La Libertad',
+    'credit_union',
+  ],
+  ['caja-credito-la-union', 'Caja de Crédito de La Unión', 'credit_union'],
+  [
+    'caja-credito-metropolitana',
+    'Caja de Crédito Metropolitana',
+    'credit_union',
+  ],
+  [
+    'caja-credito-nueva-concepcion',
+    'Caja de Crédito de Nueva Concepción',
+    'credit_union',
+  ],
+  ['caja-credito-olocuilta', 'Caja de Crédito de Olocuilta', 'credit_union'],
+  [
+    'caja-credito-quezaltepeque',
+    'Caja de Crédito de Quezaltepeque',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-agustin',
+    'Caja de Crédito de San Agustín',
+    'credit_union',
+  ],
+  ['caja-credito-san-alejo', 'Caja de Crédito de San Alejo', 'credit_union'],
+  [
+    'caja-credito-san-francisco-gotera',
+    'Caja de Crédito de San Francisco Gotera',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-ignacio',
+    'Caja de Crédito de San Ignacio',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-juan-opico',
+    'Caja de Crédito de San Juan Opico',
+    'credit_union',
+  ],
+  ['caja-credito-san-martin', 'Caja de Crédito de San Martín', 'credit_union'],
+  ['caja-credito-san-miguel', 'Caja de Crédito de San Miguel', 'credit_union'],
+  [
+    'caja-credito-san-pedro-nonualco',
+    'Caja de Crédito de San Pedro Nonualco',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-salvador',
+    'Caja de Crédito de San Salvador',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-sebastian',
+    'Caja de Crédito de San Sebastián',
+    'credit_union',
+  ],
+  [
+    'caja-credito-san-vicente',
+    'Caja de Crédito de San Vicente',
+    'credit_union',
+  ],
+  ['caja-credito-santa-ana', 'Caja de Crédito de Santa Ana', 'credit_union'],
+  [
+    'caja-credito-santa-rosa-de-lima',
+    'Caja de Crédito de Santa Rosa de Lima',
+    'credit_union',
+  ],
+  [
+    'caja-credito-santiago-de-maria',
+    'Caja de Crédito de Santiago de María',
+    'credit_union',
+  ],
+  [
+    'caja-credito-santiago-nonualco',
+    'Caja de Crédito de Santiago Nonualco',
+    'credit_union',
+  ],
+  [
+    'caja-credito-sensuntepeque',
+    'Caja de Crédito de Sensuntepeque',
+    'credit_union',
+  ],
+  ['caja-credito-sonsonate', 'Caja de Crédito de Sonsonate', 'credit_union'],
+  ['caja-credito-soyapango', 'Caja de Crédito de Soyapango', 'credit_union'],
+  ['caja-credito-suchitoto', 'Caja de Crédito de Suchitoto', 'credit_union'],
+  ['caja-credito-tenancingo', 'Caja de Crédito de Tenancingo', 'credit_union'],
+  [
+    'caja-credito-tonacatepeque',
+    'Caja de Crédito de Tonacatepeque',
+    'credit_union',
+  ],
+  ['caja-credito-usulutan', 'Caja de Crédito de Usulután', 'credit_union'],
+  [
+    'caja-credito-zacatecoluca',
+    'Caja de Crédito de Zacatecoluca',
+    'credit_union',
+  ],
 ];
 
 export class CreateBankCredits1798748647232 implements MigrationInterface {
@@ -39,7 +198,7 @@ export class CreateBankCredits1798748647232 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `CREATE TYPE "public"."bank_type" AS ENUM('bank', 'cooperative', 'savings_and_loan')`,
+      `CREATE TYPE "public"."bank_type" AS ENUM('bank', 'cooperative', 'savings_and_loan', 'credit_union')`,
     );
     await queryRunner.query(
       `CREATE TABLE "banks" ("id" character varying(50) NOT NULL, "name" character varying(100) NOT NULL, "type" "public"."bank_type" NOT NULL, CONSTRAINT "PK_3975b5f684ec241e3901db62d77" PRIMARY KEY ("id"))`,

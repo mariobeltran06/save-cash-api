@@ -26,7 +26,7 @@ export class BanksController {
   @ApiOperation({
     summary: 'Listar los bancos de El Salvador',
     description:
-      'Devuelve los bancos por orden alfabético, para que el usuario elija uno. Con `?limit=100` llegan todos en una sola página.',
+      'Devuelve los bancos y las cajas de crédito por orden alfabético, para que el usuario elija uno. Con `?limit=100` llegan todos en una sola página.',
   })
   @ApiPage(BankResponseDto, 'Una página de bancos')
   async list(

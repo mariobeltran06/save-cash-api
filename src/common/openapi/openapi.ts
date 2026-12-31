@@ -36,7 +36,7 @@ Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB c
 
 Los préstamos no son ingresos ni gastos y no aparecen en \`/transactions\`, pero sí cambian el balance del mes: lo que recibes suma y lo que entregas resta. No cuentan los que tienen \`affectsBalance: false\`, y un préstamo cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
   banks:
-    '**Bancos de El Salvador.** El listado para elegir un banco: bancos, bancos cooperativos y sociedades de ahorro y crédito. Es el mismo para todos los usuarios y solo se puede consultar. Sale de las entidades que supervisa la Superintendencia del Sistema Financiero y de las que cubre el Instituto de Garantía de Depósitos. No incluye las cajas de crédito.',
+    '**Bancos de El Salvador.** El listado para elegir un banco: bancos, bancos cooperativos, sociedades de ahorro y crédito y cajas de crédito. Es el mismo para todos los usuarios y solo se puede consultar. Sale de las entidades que supervisa la Superintendencia del Sistema Financiero, de las que cubre el Instituto de Garantía de Depósitos y de las que forman el Sistema FEDECRÉDITO.',
   'bank-credits': `**Créditos bancarios.** Registra lo que debes a un banco, lo que vas pagando y su tabla de amortización. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
 El interés se cobra por día sobre el capital que falta, con la tasa anual del contrato y años de 365 días. El interés sin pagar no genera más interés. Son cálculos para llevar la cuenta: el estado de cuenta del banco puede variar en centavos.

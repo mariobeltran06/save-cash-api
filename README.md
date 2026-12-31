@@ -180,7 +180,7 @@ El resumen del mes suma en SQL y responde así:
 - Un pago extra a capital solo se acepta el día del mes en que vence la cuota o en `principalPaymentDays` (`PRINCIPAL_PAYMENT_NOT_ALLOWED`). `extraPaymentEffect` dice si acorta el plazo (`shorter_term`) o baja la cuota (`lower_installment`).
 - `src/bank-credits/credit-ledger.ts` hace los cálculos. Las sumas se guardan en `bank_credits`, con la fila bloqueada, igual que en los préstamos.
 - Cuentan en el balance dentro de `loansIn` y `loansOut`, con las mismas reglas que los préstamos: no cuentan con `affectsBalance: false` ni cuando ya están cancelados. También se bloquean igual a los 3 meses.
-- El listado de bancos está en la tabla `banks` y cambia solo por migraciones. Sale de [ssf.gob.sv](https://ssf.gob.sv/supervisadas/) y de [igd.gob.sv](https://igd.gob.sv/entidades-miembros/), consultados el 31 de diciembre de 2026.
+- El listado de bancos está en la tabla `banks` y cambia solo por migraciones. Sale de [ssf.gob.sv](https://ssf.gob.sv/supervisadas/) y de [igd.gob.sv](https://igd.gob.sv/entidades-miembros/), y las cajas de crédito, de la [memoria 2024 de FEDECRÉDITO](https://www.bolsadevalores.com.sv/files/62240/FEDECREDITO_MEMORIA_DE_LABORES_2024_vbves.pdf), consultados el 31 de diciembre de 2026.
 
 ## Comprobantes
 

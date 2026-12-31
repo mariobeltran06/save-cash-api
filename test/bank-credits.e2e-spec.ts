@@ -105,18 +105,18 @@ describe('Bank credits (e2e)', () => {
   it('lists the banks in order', async () => {
     const all = await call('get', '/api/v1/banks?limit=100');
     const banks = dataOf<BankResponseDto[]>(all);
-    expect(banks).toHaveLength(23);
+    expect(banks).toHaveLength(73);
     expect(banks[1]).toEqual({
       id: 'banco-agricola',
       name: 'Banco Agrícola',
       type: 'bank',
     });
 
-    const first = await call('get', '/api/v1/banks?limit=22');
+    const first = await call('get', '/api/v1/banks?limit=50');
     const { meta } = first.body as { meta: { nextCursor: string } };
     const rest = await call(
       'get',
-      `/api/v1/banks?limit=22&cursor=${meta.nextCursor}`,
+      `/api/v1/banks?limit=50&cursor=${meta.nextCursor}`,
     );
     expect([
       ...dataOf<BankResponseDto[]>(first),
@@ -124,6 +124,11 @@ describe('Bank credits (e2e)', () => {
     ]).toEqual(banks);
     const some = await call('get', '/api/v1/banks?type=savings_and_loan');
     expect(dataOf<BankResponseDto[]>(some)).toHaveLength(4);
+    const cajas = await call(
+      'get',
+      '/api/v1/banks?type=credit_union&limit=100',
+    );
+    expect(dataOf<BankResponseDto[]>(cajas)).toHaveLength(47);
   });
 
   it('records, reads, corrects and deletes a credit', async () => {

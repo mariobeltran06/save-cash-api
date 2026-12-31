@@ -6,7 +6,7 @@ import { BankType } from '../bank.entity.js';
 export class ListBanksQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description:
-      'Solo bancos (`bank`), bancos cooperativos (`cooperative`) o sociedades de ahorro y crédito (`savings_and_loan`). Sin él llegan todos',
+      'Solo bancos (`bank`), bancos cooperativos (`cooperative`), sociedades de ahorro y crédito (`savings_and_loan`) o cajas de crédito (`credit_union`). Sin él llegan todos',
     enum: BankType,
     enumName: 'BankType',
   })
