@@ -16,7 +16,9 @@ Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la
     '**Datos de la cuenta.** Consulta el perfil de quien inició sesión. Todas las rutas piden `accessToken` y solo muestran datos de su dueño.',
   transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
-Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. Todos los montos son en dólares estadounidenses (USD).
+Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. Todos los montos son en dólares estadounidenses (USD). Lo pagado o recibido en puntos o millas lleva cuántos fueron en \`points\`, y no entra en ningún total.
+
+Cada movimiento dice en \`paymentMethod\` si fue en efectivo (\`cash\`), con tarjeta de crédito (\`credit_card\`), o con \`cashback\`, puntos (\`points\`) o millas (\`miles\`).
 
 El balance del mes y el gasto por categoría están en \`GET /api/v1/transactions/summary\`, ya sumados.
 
@@ -48,6 +50,26 @@ Los pagos extra a capital se aceptan el día de la cuota y en los días que regi
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
 No son ingresos ni gastos, pero sí cambian el balance del mes, dentro de \`loansIn\` y \`loansOut\`. No cuentan los que tienen \`affectsBalance: false\`, y un crédito cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
+  'credit-cards': `**Tarjetas de crédito.** Registra tus tarjetas, cuánto debes en cada una, cuánto te queda disponible, y cuánto y cuándo toca pagar. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+Por seguridad se guardan como máximo los últimos 4 dígitos. Nunca envíes el número completo, el vencimiento ni el CVV.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Una compra | Un gasto en \`/transactions\` con \`creditCardId\` | Resta el día de la compra, en su categoría |
+| El cobro del seguro, intereses, mora, sobregiro u otra comisión | Igual que una compra | Resta ese día |
+| Un reembolso | Un ingreso con \`creditCardId\` | Suma ese día |
+| Un pago a la tarjeta | \`POST /credit-cards/{id}/payments\` | Solo resta, en \`loansOut\`, lo que no cubra gastos registrados con la tarjeta |
+| Recibir cashback, puntos o millas | Un ingreso con \`paymentMethod\` \`cashback\`, \`points\` o \`miles\`, y \`creditCardId\` | El cashback suma; los puntos y las millas no cuentan |
+| Pagar con cashback, puntos o millas | Un gasto con ese mismo \`paymentMethod\` | El cashback resta; los puntos y las millas no cuentan. No sube lo que debes |
+| Pagar la tarjeta con su cashback | El mismo pago, con \`paymentMethod\` \`cashback\` | Igual que cualquier pago; se descuenta del cashback acumulado |
+| Lo que ya debías al registrarla | \`initialBalance\` | Resta al pagarlo, después de cubrir los gastos registrados |
+
+Por ejemplo, si pagas $100.00 y solo $80.00 son gastos registrados con la tarjeta, el pago resta $20.00. Si pagas de más y luego compras con ese saldo a favor, la compra no vuelve a restarlo.
+
+El estado de cuenta (\`statement\`) es el del último corte ya terminado, y la fecha límite es el primer \`paymentDay\` después de ese corte. El día de hoy es el de El Salvador. Con tus tasas, \`estimatedCharges\` estima el interés, la mora y el sobregiro, pero no los suma a la deuda: se registran cuando el banco los cobra.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -106,6 +128,15 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`USER_NOT_FOUND\` | Nadie tiene una cuenta con ese correo |
 | 400 | \`INVALID_PRINCIPAL_AMOUNT\` | Lo que va a capital pasa del pago, o no es un pago |
 | 400 | \`LOAN_ALREADY_PAID\` | No se debía nada en esa fecha |
+| 400 | \`INVALID_PAYMENT_METHOD\` | Todo \`paymentMethod\` necesita \`creditCardId\`, menos \`cash\`, que no lo lleva |
+| 400 | \`INVALID_POINTS\` | Con \`points\` o \`miles\` hay que indicar cuántos en \`points\`, y con lo demás no se envía |
+| 400 | \`AMOUNT_REQUIRED\` | El movimiento pasa de puntos o millas a dinero y no tiene \`amount\` |
+| 400 | \`CREDIT_CARD_NOT_FOUND\` | La tarjeta del movimiento no existe o es de otro usuario |
+| 400 | \`INVALID_CARD_INSURANCE\` | El seguro de la tarjeta necesita frecuencia y monto |
+| 400 | \`INVALID_OVERDRAFT\` | El sobregiro lleva tasa o monto, no los dos |
+| 400 | \`PAYMENT_AMOUNT_REQUIRED\` | Ese pago de la tarjeta necesita \`amount\` |
+| 400 | \`REWARDS_EXCEEDED\` | Se gastaría más cashback, puntos o millas de la tarjeta de lo recibido |
+| 400 | \`NOTHING_TO_PAY\` | No se debía nada en la tarjeta ese día |
 | 400 | \`BANK_NOT_FOUND\` | El banco no está en \`GET /api/v1/banks\` |
 | 400 | \`INVALID_TERM\` | El plazo de un crédito pasa de 40 años |
 | 400 | \`INVALID_INSURANCE_AMOUNT\` | El seguro es toda la cuota o más |

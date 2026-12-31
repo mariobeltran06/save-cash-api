@@ -13,16 +13,34 @@ import {
 } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
 import { Category } from '../categories/category.entity.js';
+import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { User } from '../users/user.entity.js';
+import { PaymentMethod } from './payment-method.js';
 import { TransactionType } from './transaction-type.js';
 
 export const TRANSACTION_CATEGORY_KEY = 'FK_transactions_category';
+export const TRANSACTION_AMOUNT_CHECK = 'CHK_transactions_amount_of_money';
+export const TRANSACTION_CARD_KEY = 'FK_transactions_credit_card';
 
 /** Money that a user spent or received. */
 @Entity('transactions')
 @Index(['userId', 'date', 'id'])
 @Index(['userId', 'categoryId', 'date', 'id'])
+@Index(['userId', 'creditCardId', 'date', 'id'])
 @Check('CHK_transactions_amount_positive', '"amount" > 0')
+@Check(
+  TRANSACTION_AMOUNT_CHECK,
+  `"amount" IS NOT NULL OR "payment_method" IN ('points', 'miles')`,
+)
+@Check(
+  'CHK_transactions_points',
+  `("points" IS NOT NULL) = ("payment_method" IN ('points', 'miles')) AND "points" > 0`,
+)
+// The other methods lose it only when the card is deleted.
+@Check(
+  'CHK_transactions_cash_without_card',
+  `"payment_method" <> 'cash' OR "credit_card_id" IS NULL`,
+)
 export class Transaction {
   /** UUID v7: it grows with time, so it orders the transactions of one day. */
   @PrimaryColumn({ type: 'uuid' })
@@ -62,9 +80,41 @@ export class Transaction {
   ])
   category!: Category | null;
 
-  /** Always positive: `type` gives the sign. A string, to keep it exact. */
-  @Column({ type: 'numeric', precision: 12, scale: 2 })
-  amount!: string;
+  @Column({
+    name: 'payment_method',
+    type: 'enum',
+    enum: PaymentMethod,
+    enumName: 'payment_method',
+    default: PaymentMethod.Cash,
+  })
+  paymentMethod!: PaymentMethod;
+
+  /** The credit card that it was paid with, or whose rewards they are. */
+  @Column({ name: 'credit_card_id', type: 'uuid', nullable: true })
+  creditCardId!: string | null;
+
+  /** With the owner too, and `ON DELETE SET NULL (credit_card_id)`, as above. */
+  @ManyToOne(() => CreditCard, { onDelete: 'SET NULL' })
+  @JoinColumn([
+    {
+      name: 'credit_card_id',
+      referencedColumnName: 'id',
+      foreignKeyConstraintName: TRANSACTION_CARD_KEY,
+    },
+    { name: 'user_id', referencedColumnName: 'userId' },
+  ])
+  creditCard!: CreditCard | null;
+
+  /**
+   * In dollars and always positive: `type` gives the sign. A string, to keep it
+   * exact. Only what has `points` can do without it.
+   */
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+  amount!: string | null;
+
+  /** How many points or miles, by `paymentMethod`. Null with the others. */
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+  points!: string | null;
 
   /** The user's calendar day (`YYYY-MM-DD`), with no time or zone. */
   @Column({ type: 'date' })

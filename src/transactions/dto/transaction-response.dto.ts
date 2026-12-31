@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
 import { CategorySummaryDto } from '../../categories/dto/category-response.dto.js';
+import { CreditCardSummaryDto } from '../../credit-cards/dto/credit-card-response.dto.js';
+import { PaymentMethod } from '../payment-method.js';
 import { TransactionType } from '../transaction-type.js';
 import { Transaction } from '../transaction.entity.js';
 
@@ -21,10 +23,13 @@ export class TransactionResponseDto {
   type!: TransactionType;
 
   @ApiProperty({
-    description: 'Monto como texto, siempre positivo y con 2 decimales',
+    description:
+      'Monto en dólares (USD), como texto, siempre positivo y con 2 decimales. Si `paymentMethod` es `points` o `miles`, es solo informativo, y `null` si no se indicó',
+    type: String,
+    nullable: true,
     example: '25.50',
   })
-  amount!: string;
+  amount!: string | null;
 
   @ApiProperty({
     description: 'Día del movimiento (`YYYY-MM-DD`)',
@@ -39,6 +44,32 @@ export class TransactionResponseDto {
     nullable: true,
   })
   category!: CategorySummaryDto | null;
+
+  @ApiProperty({
+    description:
+      'Cómo se pagó el gasto, o qué se recibió en el ingreso: `cash` (efectivo, débito o transferencia), `credit_card` (tarjeta de crédito), `cashback`, `points` (puntos) o `miles` (millas)',
+    enum: PaymentMethod,
+    enumName: 'PaymentMethod',
+    example: PaymentMethod.Cash,
+  })
+  paymentMethod!: PaymentMethod;
+
+  @ApiProperty({
+    description:
+      'Cuántos puntos o millas se gastaron o se recibieron; `null` si `paymentMethod` no es `points` ni `miles`',
+    type: String,
+    nullable: true,
+    example: null,
+  })
+  points!: string | null;
+
+  @ApiProperty({
+    description:
+      'La tarjeta de crédito con la que se pagó, a la que se reembolsó o que acumula las recompensas; `null` si fue en efectivo o la tarjeta se eliminó',
+    type: CreditCardSummaryDto,
+    nullable: true,
+  })
+  creditCard!: CreditCardSummaryDto | null;
 
   @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
@@ -74,6 +105,9 @@ export class TransactionResponseDto {
     amount,
     date,
     category,
+    paymentMethod,
+    points,
+    creditCard,
     description,
     attachment,
     createdAt,
@@ -85,6 +119,13 @@ export class TransactionResponseDto {
       amount,
       date,
       category: category && { id: category.id, name: category.name },
+      paymentMethod,
+      points,
+      creditCard: creditCard && {
+        id: creditCard.id,
+        name: creditCard.name,
+        lastFourDigits: creditCard.lastFourDigits,
+      },
       description,
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,

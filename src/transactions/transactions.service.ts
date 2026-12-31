@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { StoredUpload } from '@nestjs/storage';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
 import {
   attachmentNotFound,
@@ -14,15 +14,33 @@ import {
 } from '../attachments/attachments.service.js';
 import { CREDIT_BALANCE } from '../bank-credits/bank-credit.entity.js';
 import { violates } from '../common/database-error.js';
+import { fromCents } from '../common/money.js';
 import { recordLocked, isRecent } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
+import {
+  REWARD_EVENTS,
+  rewardsExceeded,
+} from '../credit-cards/card-rewards.js';
+import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
-import { Transaction, TRANSACTION_CATEGORY_KEY } from './transaction.entity.js';
+import {
+  Transaction,
+  TRANSACTION_AMOUNT_CHECK,
+  TRANSACTION_CARD_KEY,
+  TRANSACTION_CATEGORY_KEY,
+} from './transaction.entity.js';
+import {
+  IS_MONEY,
+  isPoints,
+  isReward,
+  PaymentMethod,
+} from './payment-method.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
@@ -52,144 +70,91 @@ export class TransactionsService {
 
   async create(
     userId: string,
-    { type, amount, date, categoryId, description }: CreateTransactionDto,
+    {
+      type,
+      amount,
+      date,
+      categoryId,
+      paymentMethod,
+      points,
+      creditCardId,
+      description,
+    }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
-    await this.transactions
-      .insert({
-        id,
-        userId,
-        type,
-        amount,
-        date,
-        categoryId: categoryId ?? null,
-        description: description ?? null,
-      })
-      .catch(rejectWrongCategory);
+    const payment = paymentOf(NO_CARD, {
+      paymentMethod,
+      points,
+      creditCardId,
+    });
+    await this.transactions.manager.transaction((manager) =>
+      keepRewards(manager, userId, [payment], async () => {
+        await manager
+          .insert(Transaction, {
+            id,
+            userId,
+            type,
+            amount: amount ?? null,
+            date,
+            categoryId: categoryId ?? null,
+            ...payment,
+            description: description ?? null,
+          })
+          .catch(rejectWrongReference);
+      }),
+    );
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     return this.get(userId, id);
   }
 
   list(
     userId: string,
-    { type, categoryId, from, to, ...page }: ListTransactionsQueryDto,
+    {
+      type,
+      categoryId,
+      paymentMethod,
+      creditCardId,
+      from,
+      to,
+      ...page
+    }: ListTransactionsQueryDto,
   ): Promise<Page<Transaction>> {
     const query = this.transactions
       .createQueryBuilder('transaction')
       .leftJoinAndSelect('transaction.category', 'category')
+      .leftJoinAndSelect('transaction.creditCard', 'creditCard')
       .leftJoinAndSelect('transaction.attachment', 'attachment')
       .where('transaction.userId = :userId', { userId });
     if (type) query.andWhere('transaction.type = :type', { type });
     if (categoryId) {
       query.andWhere('transaction.categoryId = :categoryId', { categoryId });
     }
+    if (paymentMethod) {
+      query.andWhere('transaction.paymentMethod = :paymentMethod', {
+        paymentMethod,
+      });
+    }
+    if (creditCardId) {
+      query.andWhere('transaction.creditCardId = :creditCardId', {
+        creditCardId,
+      });
+    }
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
     return paginate(query, page, 'date');
   }
 
-  /** One query, so the totals and the categories always add up. */
-  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
-    const rows = await this.transactions.query<[SummaryRow, ...SummaryRow[]]>(
-      `WITH "counted_loans" AS (
-         SELECT "id", "date", "amount", "direction"
-         FROM "loans"
-         -- A loan that was paid in full doesn't count, not even its interest.
-         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
-       ), "counted_credits" AS (
-         SELECT "id", "date", "amount"
-         FROM "bank_credits"
-         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
-       ), "loan_flows" AS (
-         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
-         FROM "counted_loans"
-         UNION ALL
-         -- Who gets a payment is the one who didn't get the loan.
-         SELECT "movement"."date", "movement"."amount",
-                ("direction" = 'borrowed') <> ("type" = 'payment')
-         FROM "loan_movements" "movement"
-         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
-         UNION ALL
-         SELECT "date", "amount", TRUE FROM "counted_credits"
-         UNION ALL
-         SELECT "payment"."date", "payment"."amount", FALSE
-         FROM "bank_credit_payments" "payment"
-         JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
-       ), "loan_totals" AS (
-         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
-                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
-                COALESCE(SUM("amount")
-                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "in",
-                COALESCE(SUM("amount")
-                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) AS "out"
-         FROM "loan_flows"
-         WHERE "date" < $2::date + INTERVAL '1 month'
-       ), "previous" AS (
-         SELECT COALESCE(
-                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
-                  0.00
-                ) AS "balance"
-         FROM "transactions"
-         WHERE "user_id" = $1 AND "date" < $2::date
-       ), "groups" AS (
-         SELECT "category_id",
-                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
-                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
-         FROM "transactions"
-         WHERE "user_id" = $1
-           AND "date" >= $2::date
-           AND "date" < $2::date + INTERVAL '1 month'
-         GROUP BY "category_id"
-       )
-       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
-              COALESCE(SUM("received") OVER (), 0.00) AS "income",
-              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
-              "loan_totals"."in" AS "loansIn",
-              "loan_totals"."out" AS "loansOut",
-              "previous"."balance" + "loan_totals"."previous"
-                + COALESCE(SUM("received") OVER (), 0.00)
-                - COALESCE(SUM("spent") OVER (), 0.00)
-                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
-              "category"."id" AS "categoryId",
-              "category"."name" AS "categoryName",
-              "spent"
-       FROM "previous"
-       CROSS JOIN "loan_totals"
-       LEFT JOIN "groups" ON TRUE
-       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
-       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
-      [userId, `${month}-01`],
+  /** From one snapshot, so the totals and the categories always add up. */
+  summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+    return this.transactions.manager.transaction('REPEATABLE READ', (manager) =>
+      summarize(manager, userId, month),
     );
-    const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
-      rows;
-    return {
-      month,
-      previousBalance,
-      income,
-      expense,
-      loansIn,
-      loansOut,
-      balance,
-      expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
-        spent === null
-          ? []
-          : [
-              {
-                category:
-                  categoryId !== null && categoryName !== null
-                    ? { id: categoryId, name: categoryName }
-                    : null,
-                total: spent,
-              },
-            ],
-      ),
-    };
   }
 
   async get(userId: string, id: string): Promise<Transaction> {
     const transaction = await this.transactions.findOne({
       where: { id, userId },
-      relations: { category: true, attachment: true },
+      relations: { category: true, creditCard: true, attachment: true },
     });
     if (!transaction) throw transactionNotFound();
     return transaction;
@@ -198,44 +163,60 @@ export class TransactionsService {
   async update(
     userId: string,
     id: string,
-    { type, amount, date, categoryId, description }: UpdateTransactionDto,
+    {
+      type,
+      amount,
+      date,
+      categoryId,
+      paymentMethod,
+      points,
+      creditCardId,
+      description,
+    }: UpdateTransactionDto,
   ): Promise<Transaction> {
     // TypeORM leaves out the undefined ones.
-    const changes = { type, amount, date, categoryId, description };
+    const changes = {
+      type,
+      amount,
+      date,
+      categoryId,
+      paymentMethod,
+      points,
+      creditCardId,
+      description,
+    };
     if (Object.values(changes).some((value) => value !== undefined)) {
-      const query = this.transactions
-        .createQueryBuilder()
-        .update()
-        .set({
-          ...changes,
-          // A category is of one type, so another type leaves it behind.
-          ...(type !== undefined &&
-            categoryId === undefined && {
-              categoryId: () =>
-                'CASE WHEN "type" = :newType THEN "category_id" END',
-            }),
-        })
-        .where({ id, userId, createdAt: isRecent() })
-        .setParameter('newType', type);
-      const { affected } = await query.execute().catch(rejectWrongCategory);
-      if (!affected) {
-        await this.get(userId, id);
-        throw recordLocked();
-      }
+      await this.transactions.manager.transaction(async (manager) => {
+        const old = await lockRecent(manager, userId, id);
+        const payment = paymentOf(old, changes);
+        await keepRewards(manager, userId, [old, payment], async () => {
+          await manager
+            .update(
+              Transaction,
+              { id },
+              {
+                ...changes,
+                ...payment,
+                // A category is of one type, so another type leaves it behind.
+                ...(type !== undefined &&
+                  type !== old.type &&
+                  categoryId === undefined && { categoryId: null }),
+              },
+            )
+            .catch(rejectWrongReference);
+        });
+      });
     }
     return this.get(userId, id);
   }
 
   async delete(userId: string, id: string): Promise<void> {
-    const { affected } = await this.transactions.delete({
-      id,
-      userId,
-      createdAt: isRecent(),
+    await this.transactions.manager.transaction(async (manager) => {
+      const old = await lockRecent(manager, userId, id);
+      await keepRewards(manager, userId, [old], async () => {
+        await manager.delete(Transaction, { id });
+      });
     });
-    if (!affected) {
-      await this.get(userId, id);
-      throw recordLocked();
-    }
     await this.attachments.purge();
   }
 
@@ -281,10 +262,252 @@ const lockTransaction =
     }));
   };
 
-function rejectWrongCategory(error: unknown): never {
+async function summarize(
+  manager: EntityManager,
+  userId: string,
+  month: string,
+): Promise<SummaryResponseDto> {
+  const firstDay = `${month}-01`;
+  const events = await manager.query<CardEvent[]>(
+    `SELECT "card"."id" AS "cardId", "initial_balance" AS "initialBalance",
+            "event"."date"::text AS "date", "kind", SUM("amount") AS "amount"
+     FROM (
+       SELECT "credit_card_id" AS "card_id", "date", "amount",
+              CASE "type" WHEN 'expense' THEN 'expense' ELSE 'refund' END AS "kind"
+       FROM "transactions"
+       WHERE "user_id" = $1 AND "payment_method" = 'credit_card'
+       UNION ALL
+       SELECT "card_id", "date", "amount", 'payment' FROM "credit_card_payments"
+     ) "event"
+     JOIN "credit_cards" "card" ON "card"."id" = "card_id"
+     WHERE "user_id" = $1 AND "event"."date" < $2::date + INTERVAL '1 month'
+     GROUP BY "card"."id", "event"."date", "kind"
+     -- The kinds in alphabetical order are the one that cardTotals() needs.
+     ORDER BY "card"."id", "event"."date", "kind"`,
+    [userId, firstDay],
+  );
+  const cards = cardTotals(events, firstDay);
+  const rows = await manager.query<[SummaryRow, ...SummaryRow[]]>(
+    `WITH "counted_loans" AS (
+         SELECT "id", "date", "amount", "direction"
+         FROM "loans"
+         -- A loan that was paid in full doesn't count, not even its interest.
+         WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
+       ), "counted_credits" AS (
+         SELECT "id", "date", "amount"
+         FROM "bank_credits"
+         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
+       ), "loan_flows" AS (
+         SELECT "date", "amount", "direction" = 'borrowed' AS "received"
+         FROM "counted_loans"
+         UNION ALL
+         -- Who gets a payment is the one who didn't get the loan.
+         SELECT "movement"."date", "movement"."amount",
+                ("direction" = 'borrowed') <> ("type" = 'payment')
+         FROM "loan_movements" "movement"
+         JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
+         UNION ALL
+         SELECT "date", "amount", TRUE FROM "counted_credits"
+         UNION ALL
+         SELECT "payment"."date", "payment"."amount", FALSE
+         FROM "bank_credit_payments" "payment"
+         JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
+       ), "loan_totals" AS (
+         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
+                  FILTER (WHERE "date" < $2::date), 0.00) - $3::numeric(20,2) AS "previous",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) + $4::numeric(20,2) AS "in",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) + $5::numeric(20,2) AS "out"
+         FROM "loan_flows"
+         WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "previous" AS (
+         SELECT COALESCE(
+                  SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
+                  0.00
+                ) AS "balance"
+         FROM "transactions"
+         WHERE "user_id" = $1 AND "date" < $2::date AND ${IS_MONEY}
+       ), "groups" AS (
+         SELECT "category_id",
+                SUM("amount") FILTER (WHERE "type" = 'income') AS "received",
+                SUM("amount") FILTER (WHERE "type" = 'expense') AS "spent"
+         FROM "transactions"
+         WHERE "user_id" = $1
+           AND "date" >= $2::date
+           AND "date" < $2::date + INTERVAL '1 month'
+           AND ${IS_MONEY}
+         GROUP BY "category_id"
+       )
+       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
+              COALESCE(SUM("received") OVER (), 0.00) AS "income",
+              COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
+              "loan_totals"."in" AS "loansIn",
+              "loan_totals"."out" AS "loansOut",
+              "previous"."balance" + "loan_totals"."previous"
+                + COALESCE(SUM("received") OVER (), 0.00)
+                - COALESCE(SUM("spent") OVER (), 0.00)
+                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
+              "category"."id" AS "categoryId",
+              "category"."name" AS "categoryName",
+              "spent"
+       FROM "previous"
+       CROSS JOIN "loan_totals"
+       LEFT JOIN "groups" ON TRUE
+       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
+       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
+    [
+      userId,
+      firstDay,
+      fromCents(cards.previous),
+      fromCents(cards.in),
+      fromCents(cards.out),
+    ],
+  );
+  const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
+    rows;
+  return {
+    month,
+    previousBalance,
+    income,
+    expense,
+    loansIn,
+    loansOut,
+    balance,
+    expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
+      spent === null
+        ? []
+        : [
+            {
+              category:
+                categoryId !== null && categoryName !== null
+                  ? { id: categoryId, name: categoryName }
+                  : null,
+              total: spent,
+            },
+          ],
+    ),
+  };
+}
+
+type Payment = Pick<Transaction, 'paymentMethod' | 'creditCardId' | 'points'>;
+
+const NO_CARD: Payment = {
+  paymentMethod: PaymentMethod.Cash,
+  creditCardId: null,
+  points: null,
+};
+
+/**
+ * The payment after a change. Everything but cash has a card, and only points
+ * and miles have, always, how many.
+ */
+function paymentOf(
+  old: Payment,
+  { paymentMethod, creditCardId, points }: Partial<Payment>,
+): Payment {
+  const { method, card } =
+    paymentMethod === undefined && creditCardId === undefined
+      ? { method: old.paymentMethod, card: old.creditCardId }
+      : methodAndCard(old, paymentMethod, creditCardId);
+  // Without the ones that it had, if it isn't paid with points any more.
+  const usual = isPoints(method) ? old.points : null;
+  const newPoints = points === undefined ? usual : points;
+  if (isPoints(method) !== (newPoints !== null)) {
+    throw new BadRequestException(
+      'Points are required with points or miles, and only with them',
+      { errorCode: 'INVALID_POINTS' },
+    );
+  }
+  return { paymentMethod: method, creditCardId: card, points: newPoints };
+}
+
+function methodAndCard(
+  old: Payment,
+  paymentMethod: PaymentMethod | undefined,
+  creditCardId: string | null | undefined,
+): { method: PaymentMethod; card: string | null } {
+  const isCash = paymentMethod === PaymentMethod.Cash;
+  const card =
+    creditCardId === undefined && !isCash
+      ? old.creditCardId
+      : (creditCardId ?? null);
+  const wasCash = old.paymentMethod === PaymentMethod.Cash;
+  const usual = wasCash ? PaymentMethod.CreditCard : old.paymentMethod;
+  const method = paymentMethod ?? (card === null ? PaymentMethod.Cash : usual);
+  if ((method === PaymentMethod.Cash) !== (card === null)) {
+    throw new BadRequestException(
+      'Payment method and credit card do not match',
+      { errorCode: 'INVALID_PAYMENT_METHOD' },
+    );
+  }
+  return { method, card };
+}
+
+/** For a change: throws if it doesn't exist or was recorded too long ago. */
+async function lockRecent(
+  manager: EntityManager,
+  userId: string,
+  id: string,
+): Promise<Transaction> {
+  const transaction = await manager.findOne(Transaction, {
+    where: { id, userId },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!transaction) throw transactionNotFound();
+  if (!(await manager.existsBy(Transaction, { id, createdAt: isRecent() }))) {
+    throw recordLocked();
+  }
+  return transaction;
+}
+
+/**
+ * Makes a change to transactions with those payments, and undoes it if more
+ * rewards of a card end up spent than received. The lock on the card keeps two
+ * expenses from using the same ones.
+ */
+async function keepRewards(
+  manager: EntityManager,
+  userId: string,
+  payments: Payment[],
+  makeChange: () => Promise<void>,
+): Promise<void> {
+  const cardIds = payments.flatMap(({ paymentMethod, creditCardId }) =>
+    creditCardId !== null && isReward(paymentMethod) ? [creditCardId] : [],
+  );
+  if (cardIds.length === 0) return makeChange();
+
+  await manager.find(CreditCard, {
+    select: { id: true },
+    where: { id: In(cardIds), userId },
+    order: { id: 'ASC' },
+    lock: { mode: 'pessimistic_write' },
+  });
+  await makeChange();
+  const overspent = await manager.query<unknown[]>(
+    `SELECT FROM ${REWARD_EVENTS} "event"
+     WHERE "user_id" = $1 AND "card_id" = ANY($2::uuid[])
+     GROUP BY "card_id", "reward"
+     HAVING SUM("signed") < 0`,
+    [userId, cardIds],
+  );
+  if (overspent.length > 0) throw rewardsExceeded();
+}
+
+function rejectWrongReference(error: unknown): never {
   if (violates(error, TRANSACTION_CATEGORY_KEY)) {
     throw new BadRequestException('Category not found for this type', {
       errorCode: 'INVALID_CATEGORY',
+    });
+  }
+  if (violates(error, TRANSACTION_AMOUNT_CHECK)) {
+    throw new BadRequestException('Amount is required', {
+      errorCode: 'AMOUNT_REQUIRED',
+    });
+  }
+  if (violates(error, TRANSACTION_CARD_KEY)) {
+    throw new BadRequestException('Credit card not found', {
+      errorCode: 'CREDIT_CARD_NOT_FOUND',
     });
   }
   throw error;

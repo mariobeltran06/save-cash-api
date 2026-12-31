@@ -51,5 +51,6 @@ function biweeklyDays(
 const daysIn = (year: number, month: number): number =>
   new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-const dayOfMonth = (year: number, month: number, day: number): Date =>
+/** A day of a month, or its last one if it has fewer. */
+export const dayOfMonth = (year: number, month: number, day: number): Date =>
   new Date(Date.UTC(year, month - 1, Math.min(day, daysIn(year, month))));
