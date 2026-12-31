@@ -29,6 +29,7 @@ describe('envelope', () => {
       statusCode: exception.getStatus(),
       message,
       data: null,
+      meta: null,
       error: { code, details: [] },
     });
   });

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Response as ExpressResponse } from 'express';
 import { map, Observable } from 'rxjs';
+import { Page } from '../pagination/page.js';
 import { successEnvelope } from './envelope.js';
 
 /** Wraps what every handler returns. File downloads go out as they are. */
@@ -14,14 +15,13 @@ import { successEnvelope } from './envelope.js';
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const response = context.switchToHttp().getResponse<ExpressResponse>();
-    return next
-      .handle()
-      .pipe(
-        map((data: unknown) =>
-          data instanceof StreamableFile
-            ? data
-            : successEnvelope(response.statusCode, data),
-        ),
-      );
+    return next.handle().pipe(
+      map((data: unknown) => {
+        if (data instanceof StreamableFile) return data;
+        return data instanceof Page
+          ? successEnvelope(response.statusCode, data.items, data.meta)
+          : successEnvelope(response.statusCode, data);
+      }),
+    );
   }
 }

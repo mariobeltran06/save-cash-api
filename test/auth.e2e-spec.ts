@@ -75,6 +75,7 @@ describe('Auth (e2e)', () => {
       statusCode: 200,
       message: 'OK',
       data: registered.user,
+      meta: null,
       error: null,
     });
   });
@@ -117,6 +118,7 @@ describe('Auth (e2e)', () => {
       statusCode: 401,
       message: 'Invalid email or password',
       data: null,
+      meta: null,
       error: { code: 'UNAUTHORIZED', details: [] },
     });
   });
@@ -165,6 +167,7 @@ describe('Auth (e2e)', () => {
       statusCode: 200,
       message: 'OK',
       data: null,
+      meta: null,
       error: null,
     });
     const { status } = await post('refresh', { refreshToken });

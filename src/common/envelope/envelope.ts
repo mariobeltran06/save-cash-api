@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { STATUS_CODES } from 'node:http';
+import { PageMeta } from '../pagination/page.js';
 
 export interface EnvelopeError {
   /** Stable and in capitals, for clients to branch on: `NOT_FOUND`. */
@@ -16,27 +17,32 @@ interface EnvelopeBase {
 export interface SuccessEnvelope<T> extends EnvelopeBase {
   success: true;
   data: T | null;
+  /** Only in paginated lists. */
+  meta: PageMeta | null;
   error: null;
 }
 
 export interface ErrorEnvelope extends EnvelopeBase {
   success: false;
   data: null;
+  meta: null;
   error: EnvelopeError;
 }
 
-/** The body of every response. The five keys are always present. */
+/** The body of every response. The six keys are always present. */
 export type Envelope<T> = SuccessEnvelope<T> | ErrorEnvelope;
 
 export function successEnvelope<T>(
   statusCode: number,
   data: T | null | undefined,
+  meta: PageMeta | null = null,
 ): SuccessEnvelope<T> {
   return {
     success: true,
     statusCode,
     message: reasonPhrase(statusCode),
     data: data ?? null,
+    meta,
     error: null,
   };
 }
@@ -51,6 +57,7 @@ export function errorEnvelope(
     statusCode,
     message,
     data: null,
+    meta: null,
     error: {
       code: (code ?? HttpStatus[statusCode] ?? 'HTTP_ERROR').toUpperCase(),
       details,
