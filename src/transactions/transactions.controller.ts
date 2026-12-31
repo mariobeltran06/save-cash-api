@@ -87,6 +87,16 @@ const INVALID_CATEGORY = {
   message: 'Category not found for this type',
   code: 'INVALID_CATEGORY',
 };
+const CARD_NOT_FOUND = {
+  summary: 'La tarjeta de crédito no existe o es de otro usuario',
+  message: 'Credit card not found',
+  code: 'CREDIT_CARD_NOT_FOUND',
+};
+const INVALID_PAYMENT_METHOD = {
+  summary: 'Tarjeta sin `creditCardId`, o efectivo con él',
+  message: 'Payment method and credit card do not match',
+  code: 'INVALID_PAYMENT_METHOD',
+};
 const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
 
 @ApiTags('transactions')
@@ -106,6 +116,7 @@ export class TransactionsController {
 
 - El monto va como texto (\`"25.50"\`) y siempre positivo: \`type\` dice si es gasto o ingreso.
 - La categoría es opcional y debe ser del mismo tipo: las tuyas están en \`GET /api/v1/categories\`.
+- En \`paymentMethod\` va si fue en efectivo (\`cash\`) o con tarjeta de crédito (\`credit_card\`); con tarjeta, envía también su \`id\` en \`creditCardId\`: cuenta como gasto ese día y sube lo que debes en la tarjeta. Los intereses y comisiones que cobre el banco se registran igual.
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
 - Repetir la petición crea otro movimiento.`,
   })
@@ -120,6 +131,8 @@ export class TransactionsController {
       DATE_DETAIL,
     ],
     INVALID_CATEGORY,
+    CARD_NOT_FOUND,
+    INVALID_PAYMENT_METHOD,
   )
   async create(
     @CurrentUser() user: User,
@@ -156,6 +169,7 @@ export class TransactionsController {
 - El balance arrastra lo que sobró o faltó en todos los meses anteriores, que llega aparte en \`previousBalance\`.
 - Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
 - Los préstamos y los créditos bancarios también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
+- Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
@@ -213,7 +227,12 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
     description: 'El movimiento ya corregido',
     type: TransactionResponseDto,
   })
-  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], INVALID_CATEGORY)
+  @ApiInvalidBody(
+    [AMOUNT_DETAIL, DATE_DETAIL],
+    INVALID_CATEGORY,
+    CARD_NOT_FOUND,
+    INVALID_PAYMENT_METHOD,
+  )
   @ApiRecordLock('Se registró hace más de 3 meses')
   @ApiTransactionNotFound()
   async update(

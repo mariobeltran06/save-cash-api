@@ -98,6 +98,8 @@ describe('Transactions (e2e)', () => {
       amount: '25.50',
       date: '2026-01-15',
       category: null,
+      paymentMethod: 'cash',
+      creditCard: null,
       description: 'Supermercado',
       attachment: null,
       createdAt: expect.any(String) as string,

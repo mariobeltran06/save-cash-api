@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsEnum, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 import {
   AMOUNT,
   IsAmount,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
+import { PaymentMethod } from '../payment-method.js';
 import { TransactionType } from '../transaction-type.js';
 
 export class CreateTransactionDto {
@@ -47,6 +48,29 @@ export class CreateTransactionDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Cómo se pagó: `cash` (efectivo, débito o transferencia) o `credit_card` (tarjeta de crédito, con su `creditCardId`). Sin él se toma `credit_card` si envías `creditCardId`, y si no, `cash`',
+    enum: PaymentMethod,
+    enumName: 'PaymentMethod',
+    example: PaymentMethod.Cash,
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  @ApiPropertyOptional({
+    description:
+      'El `id` de una de tus tarjetas de crédito. En un gasto, es la tarjeta con la que se pagó y sube lo que debes en ella; en un ingreso, la que recibió el reembolso. `null` si no fue con tarjeta de crédito',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  @IsOptional()
+  @IsUUID()
+  creditCardId?: string | null;
 
   @ApiPropertyOptional({
     description:

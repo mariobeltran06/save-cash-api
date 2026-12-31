@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
 import { CategorySummaryDto } from '../../categories/dto/category-response.dto.js';
+import { CreditCardSummaryDto } from '../../credit-cards/dto/credit-card-response.dto.js';
+import { PaymentMethod } from '../payment-method.js';
 import { TransactionType } from '../transaction-type.js';
 import { Transaction } from '../transaction.entity.js';
 
@@ -41,6 +43,23 @@ export class TransactionResponseDto {
   category!: CategorySummaryDto | null;
 
   @ApiProperty({
+    description:
+      '`credit_card` si fue con tarjeta de crédito; `cash` si fue en efectivo, débito o transferencia',
+    enum: PaymentMethod,
+    enumName: 'PaymentMethod',
+    example: PaymentMethod.Cash,
+  })
+  paymentMethod!: PaymentMethod;
+
+  @ApiProperty({
+    description:
+      'La tarjeta de crédito con la que se pagó, o a la que se reembolsó; `null` si no fue con una',
+    type: CreditCardSummaryDto,
+    nullable: true,
+  })
+  creditCard!: CreditCardSummaryDto | null;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -74,6 +93,7 @@ export class TransactionResponseDto {
     amount,
     date,
     category,
+    creditCard,
     description,
     attachment,
     createdAt,
@@ -85,6 +105,12 @@ export class TransactionResponseDto {
       amount,
       date,
       category: category && { id: category.id, name: category.name },
+      paymentMethod: creditCard ? PaymentMethod.CreditCard : PaymentMethod.Cash,
+      creditCard: creditCard && {
+        id: creditCard.id,
+        name: creditCard.name,
+        lastFourDigits: creditCard.lastFourDigits,
+      },
       description,
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,

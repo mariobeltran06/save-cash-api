@@ -9,6 +9,7 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { EnvelopeFilter } from './common/envelope/envelope.filter.js';
 import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
+import { CreditCardsModule } from './credit-cards/credit-cards.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LoansModule } from './loans/loans.module.js';
@@ -33,6 +34,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     LoansModule,
     BanksModule,
     BankCreditsModule,
+    CreditCardsModule,
     HealthModule,
   ],
   providers: [

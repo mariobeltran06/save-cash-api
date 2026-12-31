@@ -37,7 +37,8 @@ export class SummaryResponseDto {
   income!: string;
 
   @ApiProperty({
-    description: 'Suma de los gastos del mes, en dólares (USD)',
+    description:
+      'Suma de los gastos del mes, en dólares (USD), también los pagados con tarjeta de crédito',
     example: '320.75',
   })
   expense!: string;
@@ -51,7 +52,7 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Dinero que salió por préstamos y créditos bancarios en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes',
+      'Dinero que salió por préstamos y créditos bancarios en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes. De los pagos a tarjetas de crédito solo cuenta lo que no cubre gastos registrados con ellas, porque esos ya están en `expense`',
     example: '50.00',
   })
   loansOut!: string;

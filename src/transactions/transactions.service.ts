@@ -22,7 +22,12 @@ import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
-import { Transaction, TRANSACTION_CATEGORY_KEY } from './transaction.entity.js';
+import {
+  Transaction,
+  TRANSACTION_CARD_KEY,
+  TRANSACTION_CATEGORY_KEY,
+} from './transaction.entity.js';
+import { PaymentMethod } from './payment-method.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
@@ -52,7 +57,15 @@ export class TransactionsService {
 
   async create(
     userId: string,
-    { type, amount, date, categoryId, description }: CreateTransactionDto,
+    {
+      type,
+      amount,
+      date,
+      categoryId,
+      paymentMethod,
+      creditCardId,
+      description,
+    }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
     await this.transactions
@@ -63,25 +76,45 @@ export class TransactionsService {
         amount,
         date,
         categoryId: categoryId ?? null,
+        creditCardId: cardOf(paymentMethod, creditCardId) ?? null,
         description: description ?? null,
       })
-      .catch(rejectWrongCategory);
+      .catch(rejectWrongReference);
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     return this.get(userId, id);
   }
 
   list(
     userId: string,
-    { type, categoryId, from, to, ...page }: ListTransactionsQueryDto,
+    {
+      type,
+      categoryId,
+      paymentMethod,
+      creditCardId,
+      from,
+      to,
+      ...page
+    }: ListTransactionsQueryDto,
   ): Promise<Page<Transaction>> {
     const query = this.transactions
       .createQueryBuilder('transaction')
       .leftJoinAndSelect('transaction.category', 'category')
+      .leftJoinAndSelect('transaction.creditCard', 'creditCard')
       .leftJoinAndSelect('transaction.attachment', 'attachment')
       .where('transaction.userId = :userId', { userId });
     if (type) query.andWhere('transaction.type = :type', { type });
     if (categoryId) {
       query.andWhere('transaction.categoryId = :categoryId', { categoryId });
+    }
+    if (paymentMethod) {
+      const has =
+        paymentMethod === PaymentMethod.CreditCard ? 'NOT NULL' : 'NULL';
+      query.andWhere(`transaction.creditCardId IS ${has}`);
+    }
+    if (creditCardId) {
+      query.andWhere('transaction.creditCardId = :creditCardId', {
+        creditCardId,
+      });
     }
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
@@ -100,6 +133,35 @@ export class TransactionsService {
          SELECT "id", "date", "amount"
          FROM "bank_credits"
          WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
+       ), "card_events" AS (
+         SELECT "credit_card_id" AS "card_id", "date", "id", "amount",
+                CASE "type" WHEN 'expense' THEN 'expense' ELSE 'refund' END AS "kind"
+         FROM "transactions"
+         WHERE "user_id" = $1 AND "credit_card_id" IS NOT NULL
+         UNION ALL
+         SELECT "card_id", "payment"."date", "payment"."id", "amount", 'payment'
+         FROM "credit_card_payments" "payment"
+         JOIN "credit_cards" "card" ON "card"."id" = "card_id"
+         WHERE "user_id" = $1
+       ), "card_flows" AS (
+         -- What was bought with a card is already an expense. A payment covers
+         -- that first, and only the rest of it leaves the balance: each time
+         -- that the payments go further ahead of the expenses than ever before.
+         -- "kind" in order puts the expenses of a day before its payments.
+         SELECT "date", "kind",
+                "ahead" - LAG("ahead", 1, 0.00) OVER "card" AS "not_an_expense"
+         FROM (
+           SELECT *, GREATEST(MAX("difference") OVER "card", 0.00) AS "ahead"
+           FROM (
+             SELECT *,
+                    SUM(CASE "kind" WHEN 'expense' THEN -"amount" ELSE "amount" END)
+                      OVER "card" AS "difference"
+             FROM "card_events"
+             WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
+           ) "sums"
+           WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
+         ) "peaks"
+         WINDOW "card" AS (PARTITION BY "card_id" ORDER BY "date", "kind", "id")
        ), "loan_flows" AS (
          SELECT "date", "amount", "direction" = 'borrowed' AS "received"
          FROM "counted_loans"
@@ -115,6 +177,9 @@ export class TransactionsService {
          SELECT "payment"."date", "payment"."amount", FALSE
          FROM "bank_credit_payments" "payment"
          JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
+         UNION ALL
+         SELECT "date", "not_an_expense", FALSE
+         FROM "card_flows" WHERE "kind" = 'payment'
        ), "loan_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
@@ -189,7 +254,7 @@ export class TransactionsService {
   async get(userId: string, id: string): Promise<Transaction> {
     const transaction = await this.transactions.findOne({
       where: { id, userId },
-      relations: { category: true, attachment: true },
+      relations: { category: true, creditCard: true, attachment: true },
     });
     if (!transaction) throw transactionNotFound();
     return transaction;
@@ -198,10 +263,25 @@ export class TransactionsService {
   async update(
     userId: string,
     id: string,
-    { type, amount, date, categoryId, description }: UpdateTransactionDto,
+    {
+      type,
+      amount,
+      date,
+      categoryId,
+      paymentMethod,
+      creditCardId,
+      description,
+    }: UpdateTransactionDto,
   ): Promise<Transaction> {
     // TypeORM leaves out the undefined ones.
-    const changes = { type, amount, date, categoryId, description };
+    const changes = {
+      type,
+      amount,
+      date,
+      categoryId,
+      creditCardId: cardOf(paymentMethod, creditCardId),
+      description,
+    };
     if (Object.values(changes).some((value) => value !== undefined)) {
       const query = this.transactions
         .createQueryBuilder()
@@ -217,7 +297,7 @@ export class TransactionsService {
         })
         .where({ id, userId, createdAt: isRecent() })
         .setParameter('newType', type);
-      const { affected } = await query.execute().catch(rejectWrongCategory);
+      const { affected } = await query.execute().catch(rejectWrongReference);
       if (!affected) {
         await this.get(userId, id);
         throw recordLocked();
@@ -281,10 +361,30 @@ const lockTransaction =
     }));
   };
 
-function rejectWrongCategory(error: unknown): never {
+/** The card to save. TypeORM leaves it as it is if it's undefined. */
+function cardOf(
+  method: PaymentMethod | undefined,
+  creditCardId: string | null | undefined,
+): string | null | undefined {
+  if (method === undefined) return creditCardId;
+  if ((method === PaymentMethod.CreditCard) !== Boolean(creditCardId)) {
+    throw new BadRequestException(
+      'Payment method and credit card do not match',
+      { errorCode: 'INVALID_PAYMENT_METHOD' },
+    );
+  }
+  return creditCardId ?? null;
+}
+
+function rejectWrongReference(error: unknown): never {
   if (violates(error, TRANSACTION_CATEGORY_KEY)) {
     throw new BadRequestException('Category not found for this type', {
       errorCode: 'INVALID_CATEGORY',
+    });
+  }
+  if (violates(error, TRANSACTION_CARD_KEY)) {
+    throw new BadRequestException('Credit card not found', {
+      errorCode: 'CREDIT_CARD_NOT_FOUND',
     });
   }
   throw error;

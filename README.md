@@ -35,14 +35,14 @@ npm run start:dev
 
 ## Gastos e ingresos
 
-| Ruta (`/api/v1`)            | Qué hace                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `POST /transactions`        | Registra un gasto o un ingreso                                                     |
-| `GET /transactions`         | Lista los del usuario; filtros `type`, `categoryId`, `from` y `to`, con paginación |
-| `GET /transactions/summary` | Balance de un mes (`?month=2026-01`) y gasto por categoría                         |
-| `GET /transactions/:id`     | Muestra uno                                                                        |
-| `PATCH /transactions/:id`   | Cambia los campos enviados                                                         |
-| `DELETE /transactions/:id`  | Lo elimina para siempre                                                            |
+| Ruta (`/api/v1`)            | Qué hace                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `POST /transactions`        | Registra un gasto o un ingreso                                                                                      |
+| `GET /transactions`         | Lista los del usuario; filtros `type`, `categoryId`, `paymentMethod`, `creditCardId`, `from` y `to`, con paginación |
+| `GET /transactions/summary` | Balance de un mes (`?month=2026-01`) y gasto por categoría                                                          |
+| `GET /transactions/:id`     | Muestra uno                                                                                                         |
+| `PATCH /transactions/:id`   | Cambia los campos enviados                                                                                          |
+| `DELETE /transactions/:id`  | Lo elimina para siempre                                                                                             |
 
 ```json
 {
@@ -58,6 +58,7 @@ npm run start:dev
 - `date` es el día que ve el usuario, sin hora ni zona horaria.
 - La app solo maneja dólares estadounidenses (USD), por eso no se guarda la moneda.
 - Un movimiento solo se puede corregir o eliminar durante los 3 meses siguientes a registrarlo (`created_at`, no `date`). Después responde `409 RECORD_LOCKED`.
+- `paymentMethod` es `cash` (efectivo, débito o transferencia) o `credit_card`, que necesita `creditCardId`. No es una columna: sale de si el movimiento tiene tarjeta, así que los anteriores a las tarjetas son `cash`.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
 El resumen del mes suma en SQL y responde así:
@@ -79,6 +80,7 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
+- `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
 - `loansIn` es lo que entró por préstamos y créditos bancarios (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
 - `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
@@ -182,9 +184,54 @@ El resumen del mes suma en SQL y responde así:
 - Cuentan en el balance dentro de `loansIn` y `loansOut`, con las mismas reglas que los préstamos: no cuentan con `affectsBalance: false` ni cuando ya están cancelados. También se bloquean igual a los 3 meses.
 - El listado de bancos está en la tabla `banks` y cambia solo por migraciones. Sale de [ssf.gob.sv](https://ssf.gob.sv/supervisadas/) y de [igd.gob.sv](https://igd.gob.sv/entidades-miembros/), y las cajas de crédito, de la [memoria 2024 de FEDECRÉDITO](https://www.bolsadevalores.com.sv/files/62240/FEDECREDITO_MEMORIA_DE_LABORES_2024_vbves.pdf), consultados el 31 de diciembre de 2026.
 
+## Tarjetas de crédito
+
+| Ruta (`/api/v1`)                               | Qué hace                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `POST /credit-cards`                           | Registra una tarjeta                                               |
+| `GET /credit-cards`                            | Lista las del usuario; filtros `status` y `bankId`, con paginación |
+| `GET /credit-cards/:id`                        | Muestra una, con lo que se debe, lo disponible y qué toca pagar    |
+| `PATCH /credit-cards/:id`                      | Cambia los campos enviados; con `"status": "closed"` se cierra     |
+| `DELETE /credit-cards/:id`                     | La elimina con sus pagos; sus compras quedan como gastos           |
+| `POST /credit-cards/:id/payments`              | Registra un pago: mínimo, de contado, total u otro monto           |
+| `GET /credit-cards/:id/payments`               | Lista los pagos, con paginación                                    |
+| `DELETE /credit-cards/:id/payments/:paymentId` | Elimina un pago                                                    |
+| `POST /credit-cards/:id/rewards`               | Registra cashback, puntos o millas, ganados o usados               |
+| `GET /credit-cards/:id/rewards`                | Los lista; filtro `type`, con paginación                           |
+| `DELETE /credit-cards/:id/rewards/:rewardId`   | Elimina uno                                                        |
+
+```json
+{
+  "bankId": "banco-agricola",
+  "name": "Visa Oro",
+  "lastFourDigits": "4321",
+  "creditLimit": "1500.00",
+  "interestRate": "36",
+  "lateInterestRate": "5",
+  "overdraftAmount": "25.00",
+  "insuranceFrequency": "monthly",
+  "insuranceAmount": "3.50",
+  "minimumPaymentRate": "5",
+  "closingDay": 5,
+  "paymentDay": 25,
+  "initialBalance": "200.00",
+  "date": "2026-01-05"
+}
+```
+
+- Solo son obligatorios `bankId`, `name`, `creditLimit`, `interestRate`, `closingDay`, `paymentDay` y `date`. Nunca se guardan el número completo, el vencimiento ni el CVV.
+- Una compra es un gasto en `/transactions` con `creditCardId`. También se registran así el seguro, los intereses, la mora y el sobregiro cuando el banco los cobra. Un ingreso con `creditCardId` es un reembolso.
+- `balance` es lo que se debe hoy y se suma en cada petición: `initialBalance` más gastos, menos reembolsos y pagos. Es negativo si hay saldo a favor.
+- `statement` es el estado de cuenta del último corte ya terminado. Lo comprado el día de corte todavía entra. La fecha límite es el primer `paymentDay` después del corte.
+- `type`, en un pago, es `minimum`, `statement` (de contado), `total` (toda la deuda) u `other`. Sin `amount`, se calcula lo que faltaba ese día; con `other` es obligatorio.
+- `estimatedCharges` estima el interés (desde el corte), la mora (desde la fecha límite) y el sobregiro. No se suma a `balance`. Las tasas son anuales, en años de 365 días, salvo `overdraftRate`, que es un porcentaje de lo que pasa del límite.
+- En el balance del mes, el gasto resta el día de la compra. Un pago cubre primero los gastos registrados con la tarjeta hasta ese día, y solo lo demás resta, en `loansOut`: con un pago de $100.00 y $80.00 en gastos, resta $20.00. La regla está en `card_flows`, en `transactions.service.ts`.
+- Las recompensas no cambian la deuda ni el balance. El cashback que entrega el banco se registra además como un ingreso, con `creditCardId` si lo abonó a la tarjeta.
+- Pasados 3 meses desde que se registraron, los pagos y las recompensas no se pueden eliminar, ni la tarjeta que los tenga o que tenga gastos así de viejos.
+
 ## Comprobantes
 
-Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
 
 | Ruta (`/api/v1`)                      | Qué hace                                    |
 | ------------------------------------- | ------------------------------------------- |
@@ -192,7 +239,7 @@ Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito
 | `GET /transactions/:id/attachment`    | Lo descarga                                 |
 | `DELETE /transactions/:id/attachment` | Lo elimina                                  |
 
-Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`.
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`.
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \
