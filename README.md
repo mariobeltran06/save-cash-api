@@ -33,6 +33,30 @@ npm run start:dev
 - El `accessToken` dura 15 minutos. El `refreshToken` dura 30 días y sirve una sola vez: guarda el nuevo en cada renovación y no lances dos renovaciones a la vez, porque reutilizarlo cierra esa sesión.
 - Toda ruta nueva exige sesión. Para abrirla, usa `@Public()`. Para saber quién llama, usa `@CurrentUser()`.
 
+## Gastos e ingresos
+
+| Ruta (`/api/v1`)           | Qué hace                                                             |
+| -------------------------- | -------------------------------------------------------------------- |
+| `POST /transactions`       | Registra un gasto o un ingreso                                       |
+| `GET /transactions`        | Lista los del usuario; filtros `type`, `from` y `to`, con paginación |
+| `GET /transactions/:id`    | Muestra uno                                                          |
+| `PATCH /transactions/:id`  | Cambia los campos enviados                                           |
+| `DELETE /transactions/:id` | Lo elimina para siempre                                              |
+
+```json
+{
+  "type": "expense",
+  "amount": "25.50",
+  "date": "2026-01-15",
+  "description": "Supermercado"
+}
+```
+
+- `type` es `expense` o `income`. El monto siempre es positivo.
+- `amount` es texto para no perder centavos. En la base es `numeric(12,2)`: haz las sumas en SQL, no con `number`.
+- `date` es el día que ve el usuario, sin hora ni zona horaria.
+- No se guarda la moneda: se supone una sola por usuario.
+
 ## Formato de las respuestas
 
 Todas las respuestas JSON, exitosas o fallidas, tienen las mismas seis claves:
@@ -85,18 +109,18 @@ Para paginar un endpoint nuevo:
 ```ts
 // Controlador
 @Get()
-@ApiPage(ExpenseResponseDto, 'Gastos del usuario, del más reciente al más antiguo')
+@ApiPage(TransactionResponseDto, 'Una página de movimientos')
 async list(@CurrentUser() user: User, @Query() query: PageQueryDto) {
-  const page = await this.expenses.list(user.id, query);
-  return page.map((expense) => ExpenseResponseDto.from(expense));
+  const page = await this.transactions.list(user.id, query);
+  return page.map((transaction) => TransactionResponseDto.from(transaction));
 }
 
 // Servicio
-list(userId: string, query: PageQueryDto): Promise<Page<Expense>> {
-  const expenses = this.repository
-    .createQueryBuilder('expense')
-    .where('expense.userId = :userId', { userId });
-  return paginate(expenses, query, 'date'); // 'ASC' como cuarto dato invierte el orden
+list(userId: string, page: PageQueryDto): Promise<Page<Transaction>> {
+  const query = this.repository
+    .createQueryBuilder('transaction')
+    .where('transaction.userId = :userId', { userId });
+  return paginate(query, page, 'date'); // 'ASC' como cuarto dato invierte el orden
 }
 ```
 

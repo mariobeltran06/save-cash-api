@@ -17,7 +17,7 @@ import { configureApp } from '../src/configure-app.js';
 import { UserResponseDto } from '../src/users/dto/user-response.dto.js';
 import { User } from '../src/users/user.entity.js';
 
-/** No route of the API lists anything yet, so this one stands in. */
+/** A route with an OR in its filters and rows with equal dates. */
 @Public()
 @SkipThrottle()
 @Controller('probe')

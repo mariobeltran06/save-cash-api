@@ -32,7 +32,7 @@ export class Page<T> {
     readonly meta: PageMeta,
   ) {}
 
-  /** For turning entities into DTOs: `page.map(ExpenseResponseDto.from)`. */
+  /** For turning entities into DTOs: `page.map(TransactionResponseDto.from)`. */
   map<R>(convert: (item: T) => R): Page<R> {
     return new Page(
       this.items.map((item) => convert(item)),

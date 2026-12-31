@@ -1,0 +1,213 @@
+import { TokenService } from '@nestjs/authentication';
+import { INestApplication } from '@nestjs/common';
+import { OpenAPIObject } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
+import request, { Response } from 'supertest';
+import { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module.js';
+import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
+import { configureApp } from '../src/configure-app.js';
+import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
+import { TransactionsService } from '../src/transactions/transactions.service.js';
+import { TransactionType } from '../src/transactions/transaction.entity.js';
+import { User } from '../src/users/user.entity.js';
+
+const PATH = '/api/v1/transactions';
+const GROCERIES = {
+  type: TransactionType.Expense,
+  amount: '25.5',
+  date: '2026-01-15',
+  description: ' Supermercado ',
+};
+
+const dataOf = ({ body }: Response): TransactionResponseDto => {
+  const { data } = body as SuccessEnvelope<TransactionResponseDto>;
+  if (!data) throw new Error('The response has no data');
+  return data;
+};
+
+const descriptionsOf = ({ body }: Response) =>
+  (body as SuccessEnvelope<TransactionResponseDto[]>).data?.map(
+    ({ description }) => description,
+  );
+
+describe('Transactions (e2e)', () => {
+  let app: INestApplication<App>;
+  let ana: User;
+  let anaToken: string;
+  let luisToken: string;
+
+  const send = (
+    method: 'get' | 'post' | 'patch' | 'delete',
+    path = '',
+    body?: object,
+    token = anaToken,
+  ): Promise<Response> =>
+    request(app.getHttpServer())
+      [method](PATH + path)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const signUp = async (name: string): Promise<[User, string]> => {
+    const user = await app
+      .get(DataSource)
+      .getRepository(User)
+      .save({ name, email: `${name}@example.com`, passwordHash: '-' });
+    const { accessToken } = await app.get(TokenService).issue(user.id);
+    return [user, accessToken];
+  };
+
+  // A new app each time, because the limit is 5 requests per minute and route.
+  beforeEach(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    await app.get(DataSource).getRepository(User).deleteAll();
+    [ana, anaToken] = await signUp('ana');
+    [, luisToken] = await signUp('luis');
+  });
+
+  afterEach(async () => {
+    await app.get(DataSource).getRepository(User).deleteAll();
+    await app.close();
+  });
+
+  it('records, reads, corrects and deletes a transaction', async () => {
+    const created = await send('post', '', GROCERIES);
+    expect(created.status).toBe(201);
+    const transaction = dataOf(created);
+    // The exact body: no owner.
+    expect(transaction).toEqual({
+      id: expect.any(String) as string,
+      type: 'expense',
+      amount: '25.50',
+      date: '2026-01-15',
+      description: 'Supermercado',
+      createdAt: expect.any(String) as string,
+      updatedAt: expect.any(String) as string,
+    });
+
+    const path = `/${transaction.id}`;
+    expect(dataOf(await send('get', path))).toEqual(transaction);
+
+    const corrected = await send('patch', path, {
+      amount: '30',
+      description: null,
+    });
+    expect(dataOf(corrected)).toMatchObject({
+      type: 'expense',
+      amount: '30.00',
+      date: '2026-01-15',
+      description: null,
+    });
+    const untouched = await send('patch', path, {});
+    expect(dataOf(untouched)).toEqual(dataOf(corrected));
+
+    const deleted = await send('delete', path);
+    expect(deleted.status).toBe(200);
+    const { status } = await send('get', path);
+    expect(status).toBe(404);
+  });
+
+  it('hides the transactions of other users', async () => {
+    const { id } = dataOf(await send('post', '', GROCERIES));
+
+    const answers = [
+      await send('get', `/${id}`, undefined, luisToken),
+      await send('patch', `/${id}`, { amount: '1' }, luisToken),
+      await send('delete', `/${id}`, undefined, luisToken),
+    ];
+    const list = await send('get', '', undefined, luisToken);
+
+    expect(answers.map(({ status }) => status)).toEqual([404, 404, 404]);
+    expect(list.body).toMatchObject({ data: [] });
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      amount: '25.50',
+    });
+  });
+
+  it('lists by date and then by last recorded, with filters and pages', async () => {
+    const service = app.get(TransactionsService);
+    const record = async (
+      type: TransactionType,
+      date: string,
+      description: string,
+    ) => {
+      await service.create(ana.id, {
+        type,
+        amount: '1',
+        date,
+        description,
+      });
+      // The ids order by millisecond.
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    };
+    await record(TransactionType.Income, '2026-01-31', 'salary');
+    await record(TransactionType.Expense, '2026-01-01', 'first');
+    await record(TransactionType.Expense, '2026-01-01', 'second');
+    await record(TransactionType.Expense, '2026-01-01', 'third');
+    await record(TransactionType.Expense, '2025-12-31', 'before');
+    await record(TransactionType.Expense, '2026-02-01', 'after');
+
+    const january = '?from=2026-01-01&to=2026-01-31';
+    const all = await send('get');
+    const month = await send('get', january);
+    const spent = await send('get', `${january}&type=expense&limit=2`);
+    const { meta } = spent.body as SuccessEnvelope<unknown>;
+    const rest = await send(
+      'get',
+      `${january}&type=expense&limit=2&cursor=${meta?.nextCursor ?? ''}`,
+    );
+
+    const inJanuary = ['salary', 'third', 'second', 'first'];
+    expect(descriptionsOf(all)).toEqual(['after', ...inJanuary, 'before']);
+    expect(descriptionsOf(month)).toEqual(inJanuary);
+    expect(descriptionsOf(spent)).toEqual(['third', 'second']);
+    expect(descriptionsOf(rest)).toEqual(['first']);
+    expect(rest.body).toMatchObject({ meta: { hasMore: false } });
+  });
+
+  it('rejects invalid filters', async () => {
+    for (const query of ['?type=gasto', '?from=ayer', '?to=2026-02-30']) {
+      expect(await send('get', query)).toMatchObject({
+        body: { error: { code: 'VALIDATION_ERROR' } },
+      });
+    }
+  });
+
+  it('documents the errors it really answers', async () => {
+    const docs = await request(app.getHttpServer()).get('/docs-json');
+    const { paths } = docs.body as OpenAPIObject;
+    const unknown = '/019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
+    const wrong = { amount: 25.5, date: '15/01/2026' };
+
+    const answers = [
+      ['', 'post', 400, await send('post', '', wrong)],
+      ['', 'post', 400, await send('post', '', { ...GROCERIES, isAdmin: 1 })],
+      ['', 'post', 401, await send('post', '', GROCERIES, 'x')],
+      ['/{id}', 'get', 404, await send('get', unknown)],
+      ['/{id}', 'get', 404, await send('get', '/not-a-uuid')],
+      ['/{id}', 'patch', 400, await send('patch', unknown, wrong)],
+      ['/{id}', 'patch', 404, await send('patch', unknown, { amount: '1' })],
+      ['/{id}', 'delete', 404, await send('delete', unknown)],
+    ] as const;
+
+    for (const [route, method, status, response] of answers) {
+      expect(response.status).toBe(status);
+      const documented = paths[PATH + route]?.[method]?.responses[status];
+      expect(documented).toHaveProperty(
+        ['content', 'application/json', 'examples'],
+        expect.toSatisfy((examples: Record<string, { value: unknown }>) =>
+          Object.values(examples).some(
+            ({ value }) =>
+              JSON.stringify(value) === JSON.stringify(response.body),
+          ),
+        ),
+      );
+    }
+  });
+});

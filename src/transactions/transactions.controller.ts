@@ -1,0 +1,174 @@
+import { CurrentUser } from '@nestjs/authentication';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ApiError,
+  ApiInvalidBody,
+  ApiRateLimited,
+  ApiSession,
+} from '../common/openapi/api-error.decorator.js';
+import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import { Page } from '../common/pagination/page.js';
+import { User } from '../users/user.entity.js';
+import { CreateTransactionDto } from './dto/create-transaction.dto.js';
+import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
+import { TransactionResponseDto } from './dto/transaction-response.dto.js';
+import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
+import {
+  transactionNotFound,
+  TransactionsService,
+} from './transactions.service.js';
+
+/** An id that isn't a UUID can't exist either, so it's the same 404. */
+const TransactionId = (): ParameterDecorator =>
+  Param('id', new ParseUUIDPipe({ exceptionFactory: transactionNotFound }));
+
+const ApiTransactionId = (): MethodDecorator =>
+  ApiParam({
+    name: 'id',
+    description: 'El `id` del movimiento',
+    schema: { type: 'string', format: 'uuid' },
+  });
+
+const ApiTransactionNotFound = (): MethodDecorator =>
+  ApiError(
+    HttpStatus.NOT_FOUND,
+    'No existe un movimiento con ese `id`, o es de otro usuario',
+    [
+      {
+        summary: 'Movimiento no encontrado',
+        message: 'Transaction not found',
+      },
+    ],
+  );
+
+const AMOUNT_DETAIL =
+  'amount must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"';
+const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
+
+@ApiTags('transactions')
+@ApiSession()
+@ApiRateLimited()
+@Controller('transactions')
+export class TransactionsController {
+  constructor(private readonly transactions: TransactionsService) {}
+
+  @Post()
+  @ApiOperation({
+    summary: 'Registrar un gasto o un ingreso',
+    description: `Guarda un movimiento a nombre de quien inició sesión.
+
+- El monto va como texto (\`"25.50"\`) y siempre positivo: \`type\` dice si es gasto o ingreso.
+- La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
+- Repetir la petición crea otro movimiento.`,
+  })
+  @ApiCreatedResponse({
+    description: 'Movimiento registrado',
+    type: TransactionResponseDto,
+  })
+  @ApiInvalidBody([
+    'type must be one of the following values: expense, income',
+    AMOUNT_DETAIL,
+    DATE_DETAIL,
+  ])
+  async create(
+    @CurrentUser() user: User,
+    @Body() body: CreateTransactionDto,
+  ): Promise<TransactionResponseDto> {
+    return TransactionResponseDto.from(
+      await this.transactions.create(user.id, body),
+    );
+  }
+
+  @Get()
+  @ApiOperation({
+    summary: 'Listar mis gastos e ingresos',
+    description: `Devuelve los movimientos de quien inició sesión, por páginas. Van por fecha, de la más reciente a la más antigua; los del mismo día, del último registrado al primero.
+
+- Los filtros se pueden combinar. Por ejemplo, los gastos de enero: \`?type=expense&from=2026-01-01&to=2026-01-31\`.
+- Al pasar de página, repite los mismos filtros.`,
+  })
+  @ApiPage(TransactionResponseDto, 'Una página de movimientos')
+  async list(
+    @CurrentUser() user: User,
+    @Query() query: ListTransactionsQueryDto,
+  ): Promise<Page<TransactionResponseDto>> {
+    const page = await this.transactions.list(user.id, query);
+    return page.map((transaction) => TransactionResponseDto.from(transaction));
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Ver un gasto o un ingreso',
+    description: 'Devuelve un movimiento de quien inició sesión.',
+  })
+  @ApiTransactionId()
+  @ApiOkResponse({
+    description: 'El movimiento',
+    type: TransactionResponseDto,
+  })
+  @ApiTransactionNotFound()
+  async get(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+  ): Promise<TransactionResponseDto> {
+    return TransactionResponseDto.from(
+      await this.transactions.get(user.id, id),
+    );
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Corregir un gasto o un ingreso',
+    description:
+      'Cambia solo los campos que envíes. Para borrar la descripción, envía `"description": null`.',
+  })
+  @ApiTransactionId()
+  @ApiOkResponse({
+    description: 'El movimiento ya corregido',
+    type: TransactionResponseDto,
+  })
+  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL])
+  @ApiTransactionNotFound()
+  async update(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+    @Body() body: UpdateTransactionDto,
+  ): Promise<TransactionResponseDto> {
+    return TransactionResponseDto.from(
+      await this.transactions.update(user.id, id, body),
+    );
+  }
+
+  @Delete(':id')
+  @ApiOperation({
+    summary: 'Eliminar un gasto o un ingreso',
+    description: 'Lo borra para siempre: no se puede recuperar.',
+  })
+  @ApiTransactionId()
+  @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
+  @ApiTransactionNotFound()
+  async delete(
+    @CurrentUser() user: User,
+    @TransactionId() id: string,
+  ): Promise<void> {
+    await this.transactions.delete(user.id, id);
+  }
+}
