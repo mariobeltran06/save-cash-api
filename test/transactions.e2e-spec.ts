@@ -10,7 +10,7 @@ import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
-import { TransactionType } from '../src/transactions/transaction.entity.js';
+import { TransactionType } from '../src/transactions/transaction-type.js';
 import { User } from '../src/users/user.entity.js';
 
 const PATH = '/api/v1/transactions';
@@ -86,6 +86,7 @@ describe('Transactions (e2e)', () => {
       type: 'expense',
       amount: '25.50',
       date: '2026-01-15',
+      category: null,
       description: 'Supermercado',
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
@@ -188,6 +189,15 @@ describe('Transactions (e2e)', () => {
     const answers = [
       ['', 'post', 400, await send('post', '', wrong)],
       ['', 'post', 400, await send('post', '', { ...GROCERIES, isAdmin: 1 })],
+      [
+        '',
+        'post',
+        400,
+        await send('post', '', {
+          ...GROCERIES,
+          categoryId: '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47',
+        }),
+      ],
       ['', 'post', 401, await send('post', '', GROCERIES, 'x')],
       ['/{id}', 'get', 404, await send('get', unknown)],
       ['/{id}', 'get', 404, await send('get', '/not-a-uuid')],

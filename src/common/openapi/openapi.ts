@@ -17,6 +17,9 @@ Cada inicio de sesión es independiente: cerrar la sesión en el teléfono no la
   transactions: `**Gastos e ingresos.** Registra, consulta, corrige y elimina los movimientos de dinero. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
 
 Un movimiento es un gasto (\`expense\`) o un ingreso (\`income\`). El monto viaja como texto (\`"25.50"\`) para no perder centavos: no lo sumes con números de coma flotante. No se guarda la moneda: la app supone que cada usuario usa una sola.`,
+  categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -65,6 +68,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | --- | --- | --- |
 | 400 | \`VALIDATION_ERROR\` | Un campo falta, no es válido o no existe; mira \`error.details\` |
 | 400 | \`INVALID_CURSOR\` | El \`cursor\` no es válido o es de otra lista; vuelve a la primera página |
+| 400 | \`INVALID_CATEGORY\` | La categoría no existe, es de otro usuario o es de otro tipo que el movimiento |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |

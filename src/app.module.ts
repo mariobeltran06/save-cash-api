@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { minutes, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
+import { CategoriesModule } from './categories/categories.module.js';
 import { EnvelopeFilter } from './common/envelope/envelope.filter.js';
 import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
@@ -25,6 +26,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     DatabaseModule,
     AuthModule,
     TransactionsModule,
+    CategoriesModule,
     HealthModule,
   ],
   providers: [

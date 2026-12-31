@@ -1,12 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { violates } from '../common/database-error.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
-import { Transaction } from './transaction.entity.js';
+import { Transaction, TRANSACTION_CATEGORY_KEY } from './transaction.entity.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
@@ -22,36 +27,46 @@ export class TransactionsService {
 
   async create(
     userId: string,
-    { type, amount, date, description }: CreateTransactionDto,
+    { type, amount, date, categoryId, description }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
-    await this.transactions.insert({
-      id,
-      userId,
-      type,
-      amount,
-      date,
-      description: description ?? null,
-    });
+    await this.transactions
+      .insert({
+        id,
+        userId,
+        type,
+        amount,
+        date,
+        categoryId: categoryId ?? null,
+        description: description ?? null,
+      })
+      .catch(rejectWrongCategory);
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     return this.get(userId, id);
   }
 
   list(
     userId: string,
-    { type, from, to, ...page }: ListTransactionsQueryDto,
+    { type, categoryId, from, to, ...page }: ListTransactionsQueryDto,
   ): Promise<Page<Transaction>> {
     const query = this.transactions
       .createQueryBuilder('transaction')
+      .leftJoinAndSelect('transaction.category', 'category')
       .where('transaction.userId = :userId', { userId });
     if (type) query.andWhere('transaction.type = :type', { type });
+    if (categoryId) {
+      query.andWhere('transaction.categoryId = :categoryId', { categoryId });
+    }
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
     return paginate(query, page, 'date');
   }
 
   async get(userId: string, id: string): Promise<Transaction> {
-    const transaction = await this.transactions.findOneBy({ id, userId });
+    const transaction = await this.transactions.findOne({
+      where: { id, userId },
+      relations: { category: true },
+    });
     if (!transaction) throw transactionNotFound();
     return transaction;
   }
@@ -59,12 +74,26 @@ export class TransactionsService {
   async update(
     userId: string,
     id: string,
-    { type, amount, date, description }: UpdateTransactionDto,
+    { type, amount, date, categoryId, description }: UpdateTransactionDto,
   ): Promise<Transaction> {
     // TypeORM leaves out the undefined ones.
-    const changes = { type, amount, date, description };
+    const changes = { type, amount, date, categoryId, description };
     if (Object.values(changes).some((value) => value !== undefined)) {
-      await this.transactions.update({ id, userId }, changes);
+      const query = this.transactions
+        .createQueryBuilder()
+        .update()
+        .set({
+          ...changes,
+          // A category is of one type, so another type leaves it behind.
+          ...(type !== undefined &&
+            categoryId === undefined && {
+              categoryId: () =>
+                'CASE WHEN "type" = :newType THEN "category_id" END',
+            }),
+        })
+        .where({ id, userId })
+        .setParameter('newType', type);
+      await query.execute().catch(rejectWrongCategory);
     }
     return this.get(userId, id);
   }
@@ -73,4 +102,13 @@ export class TransactionsService {
     const { affected } = await this.transactions.delete({ id, userId });
     if (!affected) throw transactionNotFound();
   }
+}
+
+function rejectWrongCategory(error: unknown): never {
+  if (violates(error, TRANSACTION_CATEGORY_KEY)) {
+    throw new BadRequestException('Category not found for this type', {
+      errorCode: 'INVALID_CATEGORY',
+    });
+  }
+  throw error;
 }

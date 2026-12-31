@@ -1,8 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+} from 'class-validator';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
-import { TransactionType } from '../transaction.entity.js';
+import { TransactionType } from '../transaction-type.js';
 
 /** Up to 10 digits and 2 decimals, like the column, and more than zero. */
 const AMOUNT = /^(?=.*[1-9])\d{1,10}(\.\d{1,2})?$/;
@@ -37,6 +44,18 @@ export class CreateTransactionDto {
   })
   @IsCalendarDate()
   date!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'El `id` de una de tus categorías, del mismo tipo que el movimiento. `null` lo deja sin categoría',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+  })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
 
   @ApiPropertyOptional({
     description:

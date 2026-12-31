@@ -35,13 +35,13 @@ npm run start:dev
 
 ## Gastos e ingresos
 
-| Ruta (`/api/v1`)           | Qué hace                                                             |
-| -------------------------- | -------------------------------------------------------------------- |
-| `POST /transactions`       | Registra un gasto o un ingreso                                       |
-| `GET /transactions`        | Lista los del usuario; filtros `type`, `from` y `to`, con paginación |
-| `GET /transactions/:id`    | Muestra uno                                                          |
-| `PATCH /transactions/:id`  | Cambia los campos enviados                                           |
-| `DELETE /transactions/:id` | Lo elimina para siempre                                              |
+| Ruta (`/api/v1`)           | Qué hace                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `POST /transactions`       | Registra un gasto o un ingreso                                                     |
+| `GET /transactions`        | Lista los del usuario; filtros `type`, `categoryId`, `from` y `to`, con paginación |
+| `GET /transactions/:id`    | Muestra uno                                                                        |
+| `PATCH /transactions/:id`  | Cambia los campos enviados                                                         |
+| `DELETE /transactions/:id` | Lo elimina para siempre                                                            |
 
 ```json
 {
@@ -56,6 +56,22 @@ npm run start:dev
 - `amount` es texto para no perder centavos. En la base es `numeric(12,2)`: haz las sumas en SQL, no con `number`.
 - `date` es el día que ve el usuario, sin hora ni zona horaria.
 - No se guarda la moneda: se supone una sola por usuario.
+- `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
+
+## Categorías
+
+| Ruta (`/api/v1`)         | Qué hace                                                  |
+| ------------------------ | --------------------------------------------------------- |
+| `POST /categories`       | Crea una, con `type` y `name`                             |
+| `GET /categories`        | Lista las del usuario por orden alfabético; filtro `type` |
+| `GET /categories/:id`    | Muestra una                                               |
+| `PATCH /categories/:id`  | Cambia el nombre                                          |
+| `DELETE /categories/:id` | La elimina; sus movimientos quedan sin categoría          |
+
+- Cada usuario tiene las suyas. Al registrarse recibe las de `src/categories/default-categories.ts`, y puede renombrarlas o eliminarlas.
+- Una categoría es de gastos o de ingresos, y no cambia de tipo. El nombre no se repite en el mismo tipo, sin importar las mayúsculas.
+- La llave foránea compara categoría, usuario y tipo, así que PostgreSQL rechaza una categoría ajena o de otro tipo (`INVALID_CATEGORY`).
+- Si cambias el `type` de un movimiento sin enviar `categoryId`, queda sin categoría.
 
 ## Formato de las respuestas
 

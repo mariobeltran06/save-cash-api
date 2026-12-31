@@ -1,6 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
+import { Category } from '../categories/category.entity.js';
+import { defaultCategories } from '../categories/default-categories.js';
 import { User } from './user.entity.js';
 
 const UNIQUE_VIOLATION = '23505';
@@ -30,9 +32,14 @@ export class UsersService {
       .getOne();
   }
 
+  /** Creates the user together with its first categories. */
   async create(user: NewUser): Promise<User> {
     try {
-      return await this.users.save(this.users.create(user));
+      return await this.users.manager.transaction(async (manager) => {
+        const created = await manager.save(manager.create(User, user));
+        await manager.insert(Category, defaultCategories(created.id));
+        return created;
+      });
     } catch (error) {
       // The unique constraint decides, so two simultaneous sign-ups can't both pass.
       if (
