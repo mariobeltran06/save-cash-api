@@ -6,8 +6,10 @@ import request, { Response } from 'supertest';
 import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
+import { CategoriesService } from '../src/categories/categories.service.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
+import { SummaryResponseDto } from '../src/transactions/dto/summary-response.dto.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { TransactionType } from '../src/transactions/transaction-type.js';
@@ -35,6 +37,7 @@ const descriptionsOf = ({ body }: Response) =>
 describe('Transactions (e2e)', () => {
   let app: INestApplication<App>;
   let ana: User;
+  let luis: User;
   let anaToken: string;
   let luisToken: string;
 
@@ -68,7 +71,7 @@ describe('Transactions (e2e)', () => {
     await app.init();
     await app.get(DataSource).getRepository(User).deleteAll();
     [ana, anaToken] = await signUp('ana');
-    [, luisToken] = await signUp('luis');
+    [luis, luisToken] = await signUp('luis');
   });
 
   afterEach(async () => {
@@ -180,6 +183,100 @@ describe('Transactions (e2e)', () => {
     }
   });
 
+  it('adds up a month and its expenses by category', async () => {
+    const service = app.get(TransactionsService);
+    const { Expense, Income } = TransactionType;
+    const categories = app.get(CategoriesService);
+    const food = await categories.create(ana.id, {
+      type: Expense,
+      name: 'Mercado',
+    });
+    const unused = await categories.create(ana.id, {
+      type: Expense,
+      name: 'Viajes',
+    });
+    const salary = await categories.create(ana.id, {
+      type: Income,
+      name: 'Sueldo',
+    });
+    const record = (
+      type: TransactionType,
+      amount: string,
+      date: string,
+      categoryId?: string,
+      userId = ana.id,
+    ) => service.create(userId, { type, amount, date, categoryId });
+    await record(Income, '100', '2028-02-01', salary.id);
+    await record(Income, '0.10', '2028-02-15');
+    // 0.1 + 0.2 isn't 0.3 in floating point.
+    await record(Expense, '0.10', '2028-02-01', food.id);
+    await record(Expense, '0.20', '2028-02-29', food.id);
+    await record(Expense, '150', '2028-02-10');
+    // Before the month, after it, or of someone else.
+    await record(Expense, '7', '2028-01-31', food.id);
+    await record(Income, '2.50', '2026-05-01', salary.id);
+    await record(Income, '6', '2026-05-01', undefined, luis.id);
+    await record(Income, '9', '2028-03-01', salary.id);
+    await record(Expense, '8', '2028-03-01', unused.id);
+    await record(Expense, '5', '2028-02-10', undefined, luis.id);
+
+    const summary = await send('get', '/summary?month=2028-02');
+    expect(summary.status).toBe(200);
+    expect((summary.body as SuccessEnvelope<SummaryResponseDto>).data).toEqual({
+      month: '2028-02',
+      previousBalance: '-4.50',
+      income: '100.10',
+      expense: '150.30',
+      balance: '-54.70',
+      expensesByCategory: [
+        { category: null, total: '150.00' },
+        { category: { id: food.id, name: 'Mercado' }, total: '0.30' },
+      ],
+    });
+  });
+
+  it('adds up months with only incomes or with nothing', async () => {
+    await app.get(TransactionsService).create(ana.id, {
+      type: TransactionType.Income,
+      amount: '5',
+      date: '2026-12-31',
+    });
+
+    expect(await send('get', '/summary?month=2026-12')).toMatchObject({
+      body: {
+        data: {
+          previousBalance: '0.00',
+          income: '5.00',
+          expense: '0.00',
+          balance: '5.00',
+          expensesByCategory: [],
+        },
+      },
+    });
+    expect(await send('get', '/summary?month=2027-02')).toMatchObject({
+      body: {
+        data: {
+          previousBalance: '5.00',
+          income: '0.00',
+          expense: '0.00',
+          balance: '5.00',
+          expensesByCategory: [],
+        },
+      },
+    });
+    expect(await send('get', '/summary?month=2026-11')).toMatchObject({
+      body: {
+        data: {
+          previousBalance: '0.00',
+          income: '0.00',
+          expense: '0.00',
+          balance: '0.00',
+          expensesByCategory: [],
+        },
+      },
+    });
+  });
+
   it('documents the errors it really answers', async () => {
     const docs = await request(app.getHttpServer()).get('/docs-json');
     const { paths } = docs.body as OpenAPIObject;
@@ -199,6 +296,8 @@ describe('Transactions (e2e)', () => {
         }),
       ],
       ['', 'post', 401, await send('post', '', GROCERIES, 'x')],
+      ['/summary', 'get', 400, await send('get', '/summary')],
+      ['/summary', 'get', 400, await send('get', '/summary?month=2026-13')],
       ['/{id}', 'get', 404, await send('get', unknown)],
       ['/{id}', 'get', 404, await send('get', '/not-a-uuid')],
       ['/{id}', 'patch', 400, await send('patch', unknown, wrong)],
