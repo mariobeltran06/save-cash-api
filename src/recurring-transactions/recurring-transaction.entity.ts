@@ -12,12 +12,18 @@ import {
 import { Category } from '../categories/category.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { SavingsAccount } from '../savings/savings-account.entity.js';
+import {
+  type Remittance,
+  REMITTANCE_ONLY_IN_INCOME,
+} from '../transactions/remittance.js';
 import { TransactionType } from '../transactions/transaction-type.js';
 import { User } from '../users/user.entity.js';
 import { RecurringFrequency } from './recurring-enums.js';
 
 export const RECURRING_CATEGORY_KEY = 'FK_recurring_transactions_category';
 export const RECURRING_CARD_KEY = 'FK_recurring_transactions_credit_card';
+export const RECURRING_REMITTANCE_CHECK =
+  'CHK_recurring_transactions_remittance';
 export const RECURRING_END_CHECK = 'CHK_recurring_transactions_end_date';
 
 /**
@@ -38,7 +44,8 @@ export const RECURRING_END_CHECK = 'CHK_recurring_transactions_end_date';
   'CHK_recurring_transactions_paused',
   'NOT ("is_paused" AND "next_date" IS NOT NULL)',
 )
-export class RecurringTransaction {
+@Check(RECURRING_REMITTANCE_CHECK, REMITTANCE_ONLY_IN_INCOME)
+export class RecurringTransaction implements Remittance {
   @PrimaryColumn({ type: 'uuid' })
   id!: string;
 
@@ -106,6 +113,31 @@ export class RecurringTransaction {
   @ManyToOne(() => SavingsAccount, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'account_id' })
   account!: SavingsAccount | null;
+
+  /** What is known of a remittance. All null if it isn't one. */
+  @Column({
+    name: 'remittance_sender',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  remittanceSender!: string | null;
+
+  @Column({
+    name: 'remittance_country',
+    type: 'varchar',
+    length: 2,
+    nullable: true,
+  })
+  remittanceCountry!: string | null;
+
+  @Column({
+    name: 'remittance_channel',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  remittanceChannel!: string | null;
 
   @Column({
     type: 'enum',

@@ -95,11 +95,12 @@ describe('Categories (e2e)', () => {
       'Negocio',
       'Otros',
       'Regalos',
+      'Remesas',
       'Salario',
     ]);
     expect(namesOf(first)).toEqual(['árbitro', 'Negocio']);
     expect(namesOf(next)).toEqual(['Otros', 'Regalos']);
-    expect(namesOf(all)).toHaveLength(14);
+    expect(namesOf(all)).toHaveLength(15);
   });
 
   it('creates, reads, renames and deletes a category', async () => {

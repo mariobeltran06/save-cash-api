@@ -11,6 +11,11 @@ import {
   BankAccountId,
   SavingsAccountId,
 } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  RemittanceChannel,
+  RemittanceCountry,
+  RemittanceSender,
+} from '../remittance.js';
 import { TransactionType } from '../transaction-type.js';
 
 export class CreateTransactionDto {
@@ -114,4 +119,13 @@ export class CreateTransactionDto {
   @IsOptional()
   @IsLine(200)
   description?: string | null;
+
+  @RemittanceSender()
+  remittanceSender?: string | null;
+
+  @RemittanceCountry()
+  remittanceCountry?: string | null;
+
+  @RemittanceChannel()
+  remittanceChannel?: string | null;
 }

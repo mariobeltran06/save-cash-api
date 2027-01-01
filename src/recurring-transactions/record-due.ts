@@ -83,6 +83,9 @@ async function record(
     paymentMethod:
       creditCardId === null ? PaymentMethod.Cash : PaymentMethod.CreditCard,
     description: name,
+    remittanceSender: plan.remittanceSender,
+    remittanceCountry: plan.remittanceCountry,
+    remittanceChannel: plan.remittanceChannel,
   });
   if (plan.accountId === null) return;
   const account = await manager.findOneBy(SavingsAccount, {

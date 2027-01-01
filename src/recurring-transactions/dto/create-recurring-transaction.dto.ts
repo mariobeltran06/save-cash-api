@@ -10,6 +10,11 @@ import {
   BankAccountId,
   SavingsAccountId,
 } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  RemittanceChannel,
+  RemittanceCountry,
+  RemittanceSender,
+} from '../../transactions/remittance.js';
 import { TransactionType } from '../../transactions/transaction-type.js';
 import { RecurringFrequency } from '../recurring-enums.js';
 
@@ -105,4 +110,13 @@ export class CreateRecurringTransactionDto {
     'El `id` de tu cuenta corriente o simplificada, si el gasto sale de ella o el ingreso llega a ella. El retiro o el depósito se registra solo en cada fecha. No va junto con `savingsAccountId` ni `creditCardId`',
   )
   bankAccountId?: string | null;
+
+  @RemittanceSender()
+  remittanceSender?: string | null;
+
+  @RemittanceCountry()
+  remittanceCountry?: string | null;
+
+  @RemittanceChannel()
+  remittanceChannel?: string | null;
 }

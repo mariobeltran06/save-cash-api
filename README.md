@@ -60,6 +60,7 @@ npm run start:dev
 - Un movimiento solo se puede corregir o eliminar durante los 3 meses siguientes a registrarlo (`created_at`, no `date`). Después responde `409 RECORD_LOCKED`.
 - `paymentMethod` es `cash` (efectivo, débito o transferencia, por defecto), `credit_card`, `cashback`, `points` o `miles`. Todos menos `cash` necesitan `creditCardId`.
 - Con `points` o `miles` es obligatorio `points`: cuántos se gastaron o se recibieron. `amount` es opcional (lo que valía, en dólares) y no entra en ningún total. Al sumar movimientos en SQL, filtra con `IS_MONEY`, de `src/transactions/payment-method.ts`.
+- Un ingreso puede llevar los datos de una remesa, todos opcionales: `remittanceSender` (quién la envió), `remittanceCountry` (código ISO 3166-1 de 2 letras, como `US`) y `remittanceChannel` (por qué medio). En un gasto responden `400 INVALID_REMITTANCE`, y se borran si el ingreso pasa a ser un gasto.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
 El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los totales son siempre los del mes completo. Responde así en `data`:
@@ -112,6 +113,7 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 ```
 
 - `frequency` es `daily`, `weekly`, `biweekly` (quincenal), `monthly` o `yearly`. `endDate` es opcional y se incluye. Puede llevar `creditCardId` (solo gastos), `savingsAccountId` (solo gastos) o `bankAccountId`.
+- Un ingreso fijo también puede llevar los datos de una remesa, y se copian a cada ingreso que registra.
 - En cada fecha se registra un movimiento normal, con `recurring_transaction_id`. Cambiar o eliminar el fijo no toca los ya registrados, y corregir uno de ellos no cambia los siguientes. Se listan con `GET /transactions?recurringTransactionId=…`.
 - No hay una tarea programada: `RecordDueInterceptor` llama a `recordDue()` antes de cada petición con sesión y registra todo lo pendiente hasta hoy, cada uno con su fecha. Así cualquier módulo, también los nuevos, ya ve los datos al día. Si los servicios se usan fuera de una petición, llama a `recordDue()` antes.
 - Nunca se registran fechas anteriores al día en que se creó o se reanudó.

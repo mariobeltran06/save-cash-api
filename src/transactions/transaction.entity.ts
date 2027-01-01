@@ -18,11 +18,13 @@ import { Pawn } from '../pawns/pawn.entity.js';
 import { RecurringTransaction } from '../recurring-transactions/recurring-transaction.entity.js';
 import { User } from '../users/user.entity.js';
 import { PaymentMethod } from './payment-method.js';
+import { type Remittance, REMITTANCE_ONLY_IN_INCOME } from './remittance.js';
 import { TransactionType } from './transaction-type.js';
 import { SavingsMovement } from '../savings/savings-movement.entity.js';
 
 export const TRANSACTION_CATEGORY_KEY = 'FK_transactions_category';
 export const TRANSACTION_AMOUNT_CHECK = 'CHK_transactions_amount_of_money';
+export const TRANSACTION_REMITTANCE_CHECK = 'CHK_transactions_remittance';
 export const TRANSACTION_CARD_KEY = 'FK_transactions_credit_card';
 
 /** Money that a user spent or received. */
@@ -45,7 +47,8 @@ export const TRANSACTION_CARD_KEY = 'FK_transactions_credit_card';
   'CHK_transactions_cash_without_card',
   `"payment_method" <> 'cash' OR "credit_card_id" IS NULL`,
 )
-export class Transaction {
+@Check(TRANSACTION_REMITTANCE_CHECK, REMITTANCE_ONLY_IN_INCOME)
+export class Transaction implements Remittance {
   /** UUID v7: it grows with time, so it orders the transactions of one day. */
   @PrimaryColumn({ type: 'uuid' })
   id!: string;
@@ -157,6 +160,31 @@ export class Transaction {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
+
+  /** What is known of a remittance. All null if it isn't one. */
+  @Column({
+    name: 'remittance_sender',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  remittanceSender!: string | null;
+
+  @Column({
+    name: 'remittance_country',
+    type: 'varchar',
+    length: 2,
+    nullable: true,
+  })
+  remittanceCountry!: string | null;
+
+  @Column({
+    name: 'remittance_channel',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  remittanceChannel!: string | null;
 
   /** The receipt. `Relation`, because the two entities import each other. */
   @OneToOne(() => Attachment, (attachment) => attachment.transaction)

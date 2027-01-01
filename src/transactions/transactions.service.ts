@@ -48,6 +48,7 @@ import {
   TRANSACTION_AMOUNT_CHECK,
   TRANSACTION_CARD_KEY,
   TRANSACTION_CATEGORY_KEY,
+  TRANSACTION_REMITTANCE_CHECK,
 } from './transaction.entity.js';
 import {
   IS_MONEY,
@@ -55,6 +56,7 @@ import {
   isReward,
   PaymentMethod,
 } from './payment-method.js';
+import { remittanceInExpense } from './remittance.js';
 import { TransactionType } from './transaction-type.js';
 import { uuidV7 } from './uuid-v7.js';
 
@@ -102,6 +104,9 @@ export class TransactionsService {
       points,
       creditCardId,
       description,
+      remittanceSender,
+      remittanceCountry,
+      remittanceChannel,
       savingsAccountId,
       bankAccountId,
     }: CreateTransactionDto,
@@ -124,6 +129,9 @@ export class TransactionsService {
             categoryId: categoryId ?? null,
             ...payment,
             description: description ?? null,
+            remittanceSender,
+            remittanceCountry,
+            remittanceChannel,
           })
           .catch(rejectWrongReference);
         await moveAccount(manager, id, { savingsAccountId, bankAccountId });
@@ -217,6 +225,9 @@ export class TransactionsService {
       points,
       creditCardId,
       description,
+      remittanceSender,
+      remittanceCountry,
+      remittanceChannel,
       savingsAccountId,
       bankAccountId,
     }: UpdateTransactionDto,
@@ -231,6 +242,9 @@ export class TransactionsService {
       points,
       creditCardId,
       description,
+      remittanceSender,
+      remittanceCountry,
+      remittanceChannel,
     };
     if (
       savingsAccountId !== undefined ||
@@ -248,6 +262,9 @@ export class TransactionsService {
           creditCardId,
           savingsAccountId,
           bankAccountId,
+          remittanceSender,
+          remittanceCountry,
+          remittanceChannel,
         };
         if (
           old.pawnId !== null &&
@@ -277,6 +294,12 @@ export class TransactionsService {
                 ...(type !== undefined &&
                   type !== old.type &&
                   categoryId === undefined && { categoryId: null }),
+                // And an expense has no remittance: what comes is rejected.
+                ...(type === TransactionType.Expense && {
+                  remittanceSender: remittanceSender ?? null,
+                  remittanceCountry: remittanceCountry ?? null,
+                  remittanceChannel: remittanceChannel ?? null,
+                }),
               },
             )
             .catch(rejectWrongReference);
@@ -717,6 +740,9 @@ function rejectWrongReference(error: unknown): never {
     throw new BadRequestException('Amount is required', {
       errorCode: 'AMOUNT_REQUIRED',
     });
+  }
+  if (violates(error, TRANSACTION_REMITTANCE_CHECK)) {
+    throw remittanceInExpense();
   }
   if (violates(error, TRANSACTION_CARD_KEY)) {
     throw new BadRequestException('Credit card not found', {

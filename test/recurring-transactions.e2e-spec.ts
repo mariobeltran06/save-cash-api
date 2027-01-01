@@ -153,6 +153,9 @@ describe('Recurring transactions (e2e)', () => {
       creditCard: null,
       savingsAccount: null,
       bankAccount: null,
+      remittanceSender: null,
+      remittanceCountry: null,
+      remittanceChannel: null,
       frequency: 'monthly',
       startDate: '2026-01-05',
       endDate: null,
@@ -272,6 +275,28 @@ describe('Recurring transactions (e2e)', () => {
     // What it recorded stays.
     await recurring.delete(ana.id, id);
     expect(await recorded()).toEqual(rows);
+  });
+
+  it('records each remittance with who sent it, as it was then', async () => {
+    const remittance = {
+      remittanceSender: 'Tía Rosa',
+      remittanceCountry: 'US',
+      remittanceChannel: 'Remitly',
+    };
+    const { id } = await recurring.create(ana.id, { ...SALARY, ...remittance });
+    await comeBackOn('2026-02-05');
+    const changed = await send('patch', `/${id}`, { remittanceChannel: null });
+    expect(dataOf(changed)).toMatchObject({
+      ...remittance,
+      remittanceChannel: null,
+    });
+    await comeBackOn('2026-03-05');
+
+    const { items } = await transactions.list(ana.id, { limit: 100 });
+    expect(items).toMatchObject([
+      { date: '2026-03-05', ...remittance, remittanceChannel: null },
+      { date: '2026-02-05', ...remittance },
+    ]);
   });
 
   it('moves the money of its account, the salary before the rent', async () => {
@@ -402,6 +427,7 @@ describe('Recurring transactions (e2e)', () => {
     const cases: [object, string][] = [
       [{ ...RENT, endDate: '2026-01-04' }, 'INVALID_END_DATE'],
       [{ ...RENT, categoryId: UNKNOWN }, 'INVALID_CATEGORY'],
+      [{ ...RENT, remittanceCountry: 'US' }, 'INVALID_REMITTANCE'],
       [{ ...RENT, creditCardId: UNKNOWN }, 'CREDIT_CARD_NOT_FOUND'],
       [{ ...SALARY, creditCardId: UNKNOWN }, 'INVALID_PAYMENT_METHOD'],
       [{ ...RENT, bankAccountId: savingsAccountId }, 'BANK_ACCOUNT_NOT_FOUND'],
