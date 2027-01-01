@@ -43,6 +43,9 @@ import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import {
+  CLOSED_ACCOUNT_WITH_MONEY,
+  INSUFFICIENT_FUNDS,
+  INVALID_BANK_ACCOUNT_PAYMENT,
   INVALID_SAVINGS_PAYMENT,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
@@ -144,7 +147,8 @@ export class TransactionsController {
 - Con \`credit_card\`, el gasto cuenta ese día y sube lo que debes en la tarjeta. Los intereses y comisiones que cobre el banco se registran igual.
 - Las recompensas que recibes se registran como un ingreso con \`cashback\`, \`points\` o \`miles\`, y un gasto pagado con ellas las descuenta. Con puntos o millas es obligatorio indicar cuántos en \`points\`, y \`amount\` es opcional. El cashback cuenta en el balance; los puntos y las millas no, porque no son dólares.
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
-- Si pagas un gasto desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si pagas un gasto desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
+- Si un ingreso llegó a una cuenta corriente o simplificada, como el sueldo, envía su \`id\` en \`bankAccountId\`: el depósito en la cuenta se registra solo.
 - Repetir la petición crea otro movimiento.`,
   })
   @ApiCreatedResponse({
@@ -163,6 +167,7 @@ export class TransactionsController {
     INVALID_POINTS,
     REWARDS_EXCEEDED,
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
     ...SAVINGS_PAYMENT_ERRORS,
   )
   async create(
@@ -205,6 +210,7 @@ export class TransactionsController {
 - Apartar dinero en una cuenta de ahorro no es un gasto, ni sacarlo un ingreso: van en \`savingsDeposits\`, que resta, y \`savingsWithdrawals\`, que suma. Así \`balance\` es lo disponible fuera de los ahorros; lo ahorrado está en \`GET /api/v1/savings-accounts/summary\`.
 - Un depósito a plazo cuenta igual: resta en \`savingsDeposits\` al abrirlo y suma en \`savingsWithdrawals\`, con sus intereses, al retirarlo. Lo que tienes en ellos está en \`GET /api/v1/term-deposits/summary\`.
 - Lo pagado desde una cuenta de ahorro resta como cualquier gasto o pago, y suma igual en \`savingsWithdrawals\`: no cambia lo disponible, porque ya se había restado al apartarlo.
+- Lo que tienes en cuentas corrientes y simplificadas es dinero disponible: está dentro de \`balance\`. Solo suman lo que ya tenías al registrarlas (\`initialBalances\`) y tus ingresos. Sus depósitos y retiros no cambian nada, porque el dinero solo pasa de tu mano al banco o al revés. Lo que hay en ellas está en \`GET /api/v1/bank-accounts/summary\`.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
@@ -258,6 +264,8 @@ Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categorí
 
 Si el gasto se pagó desde una cuenta de ahorro, el retiro cambia con él. Con \`"savingsAccountId": null\` se quita, y también si pasa a ser un ingreso o a pagarse con tarjeta.
 
+Igual con una cuenta corriente o simplificada y \`bankAccountId\`, pero si un gasto pasa a ser un ingreso, el retiro pasa a ser un depósito en la misma cuenta. Un ingreso que ya se gastó desde la cuenta no se puede bajar ni quitar de ella.
+
 Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.
 
 Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la categoría y la descripción.`,
@@ -276,11 +284,13 @@ Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la c
     AMOUNT_REQUIRED,
     REWARDS_EXCEEDED,
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
     ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiRecordLock(
-    'Se registró hace más de 3 meses, o es el ingreso de un empeño',
+    'Se registró hace más de 3 meses, es el ingreso de un empeño, o dejaría dinero en una cuenta cerrada',
     PAWN_INCOME,
+    CLOSED_ACCOUNT_WITH_MONEY,
   )
   @ApiTransactionNotFound()
   async update(
@@ -303,8 +313,8 @@ Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la c
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
   @ApiError(
     HttpStatus.BAD_REQUEST,
-    'Ya se gastó el cashback, los puntos o las millas de ese ingreso',
-    [REWARDS_EXCEEDED],
+    'Ya se gastó ese ingreso: el cashback, los puntos, las millas o el dinero de la cuenta a la que llegó',
+    [REWARDS_EXCEEDED, INSUFFICIENT_FUNDS],
   )
   @ApiRecordLock(
     'Se registró hace más de 3 meses, o es el ingreso de un empeño',

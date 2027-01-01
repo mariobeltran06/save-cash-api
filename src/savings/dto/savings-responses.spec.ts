@@ -1,6 +1,11 @@
 import { InterestPeriod } from '../../loans/loan-enums.js';
 import { SavingsAccount } from '../savings-account.entity.js';
-import { SavingsGoalStatus, SavingsPaidFor } from '../savings-enums.js';
+import {
+  AccountType,
+  SavingsGoalStatus,
+  SavingsMovementType,
+  SavingsPaidFor,
+} from '../savings-enums.js';
 import { SavingsGoal } from '../savings-goal.entity.js';
 import { SavingsMovement } from '../savings-movement.entity.js';
 import { PayingAccountDto } from './paid-from-savings.dto.js';
@@ -11,6 +16,7 @@ import { SavingsMovementResponseDto } from './savings-movement-response.dto.js';
 const accountOf = (change: Partial<SavingsAccount>): SavingsAccount =>
   Object.assign(new SavingsAccount(), {
     id: 'a',
+    type: AccountType.Savings,
     name: 'Emergencias',
     bank: { id: 'banco-agricola', name: 'Banco Agrícola' },
     interestRate: null,
@@ -34,6 +40,10 @@ it('says what the account has and what it earns', () => {
 it.each([
   [{}, null],
   [{ transactionId: 'x' }, SavingsPaidFor.Expense],
+  [
+    { transactionId: 'x', type: SavingsMovementType.Deposit },
+    SavingsPaidFor.Income,
+  ],
   [{ loanMovementId: 'x' }, SavingsPaidFor.Loan],
   [{ bankCreditPaymentId: 'x' }, SavingsPaidFor.BankCredit],
   [{ creditCardPaymentId: 'x' }, SavingsPaidFor.CreditCard],
@@ -57,15 +67,22 @@ it.each([
   });
 });
 
-it('names the account that paid, if there is one', () => {
-  const withdrawal = Object.assign(new SavingsMovement(), {
-    account: accountOf({}),
+it('names the account that paid, in the field of its kind', () => {
+  const movementOf = (type: AccountType) =>
+    Object.assign(new SavingsMovement(), { account: accountOf({ type }) });
+  const named = { id: 'a', name: 'Emergencias' };
+  expect(PayingAccountDto.from(movementOf(AccountType.Savings))).toEqual({
+    savingsAccount: named,
+    bankAccount: null,
   });
-  expect(PayingAccountDto.from(withdrawal)).toEqual({
-    id: 'a',
-    name: 'Emergencias',
+  expect(PayingAccountDto.from(movementOf(AccountType.Checking))).toEqual({
+    savingsAccount: null,
+    bankAccount: named,
   });
-  expect(PayingAccountDto.from(null)).toBeNull();
+  expect(PayingAccountDto.from(null)).toEqual({
+    savingsAccount: null,
+    bankAccount: null,
+  });
 });
 
 it.each([

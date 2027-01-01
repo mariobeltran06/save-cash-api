@@ -14,8 +14,8 @@ import { Page } from '../common/pagination/page.js';
 import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
-import { invalidSavingsPayment } from '../savings/savings-errors.js';
-import { payFromSavings } from '../savings/savings-ledger.js';
+import { invalidAccountPayment } from '../savings/savings-errors.js';
+import { payFromSavings, payingAccountOf } from '../savings/savings-ledger.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { cycleOn } from './card-cycle.js';
@@ -151,11 +151,12 @@ export class CreditCardsService {
       amount,
       date,
       description,
-      savingsAccountId,
+      ...choice
     }: CreateCardPaymentDto,
   ): Promise<CreditCardPayment> {
     const isCashback = paymentMethod === CardPaymentMethod.Cashback;
-    if (savingsAccountId && isCashback) throw invalidSavingsPayment();
+    const account = payingAccountOf(choice);
+    if (account && isCashback) throw invalidAccountPayment(account);
     const id = uuidV7();
     await this.cards.manager.transaction(async (manager) => {
       const card = await lockCard(manager, userId, cardId);
@@ -169,9 +170,9 @@ export class CreditCardsService {
         date,
         description: description ?? null,
       });
-      if (savingsAccountId) {
+      if (account) {
         const paid = { creditCardPaymentId: id };
-        await payFromSavings(manager, userId, savingsAccountId, paid, {
+        await payFromSavings(manager, userId, account, paid, {
           amount: paidAmount,
           date,
           description,

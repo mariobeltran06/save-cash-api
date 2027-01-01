@@ -6,7 +6,10 @@ import {
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
-import { SavingsAccountId } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  BankAccountId,
+  SavingsAccountId,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { LoanMovementType } from '../loan-enums.js';
 
 export class CreateLoanMovementDto {
@@ -52,6 +55,9 @@ export class CreateLoanMovementDto {
 
   @SavingsAccountId()
   savingsAccountId?: string | null;
+
+  @BankAccountId()
+  bankAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

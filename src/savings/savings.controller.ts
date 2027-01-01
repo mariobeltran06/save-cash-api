@@ -47,7 +47,8 @@ import {
   savingsAccountNotFound,
   savingsMovementNotFound,
 } from './savings-errors.js';
-import { SavingsService, type SavingsSums } from './savings.service.js';
+import type { SavingsSums } from './accounts.service.js';
+import { SavingsService } from './savings.service.js';
 
 /** An id that isn't a UUID can't exist either, so it's the same 404. */
 const AccountId = (): ParameterDecorator =>

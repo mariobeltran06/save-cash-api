@@ -6,4 +6,5 @@ export class LoanPayoffDto extends PickType(CreateLoanMovementDto, [
   'date',
   'description',
   'savingsAccountId',
+  'bankAccountId',
 ]) {}

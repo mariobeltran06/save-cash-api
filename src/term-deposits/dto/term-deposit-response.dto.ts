@@ -5,6 +5,7 @@ import { estimateMonthlyInterest } from '../../savings/savings-interest.js';
 import {
   PayingAccount,
   PayingAccountDto,
+  PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
 import {
   DepositTermUnit,
@@ -154,6 +155,9 @@ export class TermDepositResponseDto {
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
+  @PayingBankAccount()
+  bankAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'La cuenta de ahorro a la que llegó el dinero al retirarlo; `null` si no llegó a una',
@@ -161,6 +165,11 @@ export class TermDepositResponseDto {
     nullable: true,
   })
   payoutAccount!: PayingAccountDto | null;
+
+  @PayingBankAccount(
+    'La cuenta corriente o simplificada a la que llegó el dinero al retirarlo; `null` si no llegó a una',
+  )
+  payoutBankAccount!: PayingAccountDto | null;
 
   @ApiProperty({
     description:
@@ -204,6 +213,7 @@ export class TermDepositResponseDto {
 
   static from(deposit: TermDeposit, today: string): TermDepositResponseDto {
     const status = statusOn(deposit, today);
+    const payout = PayingAccountDto.from(deposit.payoutMovement);
     return {
       id: deposit.id,
       bank: { id: deposit.bank.id, name: deposit.bank.name },
@@ -234,8 +244,9 @@ export class TermDepositResponseDto {
       withdrawnDate: deposit.withdrawnOn,
       withdrawnAmount: deposit.withdrawnAmount,
       isPreexisting: deposit.isPreexisting,
-      savingsAccount: PayingAccountDto.from(deposit.savingsMovement),
-      payoutAccount: PayingAccountDto.from(deposit.payoutMovement),
+      ...PayingAccountDto.from(deposit.savingsMovement),
+      payoutAccount: payout.savingsAccount,
+      payoutBankAccount: payout.bankAccount,
       renewedFromId: deposit.renewedFromId,
       renewedToId: deposit.renewal?.id ?? null,
       description: deposit.description,

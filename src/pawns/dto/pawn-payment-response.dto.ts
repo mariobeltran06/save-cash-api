@@ -4,6 +4,7 @@ import { AttachmentResponseDto } from '../../attachments/dto/attachment-response
 import {
   PayingAccount,
   PayingAccountDto,
+  PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
 import { PawnPayment } from '../pawn-payment.entity.js';
 
@@ -45,6 +46,9 @@ export class PawnPaymentResponseDto {
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
+  @PayingBankAccount()
+  bankAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/pawns/{id}/payments/{paymentId}/attachment`',
@@ -77,7 +81,7 @@ export class PawnPaymentResponseDto {
       isRedemption,
       date,
       description,
-      savingsAccount: PayingAccountDto.from(savingsMovement),
+      ...PayingAccountDto.from(savingsMovement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

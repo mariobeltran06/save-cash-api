@@ -27,9 +27,15 @@ import {
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { forfeitLapsed } from '../pawns/forfeiture.js';
-import { invalidSavingsPayment } from '../savings/savings-errors.js';
-import { payFromSavings } from '../savings/savings-ledger.js';
-import { SavingsMovement } from '../savings/savings-movement.entity.js';
+import { invalidAccountPayment } from '../savings/savings-errors.js';
+import { SavingsMovementType } from '../savings/savings-enums.js';
+import {
+  accountAfter,
+  type AccountChoice,
+  payingAccountOf,
+  removeMovement,
+  setMovement,
+} from '../savings/savings-ledger.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
@@ -63,6 +69,7 @@ interface SummaryRow {
   expense: string;
   loansIn: string;
   loansOut: string;
+  initialBalances: string;
   savingsDeposits: string;
   savingsWithdrawals: string;
   balance: string;
@@ -93,6 +100,7 @@ export class TransactionsService {
       creditCardId,
       description,
       savingsAccountId,
+      bankAccountId,
     }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
@@ -115,7 +123,7 @@ export class TransactionsService {
             description: description ?? null,
           })
           .catch(rejectWrongReference);
-        await paySavings(manager, id, savingsAccountId);
+        await moveAccount(manager, id, { savingsAccountId, bankAccountId });
       }),
     );
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
@@ -197,6 +205,7 @@ export class TransactionsService {
       creditCardId,
       description,
       savingsAccountId,
+      bankAccountId,
     }: UpdateTransactionDto,
   ): Promise<Transaction> {
     // TypeORM leaves out the undefined ones.
@@ -212,6 +221,7 @@ export class TransactionsService {
     };
     if (
       savingsAccountId !== undefined ||
+      bankAccountId !== undefined ||
       Object.values(changes).some((value) => value !== undefined)
     ) {
       await this.transactions.manager.transaction(async (manager) => {
@@ -224,6 +234,7 @@ export class TransactionsService {
           points,
           creditCardId,
           savingsAccountId,
+          bankAccountId,
         };
         if (
           old.pawnId !== null &&
@@ -247,7 +258,7 @@ export class TransactionsService {
               },
             )
             .catch(rejectWrongReference);
-          await paySavings(manager, id, savingsAccountId);
+          await moveAccount(manager, id, { savingsAccountId, bankAccountId });
         });
       });
     }
@@ -259,6 +270,7 @@ export class TransactionsService {
       const old = await lockRecent(manager, userId, id);
       if (old.pawnId !== null) throw pawnIncome();
       await keepRewards(manager, userId, [old], async () => {
+        await removeMovement(manager, { transactionId: id });
         await manager.delete(Transaction, { id });
       });
     });
@@ -380,10 +392,13 @@ async function summarize(
          WHERE "date" < $2::date + INTERVAL '1 month'
        ), "savings_flows" AS (
          -- The interest stays in the account, so it counts when it's withdrawn.
-         SELECT "movement"."date", "movement"."amount", "type" = 'withdrawal' AS "received"
+         SELECT "movement"."date", "movement"."amount",
+                "movement"."type" = 'withdrawal' AS "received"
          FROM "savings_movements" "movement"
          JOIN "savings_accounts" "account" ON "account"."id" = "account_id"
-         WHERE "user_id" = $1 AND "type" <> 'interest'
+         -- In the other accounts the money is as available as in cash.
+         WHERE "user_id" = $1 AND "account"."type" = 'savings'
+           AND "movement"."type" <> 'interest'
            -- If the debt doesn't count, neither does the money that paid it.
            AND NOT EXISTS (
              SELECT FROM "loan_movements" "payment"
@@ -414,6 +429,14 @@ async function summarize(
                   FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "withdrawals"
          FROM "savings_flows"
          WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "initial_totals" AS (
+         SELECT COALESCE(SUM("initial_balance")
+                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("initial_balance")
+                  FILTER (WHERE "date" >= $2::date), 0.00) AS "month"
+         FROM "savings_accounts"
+         WHERE "user_id" = $1 AND "type" <> 'savings' AND "counts_initial_balance"
+           AND "date" < $2::date + INTERVAL '1 month'
        ), "previous" AS (
          SELECT COALESCE(
                   SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
@@ -433,15 +456,17 @@ async function summarize(
          GROUP BY "category_id"
        )
        SELECT "previous"."balance" + "loan_totals"."previous"
-                + "savings_totals"."previous" AS "previousBalance",
+                + "savings_totals"."previous" + "initial_totals"."previous" AS "previousBalance",
               COALESCE(SUM("received") OVER (), 0.00) AS "income",
               COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
               "loan_totals"."in" AS "loansIn",
               "loan_totals"."out" AS "loansOut",
+              "initial_totals"."month" AS "initialBalances",
               "savings_totals"."deposits" AS "savingsDeposits",
               "savings_totals"."withdrawals" AS "savingsWithdrawals",
               "previous"."balance" + "loan_totals"."previous"
-                + "savings_totals"."previous"
+                + "savings_totals"."previous" + "initial_totals"."previous"
+                + "initial_totals"."month"
                 + COALESCE(SUM("received") OVER (), 0.00)
                 - COALESCE(SUM("spent") OVER (), 0.00)
                 + "loan_totals"."in" - "loan_totals"."out"
@@ -452,6 +477,7 @@ async function summarize(
        FROM "previous"
        CROSS JOIN "loan_totals"
        CROSS JOIN "savings_totals"
+       CROSS JOIN "initial_totals"
        LEFT JOIN "groups" ON TRUE
        LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
        ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
@@ -470,6 +496,7 @@ async function summarize(
       expense,
       loansIn,
       loansOut,
+      initialBalances,
       savingsDeposits,
       savingsWithdrawals,
       balance,
@@ -482,6 +509,7 @@ async function summarize(
     expense,
     loansIn,
     loansOut,
+    initialBalances,
     savingsDeposits,
     savingsWithdrawals,
     balance,
@@ -502,37 +530,38 @@ async function summarize(
 }
 
 /**
- * After a change, makes the withdrawal of an expense match it. With an undefined
- * account it keeps the one that it had, if savings can still pay for it.
+ * After a change, makes the movement in the account match it: a withdrawal for
+ * an expense, or a deposit for an income. Without a new account it keeps the one
+ * that it had, if that one can still have it. Savings only pay expenses.
  */
-async function paySavings(
+async function moveAccount(
   manager: EntityManager,
   id: string,
-  accountId: string | null | undefined,
+  choice: AccountChoice,
 ): Promise<void> {
   const paid = { transactionId: id };
-  const payingId =
-    accountId === undefined
-      ? (await manager.findOneBy(SavingsMovement, paid))?.accountId
-      : accountId;
-  if (!payingId) {
-    await manager.delete(SavingsMovement, paid);
-    return;
-  }
+  const account = await accountAfter(manager, paid, choice);
+  if (!account) return removeMovement(manager, paid);
   const transaction = await manager.findOneByOrFail(Transaction, { id });
   const { userId, type, paymentMethod, amount, date, description } =
     transaction;
+  const isExpense = type === TransactionType.Expense;
   if (
-    type !== TransactionType.Expense ||
+    !(isExpense || account.isBank) ||
     paymentMethod !== PaymentMethod.Cash ||
     amount === null
   ) {
-    if (accountId) throw invalidSavingsPayment();
-    await manager.delete(SavingsMovement, paid);
-    return;
+    if (payingAccountOf(choice)) throw invalidAccountPayment(account);
+    return removeMovement(manager, paid);
   }
-  const withdrawal = { amount, date, description };
-  await payFromSavings(manager, userId, payingId, paid, withdrawal);
+  await setMovement(manager, userId, account, paid, {
+    type: isExpense
+      ? SavingsMovementType.Withdrawal
+      : SavingsMovementType.Deposit,
+    amount,
+    date,
+    description,
+  });
 }
 
 type Payment = Pick<Transaction, 'paymentMethod' | 'creditCardId' | 'points'>;

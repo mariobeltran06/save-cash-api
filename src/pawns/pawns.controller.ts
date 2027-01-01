@@ -231,7 +231,7 @@ export class PawnsController {
 - Sin \`amount\`, el pago es por lo que faltaba en \`date\`. Si la casa de empeño cobró otra cantidad, envíala.
 - Deja de contar en el balance por completo, como un préstamo cancelado.
 - También sirve si el empeño ya se había dado por perdido, por ejemplo si pagaste a tiempo y lo registras después de que venció: se quita el ingreso extra.
-- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Si te equivocas, usa \`POST /api/v1/pawns/{id}/reopen\`.`,
   })
   @ApiPawnId()
@@ -336,7 +336,7 @@ Si renovaste el empeño y ya venció aquí, envía la nueva \`dueDate\`. Es obli
 - No cambia la fecha límite: si pagaste para renovar, envía también la nueva \`dueDate\` en \`PATCH /api/v1/pawns/{id}\`.
 - Para pagar todo lo que falta, usa \`POST /api/v1/pawns/{id}/redeem\`.
 - Si ya se dio por perdido, todavía puedes registrar los pagos que hiciste antes.
-- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro pago.`,
   })
   @ApiPawnId()

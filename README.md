@@ -72,6 +72,7 @@ El resumen del mes suma en SQL y responde así:
   "expense": "320.75",
   "loansIn": "500.00",
   "loansOut": "50.00",
+  "initialBalances": "0.00",
   "savingsDeposits": "100.00",
   "savingsWithdrawals": "20.00",
   "balance": "1399.25",
@@ -85,8 +86,9 @@ El resumen del mes suma en SQL y responde así:
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
 - `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `initialBalances` es lo que ya había en las cuentas corrientes y simplificadas que empiezan ese mes, sin las que tienen `countsInitialBalance: false`.
 - `savingsDeposits` es lo que se apartó en cuentas de ahorro y depósitos a plazo y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
-- `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
+- `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
 
@@ -297,6 +299,37 @@ El resumen del mes suma en SQL y responde así:
 - Ese ingreso es una fila de `transactions` con `pawn_id`. Solo se pueden cambiar su categoría y su descripción; lo demás responde `409 PAWN_INCOME`.
 - Si el usuario pagó o renovó a tiempo pero lo registra después del vencimiento, `redeem` y `reopen` funcionan igual y quitan el ingreso.
 - Pasados 3 meses desde que se cerró (`closed_at`), no se puede corregir, reabrir ni eliminar.
+
+## Cuentas corrientes y simplificadas
+
+| Ruta (`/api/v1`)                                  | Qué hace                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------- |
+| `POST /bank-accounts`                             | Registra una cuenta corriente (`checking`) o simplificada (`simplified`)   |
+| `GET /bank-accounts`                              | Lista las del usuario; filtros `type`, `status` y `bankId`, con paginación |
+| `GET /bank-accounts/summary`                      | Lo que hay hoy: total y por banco                                          |
+| `GET /bank-accounts/:id`                          | Muestra una, con su saldo de hoy                                           |
+| `PATCH /bank-accounts/:id`                        | Cambia los campos enviados; con `"status": "closed"` se cierra             |
+| `DELETE /bank-accounts/:id`                       | La elimina para siempre, con sus movimientos                               |
+| `POST /bank-accounts/:id/movements`               | Registra un depósito o un retiro                                           |
+| `GET /bank-accounts/:id/movements`                | Los lista; filtro `type`, con paginación                                   |
+| `DELETE /bank-accounts/:id/movements/:movementId` | Elimina uno                                                                |
+
+```json
+{
+  "type": "checking",
+  "bankId": "banco-agricola",
+  "name": "Cuenta de la planilla",
+  "initialBalance": "350.00",
+  "date": "2026-01-05"
+}
+```
+
+- Son filas de `savings_accounts` con otro `type`, así que comparten con los ahorros los movimientos, los pagos, los comprobantes y el bloqueo a los 3 meses. Lo común está en `src/savings/accounts.service.ts` y `src/savings/savings-ledger.ts`. Ninguna aparece en las rutas del otro tipo: toda consulta de cuentas filtra con `ofKind()`.
+- Su dinero está disponible, así que sigue dentro del `balance` del mes. Un depósito o un retiro no lo cambia. Solo cuentan el saldo inicial (`initialBalances`) y lo que se registra en otros módulos: ingresos, gastos y pagos.
+- Con `"countsInitialBalance": false` el saldo inicial no suma. Sirve si ese dinero viene de ingresos ya registrados, para que no cuente dos veces.
+- Un ingreso o un gasto en efectivo, un pago de una deuda, y abrir o retirar un depósito a plazo pueden llevar `bankAccountId`, en vez de `savingsAccountId`. `setMovement()` registra el depósito o el retiro en la misma transacción.
+- Un ingreso cuyo dinero ya se gastó desde la cuenta no se puede bajar ni eliminar (`INSUFFICIENT_FUNDS`).
+- No manejan sobregiro ni tasa de interés: lo que pague el banco es un ingreso con `bankAccountId`. Tampoco se revisan los límites de las simplificadas, que fija el Banco Central de Reserva.
 
 ## Ahorros
 

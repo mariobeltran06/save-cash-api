@@ -7,6 +7,7 @@ import { TransactionType } from '../transaction-type.js';
 import {
   PayingAccount,
   PayingAccountDto,
+  PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
 import { Transaction } from '../transaction.entity.js';
 
@@ -96,6 +97,11 @@ export class TransactionResponseDto {
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
+  @PayingBankAccount(
+    'La cuenta corriente o simplificada de la que salió el gasto o a la que llegó el ingreso; `null` si no hay una',
+  )
+  bankAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/transactions/{id}/attachment`',
@@ -147,7 +153,7 @@ export class TransactionResponseDto {
       },
       pawnId,
       description,
-      savingsAccount: PayingAccountDto.from(savingsMovement),
+      ...PayingAccountDto.from(savingsMovement),
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,
       updatedAt,

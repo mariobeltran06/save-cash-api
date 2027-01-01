@@ -13,7 +13,7 @@ import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { today } from '../common/today.js';
-import { payFromSavings } from '../savings/savings-ledger.js';
+import { payFromSavings, payingAccountOf } from '../savings/savings-ledger.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import {
@@ -155,7 +155,7 @@ export class PawnsService {
   async addPayment(
     userId: string,
     pawnId: string,
-    { amount, date, description, savingsAccountId }: CreatePawnPaymentDto,
+    { amount, date, description, ...choice }: CreatePawnPaymentDto,
   ): Promise<PawnPayment> {
     const id = uuidV7();
     await this.change(userId, pawnId, async (manager, { status }) => {
@@ -168,10 +168,11 @@ export class PawnsService {
         description: description ?? null,
       });
       await checkPayments(manager, pawnId);
-      if (savingsAccountId) {
+      const account = payingAccountOf(choice);
+      if (account) {
         const payment = { amount, date, description };
         const paid = { pawnPaymentId: id };
-        await payFromSavings(manager, userId, savingsAccountId, paid, payment);
+        await payFromSavings(manager, userId, account, paid, payment);
       }
     });
     return this.payments.findOneOrFail({
@@ -215,7 +216,7 @@ export class PawnsService {
   async redeem(
     userId: string,
     id: string,
-    { date, amount, description, savingsAccountId }: RedeemPawnDto,
+    { date, amount, description, ...choice }: RedeemPawnDto,
   ): Promise<PawnWithPayments> {
     await this.change(userId, id, async (manager, pawn) => {
       if (pawn.status === PawnStatus.Redeemed) throw pawnClosed();
@@ -237,9 +238,10 @@ export class PawnsService {
         pawnId: id,
         isRedemption: true,
       });
-      if (savingsAccountId) {
+      const account = payingAccountOf(choice);
+      if (account) {
         const paid = { pawnPaymentId: paymentId };
-        await payFromSavings(manager, userId, savingsAccountId, paid, payment);
+        await payFromSavings(manager, userId, account, paid, payment);
       }
       await manager.update(
         Pawn,

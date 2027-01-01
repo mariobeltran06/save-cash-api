@@ -4,8 +4,29 @@ import * as errors from './savings-errors.js';
 it.each([
   [errors.movementBeforeAccount, 400, errors.MOVEMENT_BEFORE_ACCOUNT],
   [errors.insufficientSavings, 400, errors.INSUFFICIENT_SAVINGS],
-  [errors.payingAccountNotFound, 400, errors.SAVINGS_PAYMENT_ERRORS[0]],
-  [errors.invalidSavingsPayment, 400, errors.INVALID_SAVINGS_PAYMENT],
+  [errors.insufficientFunds, 400, errors.INSUFFICIENT_FUNDS],
+  [errors.twoAccounts, 400, errors.TWO_ACCOUNTS],
+  [
+    () => errors.payingAccountNotFound({ isBank: false }),
+    400,
+    errors.SAVINGS_ACCOUNT_NOT_FOUND,
+  ],
+  [
+    () => errors.payingAccountNotFound({ isBank: true }),
+    400,
+    errors.BANK_ACCOUNT_NOT_FOUND,
+  ],
+  [
+    () => errors.invalidAccountPayment({ isBank: false }),
+    400,
+    errors.INVALID_SAVINGS_PAYMENT,
+  ],
+  [
+    () => errors.invalidAccountPayment({ isBank: true }),
+    400,
+    errors.INVALID_BANK_ACCOUNT_PAYMENT,
+  ],
+  [errors.bankAccountNotFound, 404, { message: 'Bank account not found' }],
   [errors.closedAccountWithMoney, 409, errors.CLOSED_ACCOUNT_WITH_MONEY],
   [errors.closedSavingsAccount, 409, errors.CLOSED_SAVINGS_ACCOUNT],
   [errors.targetDatePast, 400, errors.TARGET_DATE_PAST],
@@ -20,5 +41,5 @@ it.each([
 ])('%o answers what Swagger shows', (create, status, documented) => {
   const error: HttpException = create();
   expect(error.getStatus()).toBe(status);
-  expect(error.message).toBe(documented?.message);
+  expect(error.message).toBe(documented.message);
 });

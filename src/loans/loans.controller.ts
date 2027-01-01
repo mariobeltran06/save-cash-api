@@ -31,6 +31,7 @@ import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { today } from '../common/today.js';
 import {
+  INVALID_BANK_ACCOUNT_PAYMENT,
   INVALID_SAVINGS_PAYMENT,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
@@ -228,6 +229,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       ...LOAN_BELOW_PAID,
     },
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
   )
   @ApiRecordLock(
     'El préstamo está cancelado y tiene pagos registrados hace más de 3 meses',
@@ -271,7 +273,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
 - Para cancelar toda la deuda, usa \`POST /api/v1/loans/{id}/payoff\`.
 - El interés del mes se cobra antes que los movimientos de ese mismo día.
 - Si se presta más en un préstamo ya pagado, vuelve a \`pending\`.
-- Si pagas lo que debes desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si pagas lo que debes desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro movimiento.`,
   })
   @ApiLoanId()
@@ -297,6 +299,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       code: 'INVALID_PRINCIPAL_AMOUNT',
     },
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
     ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiLoanNotFound()
@@ -336,6 +339,7 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
       code: 'PAYMENT_EXCEEDS_LOAN',
     },
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
     ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiLoanNotFound()

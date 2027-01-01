@@ -100,6 +100,25 @@ El interés es mensual y opcional. Cada mes que empieza se cobra completo, sobre
 Con \`affectsBalance: false\` el empeño no cuenta nunca en el balance, ni crea el ingreso extra. Pasados 3 meses desde que se recuperó o se dio por perdido, ya no se puede corregir ni eliminar.
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'bank-accounts': `**Cuentas corrientes y simplificadas.** Registra las cuentas que usas para recibir y gastar dinero, con su saldo en cada banco. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+A diferencia de los ahorros, este dinero sigue disponible: está dentro del balance del mes. Cada dólar cuenta una sola vez, cuando entra como ingreso o como saldo inicial, y cuando se gasta.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Ya tenías dinero en la cuenta | \`initialBalance\` | Suma en \`initialBalances\`. Con \`countsInitialBalance: false\` no, si viene de ingresos que ya registraste |
+| Te depositaron el sueldo | Un ingreso en \`/transactions\` con \`bankAccountId\` | Cuenta como ingreso. El depósito se registra solo |
+| Pagaste un gasto o una deuda desde la cuenta | El gasto o el pago, con \`bankAccountId\` | Resta como cualquier gasto o pago. El retiro se registra solo |
+| El banco te cobró una comisión | Un gasto con \`bankAccountId\` | Cuenta como gasto |
+| El banco te pagó intereses | Un ingreso con \`bankAccountId\` | Cuenta como ingreso |
+| Metiste o sacaste efectivo | Un movimiento \`deposit\` o \`withdrawal\` | No cambia |
+| Te llegó dinero de un préstamo o de alguien que te debía | El préstamo, el crédito o el pago en su módulo, y un \`deposit\` | Cuenta en \`loansIn\`; el depósito no cambia nada |
+| Pasaste dinero a una cuenta de ahorro | Un \`withdrawal\` en esta y un \`deposit\` en la de ahorro | Resta en \`savingsDeposits\` |
+| Abriste o retiraste un depósito a plazo | El depósito a plazo, con \`bankAccountId\` | Resta al abrirlo y suma al retirarlo |
+
+El saldo no puede quedar en menos de cero ningún día: el sobregiro no está incluido. Los límites de saldo y de movimientos de las cuentas simplificadas los fija el Banco Central de Reserva y los controla tu banco; aquí no se revisan.
+
+El número completo de la cuenta no se guarda nunca. Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   'savings-accounts': `**Ahorros.** Registra las cuentas que tienes en cada banco, lo que apartas, lo que sacas y los intereses que te pagan. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 | Qué pasó | Cómo se registra | En el balance del mes |
@@ -223,14 +242,18 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_PAWN_PAYMENT_DATE\` | Un pago es anterior al empeño o posterior a su fecha límite |
 | 400 | \`PAYMENT_COVERS_PAWN\` | Los pagos cubren todo lo que se debía: eso es recuperar el artículo |
 | 400 | \`INVALID_CLOSING_DATE\` | El empeño no se puede cerrar en esa fecha |
-| 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta de ahorro |
+| 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta |
 | 400 | \`TARGET_DATE_PAST\` | La fecha de la meta de ahorro ya pasó |
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
 | 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro de la que sale o a la que llega el dinero no existe, está cerrada o es de otro usuario |
+| 400 | \`BANK_ACCOUNT_NOT_FOUND\` | La cuenta corriente o simplificada no existe, está cerrada o es de otro usuario |
+| 400 | \`INSUFFICIENT_FUNDS\` | La cuenta corriente o simplificada quedaría con menos de cero algún día |
+| 400 | \`INVALID_BANK_ACCOUNT_PAYMENT\` | Una cuenta corriente o simplificada solo recibe ingresos en efectivo, y paga gastos en efectivo y lo que debes |
+| 400 | \`TWO_ACCOUNTS\` | Enviaste \`savingsAccountId\` y \`bankAccountId\` a la vez |
 | 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |
 | 400 | \`INVALID_WITHDRAWAL_DATE\` | El retiro es anterior al depósito a plazo o posterior a hoy |
 | 400 | \`WITHDRAWN_AMOUNT_REQUIRED\` | El depósito a plazo se retiró antes de vencer: hay que indicar cuánto entregó el banco |
-| 400 | \`INVALID_DEPOSIT_SOURCE\` | El depósito a plazo ya lo tenías o es una renovación: no sale de una cuenta de ahorro |
+| 400 | \`INVALID_DEPOSIT_SOURCE\` | El depósito a plazo ya lo tenías o es una renovación: no sale de una cuenta |
 | 400 | \`RENEWAL_TOO_LARGE\` | El depósito a plazo renovado, con sus intereses, pasa de 10 dígitos |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |

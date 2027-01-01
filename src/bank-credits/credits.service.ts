@@ -15,7 +15,7 @@ import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { LoanStatus } from '../loans/loan-enums.js';
-import { payFromSavings } from '../savings/savings-ledger.js';
+import { payFromSavings, payingAccountOf } from '../savings/savings-ledger.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { BankCreditPayment } from './bank-credit-payment.entity.js';
 import {
@@ -178,12 +178,7 @@ export abstract class CreditsService {
   async payOff(
     userId: string,
     creditId: string,
-    {
-      date,
-      description,
-      savingsAccountId,
-      insuranceAmount = '0',
-    }: CreditPayoffDto,
+    { date, insuranceAmount = '0', ...payment }: CreditPayoffDto,
   ): Promise<BankCreditPayment> {
     const id = uuidV7();
     await this.change(
@@ -211,8 +206,7 @@ export abstract class CreditsService {
           amount: fromCents(amount),
           insuranceAmount,
           date,
-          description,
-          savingsAccountId,
+          ...payment,
         });
       },
     );
@@ -384,11 +378,12 @@ async function insertPayment(
     date: body.date,
     description: body.description ?? null,
   });
-  if (body.savingsAccountId) {
+  const account = payingAccountOf(body);
+  if (account) {
     await payFromSavings(
       manager,
       credit.userId,
-      body.savingsAccountId,
+      account,
       { bankCreditPaymentId: id },
       body,
     );

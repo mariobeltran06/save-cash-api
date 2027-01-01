@@ -32,7 +32,7 @@ import { today } from '../common/today.js';
 import {
   INSUFFICIENT_SAVINGS,
   MOVEMENT_BEFORE_ACCOUNT,
-  SAVINGS_ACCOUNT_NOT_FOUND,
+  ACCOUNT_CHOICE_ERRORS,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
@@ -96,8 +96,8 @@ const BROKEN_RULES = [
   INVALID_TERM,
   {
     summary:
-      'Lleva `savingsAccountId`, pero ya lo tenías o viene de una renovación',
-    message: 'This deposit was not opened from savings',
+      'Lleva `savingsAccountId` o `bankAccountId`, pero ya lo tenías o viene de una renovación',
+    message: 'This deposit was not opened from an account',
     code: 'INVALID_DEPOSIT_SOURCE',
   },
   ...SAVINGS_PAYMENT_ERRORS,
@@ -143,7 +143,7 @@ export class TermDepositsController {
 - El banco se elige en \`GET /api/v1/banks\`. Puedes tener varios en el mismo.
 - \`dueDate\` se calcula con \`date\` y el plazo. Si es en meses o años y el mes no tiene ese día, vence el último.
 - Lo depositado resta del balance del mes en \`savingsDeposits\`, pero no es un gasto. Si ya lo tenías antes de usar la app, envía \`"isPreexisting": true\` y no resta.
-- Si el dinero salió de una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el retiro se registra solo y suma lo mismo que resta el depósito, así que el balance no cambia.
+- Si el dinero salió de una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el retiro se registra solo y suma lo mismo que resta el depósito, así que el balance no cambia. Si salió de una corriente o simplificada, usa \`bankAccountId\`: el retiro también se registra solo, y el depósito resta del balance, porque ese dinero estaba disponible.
 - Repetir la petición registra otro depósito.`,
   })
   @ApiCreatedResponse({
@@ -213,7 +213,7 @@ export class TermDepositsController {
   @ApiOperation({
     summary: 'Corregir un depósito a plazo',
     description:
-      'Cambia solo los campos que envíes y recalcula el vencimiento y los intereses. Solo se puede durante los 3 meses siguientes a registrarlo, y si no lo has retirado. Si salió de una cuenta de ahorro, el retiro cambia con él; con `"savingsAccountId": null` se quita. Para renovarlo usa `POST /api/v1/term-deposits/{id}/renew`.',
+      'Cambia solo los campos que envíes y recalcula el vencimiento y los intereses. Solo se puede durante los 3 meses siguientes a registrarlo, y si no lo has retirado. Si salió de una cuenta de ahorro, el retiro cambia con él; con `"savingsAccountId": null` se quita (o `"bankAccountId": null`, si era corriente o simplificada). Para renovarlo usa `POST /api/v1/term-deposits/{id}/renew`.',
   })
   @ApiDepositId()
   @ApiOkResponse({
@@ -263,7 +263,7 @@ export class TermDepositsController {
 
 - Lo recibido suma al balance de ese mes en \`savingsWithdrawals\`, con los intereses, pero no es un ingreso.
 - Sin \`amount\` se usa \`maturityAmount\`. Envíalo si el banco te entregó otra cantidad, y siempre que lo retires antes de \`dueDate\`.
-- Si el dinero llegó a una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el depósito en la cuenta se registra solo y el balance no cambia. Puede ser una cuenta distinta de la que salió.
+- Si el dinero llegó a una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el depósito en la cuenta se registra solo y el balance no cambia. Puede ser una cuenta distinta de la que salió. Si llegó a una corriente o simplificada, usa \`bankAccountId\`: suma al balance, porque queda disponible.
 - Si lo renovaste, usa \`POST /api/v1/term-deposits/{id}/renew\`.`,
   })
   @ApiDepositId()
@@ -274,7 +274,7 @@ export class TermDepositsController {
   @ApiInvalidBody(
     [DATE_DETAIL],
     ...WITHDRAWAL_ERRORS,
-    SAVINGS_ACCOUNT_NOT_FOUND,
+    ...ACCOUNT_CHOICE_ERRORS,
     MOVEMENT_BEFORE_ACCOUNT,
   )
   @ApiError(HttpStatus.CONFLICT, 'El depósito ya se retiró', [

@@ -6,7 +6,10 @@ import {
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
-import { SavingsAccountId } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  BankAccountId,
+  SavingsAccountId,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { CardPaymentMethod, CardPaymentType } from '../card-enums.js';
 
 export class CreateCardPaymentDto {
@@ -54,6 +57,9 @@ export class CreateCardPaymentDto {
 
   @SavingsAccountId()
   savingsAccountId?: string | null;
+
+  @BankAccountId()
+  bankAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

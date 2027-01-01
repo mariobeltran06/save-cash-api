@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { PayingAccount } from './savings-ledger.js';
 import type { ErrorExample } from '../common/openapi/api-error.decorator.js';
 
 /** An error, and how Swagger shows it. */
@@ -13,7 +14,7 @@ const describe = (summary: string, message: string, code: string) => ({
 });
 
 export const MOVEMENT_BEFORE_ACCOUNT = describe(
-  'El movimiento es anterior al `date` de la cuenta de ahorro',
+  'El movimiento es anterior al `date` de la cuenta',
   'A movement is before the account',
   'MOVEMENT_BEFORE_ACCOUNT',
 );
@@ -22,13 +23,18 @@ export const INSUFFICIENT_SAVINGS = describe(
   'The account would not have enough money',
   'INSUFFICIENT_SAVINGS',
 );
+export const INSUFFICIENT_FUNDS = describe(
+  'La cuenta corriente o simplificada quedaría con menos de cero algún día',
+  'The bank account would not have enough money',
+  'INSUFFICIENT_FUNDS',
+);
 export const CLOSED_ACCOUNT_WITH_MONEY = describe(
   'La cuenta está o quedaría cerrada, pero con dinero',
   'A closed account cannot have money',
   'CLOSED_ACCOUNT_WITH_MONEY',
 );
 export const PAYMENT_WITHDRAWAL = describe(
-  'El movimiento es de un gasto, de un pago o de un depósito a plazo',
+  'El movimiento es de un gasto, un ingreso, un pago o un depósito a plazo',
   'This movement changes only with its payment or term deposit',
   'PAYMENT_WITHDRAWAL',
 );
@@ -52,12 +58,34 @@ export const INVALID_SAVINGS_PAYMENT = describe(
   'Savings only pay for cash expenses and what the user owes',
   'INVALID_SAVINGS_PAYMENT',
 );
+export const BANK_ACCOUNT_NOT_FOUND = describe(
+  'La cuenta corriente o simplificada no existe, está cerrada o es de otro usuario',
+  'Active bank account not found',
+  'BANK_ACCOUNT_NOT_FOUND',
+);
+export const INVALID_BANK_ACCOUNT_PAYMENT = describe(
+  'Lleva `bankAccountId`, pero no es dinero que recibes o pagas en efectivo',
+  'Bank accounts only take cash incomes, and pay cash expenses and debts',
+  'INVALID_BANK_ACCOUNT_PAYMENT',
+);
+export const TWO_ACCOUNTS = describe(
+  'Lleva `savingsAccountId` y `bankAccountId` a la vez',
+  'Send a savings account or a bank account, not both',
+  'TWO_ACCOUNTS',
+);
 
-/** What can go wrong in every route that pays from an account. */
-export const SAVINGS_PAYMENT_ERRORS: ErrorExample[] = [
+/** What can go wrong in every route that says which account the money is in. */
+export const ACCOUNT_CHOICE_ERRORS: ErrorExample[] = [
   SAVINGS_ACCOUNT_NOT_FOUND,
+  BANK_ACCOUNT_NOT_FOUND,
+  TWO_ACCOUNTS,
   MOVEMENT_BEFORE_ACCOUNT,
+];
+/** The same, when it pays from it. */
+export const SAVINGS_PAYMENT_ERRORS: ErrorExample[] = [
+  ...ACCOUNT_CHOICE_ERRORS,
   INSUFFICIENT_SAVINGS,
+  INSUFFICIENT_FUNDS,
 ];
 
 type Described = ReturnType<typeof describe>;
@@ -68,9 +96,16 @@ const conflict = ({ message, code }: Described) =>
 
 export const movementBeforeAccount = () => badRequest(MOVEMENT_BEFORE_ACCOUNT);
 export const insufficientSavings = () => badRequest(INSUFFICIENT_SAVINGS);
-export const payingAccountNotFound = () =>
-  badRequest(SAVINGS_ACCOUNT_NOT_FOUND);
-export const invalidSavingsPayment = () => badRequest(INVALID_SAVINGS_PAYMENT);
+export const insufficientFunds = () => badRequest(INSUFFICIENT_FUNDS);
+export const payingAccountNotFound = ({
+  isBank,
+}: Pick<PayingAccount, 'isBank'>) =>
+  badRequest(isBank ? BANK_ACCOUNT_NOT_FOUND : SAVINGS_ACCOUNT_NOT_FOUND);
+export const invalidAccountPayment = ({
+  isBank,
+}: Pick<PayingAccount, 'isBank'>) =>
+  badRequest(isBank ? INVALID_BANK_ACCOUNT_PAYMENT : INVALID_SAVINGS_PAYMENT);
+export const twoAccounts = () => badRequest(TWO_ACCOUNTS);
 export const closedAccountWithMoney = () => conflict(CLOSED_ACCOUNT_WITH_MONEY);
 export const closedSavingsAccount = () => conflict(CLOSED_SAVINGS_ACCOUNT);
 export const targetDatePast = () => badRequest(TARGET_DATE_PAST);
@@ -78,6 +113,8 @@ export const paymentWithdrawal = () => conflict(PAYMENT_WITHDRAWAL);
 
 export const savingsAccountNotFound = (): NotFoundException =>
   new NotFoundException('Savings account not found');
+export const bankAccountNotFound = (): NotFoundException =>
+  new NotFoundException('Bank account not found');
 export const savingsMovementNotFound = (): NotFoundException =>
   new NotFoundException('Movement not found');
 export const savingsGoalNotFound = (): NotFoundException =>
