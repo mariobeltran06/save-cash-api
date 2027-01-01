@@ -12,7 +12,11 @@ import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { today } from '../common/today.js';
-import { payFromSavings } from '../savings/savings-ledger.js';
+import {
+  payFromSavings,
+  payIntoSavings,
+  undoPayIntoSavings,
+} from '../savings/savings-ledger.js';
 import { SavingsMovement } from '../savings/savings-movement.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { DepositTermUnit, TermDepositStatus } from './deposit-enums.js';
@@ -76,6 +80,8 @@ export class TermDepositsService {
       .leftJoinAndSelect('deposit.renewal', 'renewal')
       .leftJoinAndSelect('deposit.savingsMovement', 'savings')
       .leftJoinAndSelect('savings.account', 'account')
+      .leftJoinAndSelect('deposit.payoutMovement', 'payout')
+      .leftJoinAndSelect('payout.account', 'payoutAccount')
       .where('deposit.userId = :userId', { userId });
     if (bankId) query.andWhere('deposit.bankId = :bankId', { bankId });
     if (status) query.andWhere(STATUS_FILTERS[status], { today: today() });
@@ -89,6 +95,7 @@ export class TermDepositsService {
         bank: true,
         renewal: true,
         savingsMovement: { account: true },
+        payoutMovement: { account: true },
       },
     });
     if (!deposit) throw termDepositNotFound();
@@ -137,7 +144,9 @@ export class TermDepositsService {
       const { renewedFromId } = await lockOwn(manager, userId, id);
       await checkNotRenewed(manager, id);
       await checkRecent(manager, id);
-      await manager.delete(TermDeposit, { id });
+      await undoPayIntoSavings(manager, userId, id, async () => {
+        await manager.delete(TermDeposit, { id });
+      });
       if (renewedFromId !== null) {
         await manager.update(TermDeposit, { id: renewedFromId }, IN_BANK);
       }
@@ -148,11 +157,18 @@ export class TermDepositsService {
   async withdraw(
     userId: string,
     id: string,
-    { date, amount }: WithdrawTermDepositDto,
+    { date, amount, savingsAccountId }: WithdrawTermDepositDto,
   ): Promise<TermDeposit> {
     await this.deposits.manager.transaction(async (manager) => {
       const deposit = await lockOwn(manager, userId, id);
-      await takeOut(manager, deposit, date, amount);
+      const received = await takeOut(manager, deposit, date, amount);
+      if (savingsAccountId) {
+        await payIntoSavings(manager, userId, savingsAccountId, id, {
+          amount: received,
+          date,
+          description: deposit.description,
+        });
+      }
     });
     return this.get(userId, id);
   }
@@ -203,12 +219,14 @@ export class TermDepositsService {
       const deposit = await lockOwn(manager, userId, id);
       if (deposit.withdrawnOn === null) throw depositNotWithdrawn();
       await checkNotRenewed(manager, id);
-      const { affected } = await manager.update(
-        TermDeposit,
-        { id, withdrawnAt: isRecent() },
-        IN_BANK,
-      );
-      if (!affected) throw recordLocked();
+      await undoPayIntoSavings(manager, userId, id, async () => {
+        const { affected } = await manager.update(
+          TermDeposit,
+          { id, withdrawnAt: isRecent() },
+          IN_BANK,
+        );
+        if (!affected) throw recordLocked();
+      });
     });
     return this.get(userId, id);
   }

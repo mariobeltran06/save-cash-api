@@ -10,6 +10,7 @@ import {
   SuccessEnvelope,
 } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
+import { SavingsMovementType } from '../src/savings/savings-enums.js';
 import { SavingsService } from '../src/savings/savings.service.js';
 import {
   DepositTermUnit,
@@ -299,6 +300,74 @@ describe('Term deposits (e2e)', () => {
     expect(await left()).toBe('0.00');
     await send('delete', `/${again.id}`);
     expect(await left()).toBe('1500.00');
+  });
+
+  it('withdraws into a savings account in a single record', async () => {
+    const savings = app.get(SavingsService);
+    const open = async (date: string) =>
+      (
+        await savings.create(ana.id, {
+          bankId: 'banco-agricola',
+          name: 'Emergencias',
+          initialBalance: '1000',
+          date,
+        })
+      ).id;
+    const account = await open('2026-01-01');
+    const late = await open('2026-07-10');
+    const left = async () => {
+      const sums = await savings.sumsOf(
+        [await savings.get(ana.id, account)],
+        '2026-07-10',
+      );
+      return sums.get(account)?.balance;
+    };
+    // From the account, and back to it.
+    const id = await add({ savingsAccountId: account });
+    expect(await left()).toBe('0.00');
+    const date = '2026-07-09';
+    const withdraw = (savingsAccountId: string) =>
+      send('post', `/${id}/withdraw`, { date, savingsAccountId });
+    expect(errorOf(await withdraw(UNKNOWN))).toEqual([
+      400,
+      'SAVINGS_ACCOUNT_NOT_FOUND',
+    ]);
+    expect(errorOf(await withdraw(late))).toEqual([
+      400,
+      'MOVEMENT_BEFORE_ACCOUNT',
+    ]);
+    expect(dataOf(await withdraw(account))).toMatchObject({
+      status: 'withdrawn',
+      withdrawnAmount: '1024.66',
+      payoutAccount: { id: account, name: 'Emergencias' },
+    });
+    expect(await left()).toBe('1024.66');
+    expect(await monthOf('2026-07')).toEqual(['1024.66', '1024.66', '0.00']);
+    const { items } = await savings.listMovements(ana.id, account, {
+      limit: 20,
+    });
+    await expect(
+      savings.deleteMovement(ana.id, account, items[0]?.id ?? ''),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Once spent, the money can't leave the account again.
+    const spent = await savings.addMovement(ana.id, account, {
+      type: SavingsMovementType.Withdrawal,
+      amount: '1010',
+      date: '2026-07-10',
+    });
+    const overdrawn = [400, 'INSUFFICIENT_SAVINGS'];
+    expect(errorOf(await send('post', `/${id}/reopen`))).toEqual(overdrawn);
+    expect(errorOf(await send('delete', `/${id}`))).toEqual(overdrawn);
+    expect(dataOf(await send('get', `/${id}`)).status).toBe('withdrawn');
+    await savings.deleteMovement(ana.id, account, spent.id);
+
+    const reopened = dataOf(await send('post', `/${id}/reopen`));
+    expect(reopened).toMatchObject({ status: 'matured', payoutAccount: null });
+    expect(await left()).toBe('0.00');
+    await deposits.withdraw(ana.id, id, { date, savingsAccountId: account });
+    expect((await send('delete', `/${id}`)).status).toBe(200);
+    expect(await left()).toBe('1000.00');
   });
 
   it('renews one in a single record, and undoes it', async () => {

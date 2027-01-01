@@ -232,7 +232,7 @@ export class SavingsController {
     description: `Registra dinero que entra o sale de la cuenta.
 
 - \`deposit\`: apartaste dinero. Resta del balance del mes en \`savingsDeposits\`, pero no es un gasto.
-- \`withdrawal\`: sacaste dinero. Suma al balance en \`savingsWithdrawals\`, pero no es un ingreso. Si es para pagar algo, no lo registres aquí: envía \`savingsAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo. Igual al abrir un depósito a plazo.
+- \`withdrawal\`: sacaste dinero. Suma al balance en \`savingsWithdrawals\`, pero no es un ingreso. Si es para pagar algo, no lo registres aquí: envía \`savingsAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo. Igual al abrir o retirar un depósito a plazo.
 - \`interest\`: lo que el banco te pagó de intereses. Sube el saldo de la cuenta y no cambia el balance hasta que lo saques.
 - Para pasar dinero entre dos de tus cuentas, registra un retiro en una y un depósito en la otra, con la misma fecha.
 - No se puede sacar más de lo que había ese día.
@@ -290,7 +290,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Eliminar un movimiento',
     description:
-      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. El retiro con el que se pagó algo se elimina al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero ningún día.',
+      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. El retiro con el que se pagó algo se elimina al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Lo que llegó al retirar un depósito a plazo se quita al deshacer ese retiro. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero ningún día.',
   })
   @ApiAccountId()
   @ApiParam({
@@ -305,7 +305,7 @@ export class SavingsController {
     [INSUFFICIENT_SAVINGS],
   )
   @ApiRecordLock(
-    'El movimiento se registró hace más de 3 meses, pagó un gasto o una deuda, abrió un depósito a plazo, o la cuenta está cerrada',
+    'El movimiento se registró hace más de 3 meses, pagó un gasto o una deuda, es de un depósito a plazo, o la cuenta está cerrada',
     CLOSED_ACCOUNT_WITH_MONEY,
     PAYMENT_WITHDRAWAL,
   )

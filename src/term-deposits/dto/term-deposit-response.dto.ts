@@ -156,6 +156,14 @@ export class TermDepositResponseDto {
 
   @ApiProperty({
     description:
+      'La cuenta de ahorro a la que llegó el dinero al retirarlo; `null` si no llegó a una',
+    type: PayingAccountDto,
+    nullable: true,
+  })
+  payoutAccount!: PayingAccountDto | null;
+
+  @ApiProperty({
+    description:
       'El `id` del depósito que este renovó; `null` si no viene de una renovación',
     type: String,
     format: 'uuid',
@@ -227,6 +235,7 @@ export class TermDepositResponseDto {
       withdrawnAmount: deposit.withdrawnAmount,
       isPreexisting: deposit.isPreexisting,
       savingsAccount: PayingAccountDto.from(deposit.savingsMovement),
+      payoutAccount: PayingAccountDto.from(deposit.payoutMovement),
       renewedFromId: deposit.renewedFromId,
       renewedToId: deposit.renewal?.id ?? null,
       description: deposit.description,

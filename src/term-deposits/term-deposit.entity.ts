@@ -124,6 +124,10 @@ export class TermDeposit {
   @OneToOne(() => SavingsMovement, (movement) => movement.termDeposit)
   savingsMovement?: Relation<SavingsMovement> | null;
 
+  /** What it gave back, if it went to a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.termDepositPayout)
+  payoutMovement?: Relation<SavingsMovement> | null;
+
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
 

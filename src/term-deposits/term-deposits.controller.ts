@@ -29,7 +29,12 @@ import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
-import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
+import {
+  INSUFFICIENT_SAVINGS,
+  MOVEMENT_BEFORE_ACCOUNT,
+  SAVINGS_ACCOUNT_NOT_FOUND,
+  SAVINGS_PAYMENT_ERRORS,
+} from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import { CreateTermDepositDto } from './dto/create-term-deposit.dto.js';
 import { ListTermDepositsQueryDto } from './dto/list-term-deposits-query.dto.js';
@@ -65,6 +70,13 @@ const ApiDepositNotFound = (): MethodDecorator =>
         message: 'Term deposit not found',
       },
     ],
+  );
+
+const ApiMoneySpent = (): MethodDecorator =>
+  ApiError(
+    HttpStatus.BAD_REQUEST,
+    'El dinero llegó a una cuenta de ahorro y ya se sacó de ella',
+    [INSUFFICIENT_SAVINGS],
   );
 
 const AMOUNT_DETAIL =
@@ -230,6 +242,7 @@ export class TermDepositsController {
   })
   @ApiDepositId()
   @ApiOkResponse({ description: 'Depósito eliminado; `data` es `null`' })
+  @ApiMoneySpent()
   @ApiRecordLock(
     'El depósito se registró hace más de 3 meses, o se renovó',
     DEPOSIT_RENEWED,
@@ -250,7 +263,7 @@ export class TermDepositsController {
 
 - Lo recibido suma al balance de ese mes en \`savingsWithdrawals\`, con los intereses, pero no es un ingreso.
 - Sin \`amount\` se usa \`maturityAmount\`. Envíalo si el banco te entregó otra cantidad, y siempre que lo retires antes de \`dueDate\`.
-- Si el dinero llegó a una de tus cuentas de ahorro, registra también un \`deposit\` en ella con la misma fecha.
+- Si el dinero llegó a una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el depósito en la cuenta se registra solo y el balance no cambia. Puede ser una cuenta distinta de la que salió.
 - Si lo renovaste, usa \`POST /api/v1/term-deposits/{id}/renew\`.`,
   })
   @ApiDepositId()
@@ -258,7 +271,12 @@ export class TermDepositsController {
     description: 'El depósito ya retirado',
     type: TermDepositResponseDto,
   })
-  @ApiInvalidBody([DATE_DETAIL], ...WITHDRAWAL_ERRORS)
+  @ApiInvalidBody(
+    [DATE_DETAIL],
+    ...WITHDRAWAL_ERRORS,
+    SAVINGS_ACCOUNT_NOT_FOUND,
+    MOVEMENT_BEFORE_ACCOUNT,
+  )
   @ApiError(HttpStatus.CONFLICT, 'El depósito ya se retiró', [
     DEPOSIT_WITHDRAWN,
   ])
@@ -313,13 +331,14 @@ export class TermDepositsController {
   @ApiOperation({
     summary: 'Deshacer el retiro de un depósito a plazo',
     description:
-      'Quita el retiro, que deja de contar en el balance, y el depósito vuelve a estar en el banco. Sirve para corregir un retiro: deshazlo y regístralo de nuevo. Solo se puede durante los 3 meses siguientes a registrar el retiro.',
+      'Quita el retiro, que deja de contar en el balance, y el depósito vuelve a estar en el banco. Si el dinero llegó a una cuenta de ahorro, también sale de ella. Sirve para corregir un retiro: deshazlo y regístralo de nuevo. Solo se puede durante los 3 meses siguientes a registrar el retiro.',
   })
   @ApiDepositId()
   @ApiOkResponse({
     description: 'El depósito, otra vez en el banco',
     type: TermDepositResponseDto,
   })
+  @ApiMoneySpent()
   @ApiRecordLock(
     'El retiro se registró hace más de 3 meses, el depósito no se ha retirado o se renovó',
     DEPOSIT_RENEWED,

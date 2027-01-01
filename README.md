@@ -382,6 +382,7 @@ Cada cuenta puede tener varias metas.
 - En el balance del mes, abrirlo resta en `savingsDeposits` y retirarlo suma en `savingsWithdrawals`, con los intereses. Con `isPreexisting: true` abrirlo no resta.
 - Sin `amount`, `withdraw` usa `maturityAmount`. Antes del vencimiento es obligatorio, porque cada banco penaliza distinto (`400 WITHDRAWN_AMOUNT_REQUIRED`).
 - Con `savingsAccountId`, el dinero sale de una cuenta de ahorro: `payFromSavings()` registra el retiro con `term_deposit_id`, y cambia o se elimina con el depósito.
+- `withdraw` también acepta `savingsAccountId`: `payIntoSavings()` registra lo recibido como un `deposit` en la cuenta, con `term_deposit_payout_id`. Se quita con `reopen` o al eliminar el depósito, salvo que ese dinero ya se haya sacado (`400 INSUFFICIENT_SAVINGS`).
 - `renew` retira el depósito y abre otro en la misma transacción, con `renewed_from_id`. Lo que no se envía queda igual, y sin `amount` queda todo lo recibido. Eliminar la renovación reabre el anterior; mientras exista, el anterior no se puede reabrir ni eliminar (`409 DEPOSIT_RENEWED`).
 - Pasados 3 meses desde que se registró, no se puede corregir ni eliminar, pero sí retirar. El retiro se puede deshacer durante 3 meses (`withdrawn_at`).
 

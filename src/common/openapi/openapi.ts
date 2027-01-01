@@ -135,7 +135,7 @@ Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 
 | Lo renovaste | \`POST /term-deposits/{id}/renew\` | Solo cambia si retiraste o agregaste una parte |
 | El banco te paga los intereses cada mes | Un movimiento \`interest\` en la cuenta de ahorro donde llegan, o un ingreso en \`/transactions\` si los recibes aparte | En la cuenta no cambia hasta que los saques; aparte, suma como ingreso |
 | Lo abriste con dinero de una cuenta de ahorro | \`POST /term-deposits\` con \`savingsAccountId\` | No cambia: el retiro se registra solo y suma lo mismo que resta el depósito |
-| Al retirarlo, el dinero llegó a una cuenta de ahorro | Además, un \`deposit\` en la cuenta, con la misma fecha | Uno compensa al otro |
+| Al retirarlo, el dinero llegó a una cuenta de ahorro | \`POST /term-deposits/{id}/withdraw\` con \`savingsAccountId\` | No cambia: el depósito en la cuenta se registra solo |
 
 Al llegar \`dueDate\` pasa a \`matured\`, pero sigue contando como dinero en el banco hasta que registres el retiro: la app no sabe si el banco lo renovó.
 
@@ -226,7 +226,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta de ahorro |
 | 400 | \`TARGET_DATE_PAST\` | La fecha de la meta de ahorro ya pasó |
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
-| 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro con la que se paga no existe, está cerrada o es de otro usuario |
+| 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro de la que sale o a la que llega el dinero no existe, está cerrada o es de otro usuario |
 | 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |
 | 400 | \`INVALID_WITHDRAWAL_DATE\` | El retiro es anterior al depósito a plazo o posterior a hoy |
 | 400 | \`WITHDRAWN_AMOUNT_REQUIRED\` | El depósito a plazo se retiró antes de vencer: hay que indicar cuánto entregó el banco |
@@ -243,7 +243,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
 | 409 | \`CLOSED_SAVINGS_ACCOUNT\` | No se puede crear una meta en una cuenta de ahorro cerrada |
 | 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
-| 409 | \`PAYMENT_WITHDRAWAL\` | El retiro con el que se pagó algo solo cambia con ese gasto, pago o depósito a plazo |
+| 409 | \`PAYMENT_WITHDRAWAL\` | El movimiento de una cuenta de ahorro que viene de un gasto, un pago o un depósito a plazo solo cambia con él |
 | 409 | \`DEPOSIT_WITHDRAWN\` | El depósito a plazo ya se retiró |
 | 409 | \`DEPOSIT_RENEWED\` | El depósito a plazo se renovó: primero hay que eliminar la renovación |
 | 409 | \`DEPOSIT_NOT_WITHDRAWN\` | El depósito a plazo sigue en el banco: no hay retiro que deshacer |

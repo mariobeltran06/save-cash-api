@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional } from 'class-validator';
+import { IsOptional, IsUUID } from 'class-validator';
 import {
   AMOUNT,
   IsAmount,
@@ -27,4 +27,16 @@ export class WithdrawTermDepositDto {
   @IsOptional()
   @IsAmount()
   amount?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'El `id` de tu cuenta de ahorro, si el dinero llegó a ella. Se registra solo un depósito de todo lo recibido en la cuenta, así que no registres otro. Sin él, o con `null`, queda como dinero disponible',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  @IsOptional()
+  @IsUUID()
+  savingsAccountId?: string | null;
 }

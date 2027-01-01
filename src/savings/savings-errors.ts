@@ -28,8 +28,8 @@ export const CLOSED_ACCOUNT_WITH_MONEY = describe(
   'CLOSED_ACCOUNT_WITH_MONEY',
 );
 export const PAYMENT_WITHDRAWAL = describe(
-  'El retiro es de un gasto, de un pago o de un depósito a plazo',
-  'This withdrawal changes only with its payment',
+  'El movimiento es de un gasto, de un pago o de un depósito a plazo',
+  'This movement changes only with its payment or term deposit',
   'PAYMENT_WITHDRAWAL',
 );
 export const CLOSED_SAVINGS_ACCOUNT = describe(
@@ -42,7 +42,7 @@ export const TARGET_DATE_PAST = describe(
   'The target date is in the past',
   'TARGET_DATE_PAST',
 );
-const SAVINGS_ACCOUNT_NOT_FOUND = describe(
+export const SAVINGS_ACCOUNT_NOT_FOUND = describe(
   'La cuenta de ahorro no existe, está cerrada o es de otro usuario',
   'Active savings account not found',
   'SAVINGS_ACCOUNT_NOT_FOUND',
