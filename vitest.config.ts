@@ -40,6 +40,8 @@ export default defineConfig({
         'src/savings/savings-ledger.ts',
         // The same: covered by test/savings-goals.e2e-spec.ts.
         'src/savings/savings-goals.service.ts',
+        // The same: covered by test/term-deposits.e2e-spec.ts.
+        'src/term-deposits/term-deposits.service.ts',
         // SQL, files and HTTP: covered by test/attachments.e2e-spec.ts.
         'src/attachments/attachments.service.ts',
         'src/attachments/attachments.http.ts',

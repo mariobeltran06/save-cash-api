@@ -203,6 +203,7 @@ export class TransactionsController {
 - Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
 - Un empeño suma en \`loansIn\` mientras sigue activo y sus pagos restan en \`loansOut\`. Si recuperas el artículo deja de contar; si no, su monto pasa a ser un ingreso del mes en que lo decidiste.
 - Apartar dinero en una cuenta de ahorro no es un gasto, ni sacarlo un ingreso: van en \`savingsDeposits\`, que resta, y \`savingsWithdrawals\`, que suma. Así \`balance\` es lo disponible fuera de los ahorros; lo ahorrado está en \`GET /api/v1/savings-accounts/summary\`.
+- Un depósito a plazo cuenta igual: resta en \`savingsDeposits\` al abrirlo y suma en \`savingsWithdrawals\`, con sus intereses, al retirarlo. Lo que tienes en ellos está en \`GET /api/v1/term-deposits/summary\`.
 - Lo pagado desde una cuenta de ahorro resta como cualquier gasto o pago, y suma igual en \`savingsWithdrawals\`: no cambia lo disponible, porque ya se había restado al apartarlo.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.

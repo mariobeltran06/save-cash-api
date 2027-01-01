@@ -59,14 +59,14 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que apartaste en tus cuentas de ahorro en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
+      'Lo que apartaste en tus cuentas de ahorro y depósitos a plazo en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
     example: '100.00',
   })
   savingsDeposits!: string;
 
   @ApiProperty({
     description:
-      'Lo que sacaste de tus cuentas de ahorro en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible. Incluye lo que pagaste directamente desde ellas, que resta en `expense` o en `loansOut`',
+      'Lo que sacaste de tus cuentas de ahorro y depósitos a plazo en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible. Incluye lo que pagaste directamente desde ellas, que resta en `expense` o en `loansOut`',
     example: '20.00',
   })
   savingsWithdrawals!: string;

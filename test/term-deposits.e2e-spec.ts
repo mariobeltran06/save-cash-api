@@ -1,0 +1,284 @@
+import { TokenService } from '@nestjs/authentication';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request, { Response } from 'supertest';
+import { App } from 'supertest/types.js';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module.js';
+import {
+  ErrorEnvelope,
+  SuccessEnvelope,
+} from '../src/common/envelope/envelope.js';
+import { configureApp } from '../src/configure-app.js';
+import {
+  DepositTermUnit,
+  TermDepositStatus,
+} from '../src/term-deposits/deposit-enums.js';
+import { CreateTermDepositDto } from '../src/term-deposits/dto/create-term-deposit.dto.js';
+import { TermDepositResponseDto } from '../src/term-deposits/dto/term-deposit-response.dto.js';
+import { TermDepositsService } from '../src/term-deposits/term-deposits.service.js';
+import { TransactionsService } from '../src/transactions/transactions.service.js';
+import { User } from '../src/users/user.entity.js';
+
+const UNKNOWN = '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
+const DEPOSIT = {
+  bankId: 'banco-agricola',
+  amount: '1000',
+  interestRate: '5',
+  term: 180,
+  date: '2026-01-10',
+};
+
+type Method = 'get' | 'post' | 'patch' | 'delete';
+
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- a cast with a check
+const dataOf = <T = TermDepositResponseDto>({ body }: Response): T => {
+  const { data } = body as SuccessEnvelope<T>;
+  if (!data) throw new Error(`No data: ${JSON.stringify(body)}`);
+  return data;
+};
+const errorOf = ({ status, body }: Response) => [
+  status,
+  (body as ErrorEnvelope).error.code,
+];
+
+describe('Term deposits (e2e)', () => {
+  let app: INestApplication<App>;
+  let deposits: TermDepositsService;
+  let ana: User;
+  let anaToken: string;
+  let luisToken: string;
+
+  const send = (
+    method: Method,
+    path = '',
+    body?: object,
+    token = anaToken,
+  ): Promise<Response> =>
+    request(app.getHttpServer())
+      [method](`/api/v1/term-deposits${path}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const signUp = async (name: string): Promise<[User, string]> => {
+    const user = await app
+      .get(DataSource)
+      .getRepository(User)
+      .save({ name, email: `${name}@example.com`, passwordHash: '-' });
+    const { accessToken } = await app.get(TokenService).issue(user.id);
+    return [user, accessToken];
+  };
+  const add = async (
+    change: Partial<CreateTermDepositDto> = {},
+  ): Promise<string> =>
+    (await deposits.create(ana.id, { ...DEPOSIT, ...change })).id;
+  const age = (id: string, column: 'created_at' | 'withdrawn_at') =>
+    app
+      .get(DataSource)
+      .query(
+        `UPDATE "term_deposits" SET "${column}" = now() - INTERVAL '3 months 1 day' WHERE "id" = $1`,
+        [id],
+      );
+  /** What the month saves, gets back and has left. */
+  const monthOf = async (month: string) => {
+    const { savingsDeposits, savingsWithdrawals, balance } = await app
+      .get(TransactionsService)
+      .summarize(ana.id, month);
+    return [savingsDeposits, savingsWithdrawals, balance];
+  };
+
+  // A new app each time, because the limit is 5 requests per minute and route.
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2026-07-10T12:00:00Z');
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    deposits = app.get(TermDepositsService);
+    await app.get(DataSource).getRepository(User).deleteAll();
+    [ana, anaToken] = await signUp('ana');
+    [, luisToken] = await signUp('luis');
+  });
+
+  afterEach(async () => {
+    await app.get(DataSource).getRepository(User).deleteAll();
+    await app.close();
+    vi.useRealTimers();
+  });
+
+  it('records a deposit with its due date and what it earns', async () => {
+    const created = await send('post', '', { ...DEPOSIT, date: '2026-07-01' });
+    expect(created.status).toBe(201);
+    expect(dataOf(created)).toMatchObject({
+      bank: { id: 'banco-agricola' },
+      amount: '1000.00',
+      interestRate: '5.00',
+      interestPayment: 'at_maturity',
+      termUnit: 'days',
+      dueDate: '2026-12-28',
+      daysLeft: 171,
+      status: 'active',
+      estimatedInterest: '24.66',
+      maturityAmount: '1024.66',
+      withdrawnDate: null,
+      isPreexisting: false,
+    });
+    const { id } = dataOf(created);
+    expect(dataOf(await send('get', `/${id}`))).toEqual(dataOf(created));
+  });
+
+  it('rejects an unknown bank and a term that is too long', async () => {
+    const reject = async (change: object) =>
+      errorOf(await send('post', '', { ...DEPOSIT, ...change }));
+    expect(await reject({ bankId: 'x' })).toEqual([400, 'BANK_NOT_FOUND']);
+    expect(await reject({ termUnit: 'months' })).toEqual([400, 'INVALID_TERM']);
+    expect(await reject({ amount: '0' })).toEqual([400, 'VALIDATION_ERROR']);
+  });
+
+  it('filters by status and bank, and adds up what is in the banks', async () => {
+    const withdrawn = await add();
+    await deposits.withdraw(ana.id, withdrawn, { date: '2026-07-09' });
+    const matured = await add();
+    const active = await add({ bankId: 'banco-cuscatlan', term: 365 });
+    await add({ date: '2026-07-11' });
+
+    const ids = async (status: TermDepositStatus) =>
+      dataOf<TermDepositResponseDto[]>(
+        await send('get', `?status=${status}&limit=1`),
+      ).map(({ id }) => id);
+    expect(await ids(TermDepositStatus.Matured)).toEqual([matured]);
+    expect(await ids(TermDepositStatus.Withdrawn)).toEqual([withdrawn]);
+    const inBank = await send('get', '?bankId=banco-cuscatlan&status=active');
+    expect(
+      dataOf<TermDepositResponseDto[]>(inBank).map(({ id }) => id),
+    ).toEqual([active]);
+
+    // Neither the withdrawn one nor the one of tomorrow.
+    expect(dataOf<object>(await send('get', '/summary'))).toMatchObject({
+      total: '2000.00',
+      estimatedInterest: '74.66',
+      banks: [
+        { bank: { id: 'banco-agricola' }, amount: '1000.00' },
+        { bank: { id: 'banco-cuscatlan' }, amount: '1000.00' },
+      ],
+    });
+  });
+
+  it('works out the due date again after a change', async () => {
+    const id = await add();
+    const change = { term: 6, termUnit: DepositTermUnit.Months };
+    expect(dataOf(await send('patch', `/${id}`, change))).toMatchObject({
+      dueDate: '2026-07-10',
+      amount: '1000.00',
+    });
+    expect(
+      dataOf(await send('patch', `/${id}`, { date: '2026-01-31' })).dueDate,
+    ).toBe('2026-07-31');
+    expect(errorOf(await send('patch', `/${id}`, { term: 200 }))).toEqual([
+      400,
+      'INVALID_TERM',
+    ]);
+  });
+
+  it('counts in the balance of the month when it opens and when it ends', async () => {
+    const id = await add();
+    expect(await monthOf('2026-01')).toEqual(['1000.00', '0.00', '-1000.00']);
+
+    const withdrawn = await send('post', `/${id}/withdraw`, {
+      date: '2026-07-09',
+    });
+    expect(withdrawn.status).toBe(200);
+    expect(dataOf(withdrawn)).toMatchObject({
+      status: 'withdrawn',
+      daysLeft: null,
+      withdrawnDate: '2026-07-09',
+      withdrawnAmount: '1024.66',
+    });
+    expect(await monthOf('2026-06')).toEqual(['0.00', '0.00', '-1000.00']);
+    expect(await monthOf('2026-07')).toEqual(['0.00', '1024.66', '24.66']);
+
+    await send('post', `/${id}/reopen`);
+    expect(await monthOf('2026-07')).toEqual(['0.00', '0.00', '-1000.00']);
+    await send('delete', `/${id}`);
+    expect(await monthOf('2026-07')).toEqual(['0.00', '0.00', '0.00']);
+  });
+
+  it('opens one that the user already had with no change in the balance', async () => {
+    const id = await add({ isPreexisting: true });
+    expect(await monthOf('2026-01')).toEqual(['0.00', '0.00', '0.00']);
+    await deposits.withdraw(ana.id, id, { date: '2026-07-09', amount: '1020' });
+    expect(await monthOf('2026-07')).toEqual(['0.00', '1020.00', '1020.00']);
+  });
+
+  it('needs the amount before the due date, and a day that makes sense', async () => {
+    const id = await add({ term: 365 });
+    const withdraw = (body: object) => send('post', `/${id}/withdraw`, body);
+    expect(errorOf(await withdraw({ date: '2026-07-09' }))).toEqual([
+      400,
+      'WITHDRAWN_AMOUNT_REQUIRED',
+    ]);
+    for (const date of ['2026-01-09', '2026-07-11']) {
+      expect(errorOf(await withdraw({ date, amount: '990' }))).toEqual([
+        400,
+        'INVALID_WITHDRAWAL_DATE',
+      ]);
+    }
+    // Less than what was deposited, because of the penalty.
+    const early = await withdraw({ date: '2026-07-09', amount: '990' });
+    expect(dataOf(early).withdrawnAmount).toBe('990.00');
+    expect(
+      errorOf(await withdraw({ date: '2026-07-09', amount: '990' })),
+    ).toEqual([409, 'DEPOSIT_WITHDRAWN']);
+    expect(errorOf(await send('patch', `/${id}`, { term: 30 }))).toEqual([
+      409,
+      'DEPOSIT_WITHDRAWN',
+    ]);
+  });
+
+  it('after 3 months only lets it be withdrawn', async () => {
+    const id = await add();
+    expect(errorOf(await send('post', `/${id}/reopen`))).toEqual([
+      409,
+      'DEPOSIT_NOT_WITHDRAWN',
+    ]);
+    await age(id, 'created_at');
+    const locked = [409, 'RECORD_LOCKED'];
+    expect(errorOf(await send('patch', `/${id}`, { term: 30 }))).toEqual(
+      locked,
+    );
+    expect(errorOf(await send('delete', `/${id}`))).toEqual(locked);
+
+    const date = '2026-07-09';
+    expect((await send('post', `/${id}/withdraw`, { date })).status).toBe(200);
+    expect(dataOf(await send('post', `/${id}/reopen`)).status).toBe('matured');
+    await send('post', `/${id}/withdraw`, { date });
+    await age(id, 'withdrawn_at');
+    expect(errorOf(await send('post', `/${id}/reopen`))).toEqual(locked);
+  });
+
+  it("hides someone else's deposits", async () => {
+    const id = await add();
+    const luis = (method: Method, path: string, body?: object) =>
+      send(method, path, body, luisToken);
+    const date = '2026-07-09';
+    for (const answer of [
+      await luis('get', `/${id}`),
+      await luis('patch', `/${id}`, { term: 30 }),
+      await luis('delete', `/${id}`),
+      await luis('post', `/${id}/withdraw`, { date }),
+      await luis('post', `/${id}/reopen`),
+      await send('get', `/${UNKNOWN}`),
+      await send('get', '/x'),
+    ]) {
+      expect(errorOf(answer)).toEqual([404, 'NOT_FOUND']);
+    }
+    expect((await luis('get', '')).body).toMatchObject({ data: [] });
+    expect(dataOf<object>(await luis('get', '/summary'))).toMatchObject({
+      total: '0.00',
+      banks: [],
+    });
+  });
+});
