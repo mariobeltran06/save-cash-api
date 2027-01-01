@@ -5,7 +5,11 @@ import { SavingsMovementType, SavingsPaidFor } from '../savings-enums.js';
 import { SavingsMovement } from '../savings-movement.entity.js';
 
 export function paidForOf(movement: SavingsMovement): SavingsPaidFor | null {
-  if (movement.transactionId !== null) return SavingsPaidFor.Expense;
+  if (movement.transactionId !== null) {
+    return movement.type === SavingsMovementType.Deposit
+      ? SavingsPaidFor.Income
+      : SavingsPaidFor.Expense;
+  }
   if (movement.loanMovementId !== null) return SavingsPaidFor.Loan;
   if (movement.bankCreditPaymentId !== null) return SavingsPaidFor.BankCredit;
   if (movement.creditCardPaymentId !== null) return SavingsPaidFor.CreditCard;

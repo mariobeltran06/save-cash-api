@@ -5,6 +5,7 @@ import { CardPaymentMethod, CardPaymentType } from '../card-enums.js';
 import {
   PayingAccount,
   PayingAccountDto,
+  PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
 import { CreditCardPayment } from '../credit-card-payment.entity.js';
 
@@ -58,6 +59,9 @@ export class CardPaymentResponseDto {
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
+  @PayingBankAccount()
+  bankAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/credit-cards/{id}/payments/{paymentId}/attachment`',
@@ -92,7 +96,7 @@ export class CardPaymentResponseDto {
       amount,
       date,
       description,
-      savingsAccount: PayingAccountDto.from(savingsMovement),
+      ...PayingAccountDto.from(savingsMovement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

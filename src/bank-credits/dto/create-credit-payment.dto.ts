@@ -7,7 +7,10 @@ import {
   IsAmountOrZero,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
-import { SavingsAccountId } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  BankAccountId,
+  SavingsAccountId,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
 
 export class CreateCreditPaymentDto {
@@ -64,6 +67,9 @@ export class CreateCreditPaymentDto {
 
   @SavingsAccountId()
   savingsAccountId?: string | null;
+
+  @BankAccountId()
+  bankAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

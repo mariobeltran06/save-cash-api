@@ -4,7 +4,7 @@ import { InterestPeriod } from '../../loans/loan-enums.js';
 import { estimateMonthlyInterest } from '../savings-interest.js';
 import { SavingsAccount } from '../savings-account.entity.js';
 import { SavingsAccountStatus } from '../savings-enums.js';
-import type { SavingsSums } from '../savings.service.js';
+import type { SavingsSums } from '../accounts.service.js';
 
 export class SavingsAccountResponseDto {
   @ApiProperty({

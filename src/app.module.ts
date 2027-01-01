@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { minutes, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
+import { BankAccountsModule } from './bank-accounts/bank-accounts.module.js';
 import { BankCreditsModule } from './bank-credits/bank-credits.module.js';
 import { BanksModule } from './banks/banks.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
@@ -41,6 +42,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     CreditCardsModule,
     ExtraFinancingsModule,
     PawnsModule,
+    BankAccountsModule,
     SavingsModule,
     TermDepositsModule,
     HealthModule,

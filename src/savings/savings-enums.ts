@@ -1,3 +1,12 @@
+export enum AccountType {
+  /** Money that the user puts aside, out of the balance of the month. */
+  Savings = 'savings',
+  /** "Cuenta corriente". Its money is available, so it's in the balance. */
+  Checking = 'checking',
+  /** "Cuenta simplificada": opened with few documents. Available money too. */
+  Simplified = 'simplified',
+}
+
 export enum SavingsAccountStatus {
   Active = 'active',
   /** The user doesn't use it any more, so it has no money. */
@@ -20,9 +29,11 @@ export enum SavingsMovementType {
   Interest = 'interest',
 }
 
-/** What a withdrawal paid, when it isn't only money that the user took out. */
+/** What a movement is for, when it isn't only money put in or taken out. */
 export enum SavingsPaidFor {
   Expense = 'expense',
+  /** The money that came in. Only in the accounts of `/bank-accounts`. */
+  Income = 'income',
   Loan = 'loan',
   /** Or an extra financing. */
   BankCredit = 'bank_credit',

@@ -13,11 +13,14 @@ import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import {
+  accountAfter,
+  type AccountChoice,
   payFromSavings,
+  payingAccountOf,
   payIntoSavings,
+  removeMovement,
   undoPayIntoSavings,
 } from '../savings/savings-ledger.js';
-import { SavingsMovement } from '../savings/savings-movement.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { DepositTermUnit, TermDepositStatus } from './deposit-enums.js';
 import { dueDateOf, maturityAmount, statusOn } from './deposit-terms.js';
@@ -64,7 +67,7 @@ export class TermDepositsService {
       await manager
         .insert(TermDeposit, { ...columnsOf(body), id, userId, dueDate })
         .catch(rejectUnknownBank);
-      await takeFromSavings(manager, id, body.savingsAccountId);
+      await takeFromSavings(manager, id, body);
     });
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     return this.get(userId, id);
@@ -129,7 +132,7 @@ export class TermDepositsService {
         await manager
           .update(TermDeposit, { id }, { ...columnsOf(body), dueDate })
           .catch(rejectUnknownBank);
-        await takeFromSavings(manager, id, body.savingsAccountId);
+        await takeFromSavings(manager, id, body);
       });
     }
     return this.get(userId, id);
@@ -144,7 +147,7 @@ export class TermDepositsService {
       const { renewedFromId } = await lockOwn(manager, userId, id);
       await checkNotRenewed(manager, id);
       await checkRecent(manager, id);
-      await undoPayIntoSavings(manager, userId, id, async () => {
+      await undoPayIntoSavings(manager, id, async () => {
         await manager.delete(TermDeposit, { id });
       });
       if (renewedFromId !== null) {
@@ -157,13 +160,14 @@ export class TermDepositsService {
   async withdraw(
     userId: string,
     id: string,
-    { date, amount, savingsAccountId }: WithdrawTermDepositDto,
+    { date, amount, ...choice }: WithdrawTermDepositDto,
   ): Promise<TermDeposit> {
+    const account = payingAccountOf(choice);
     await this.deposits.manager.transaction(async (manager) => {
       const deposit = await lockOwn(manager, userId, id);
       const received = await takeOut(manager, deposit, date, amount);
-      if (savingsAccountId) {
-        await payIntoSavings(manager, userId, savingsAccountId, id, {
+      if (account) {
+        await payIntoSavings(manager, userId, account, id, {
           amount: received,
           date,
           description: deposit.description,
@@ -219,7 +223,7 @@ export class TermDepositsService {
       const deposit = await lockOwn(manager, userId, id);
       if (deposit.withdrawnOn === null) throw depositNotWithdrawn();
       await checkNotRenewed(manager, id);
-      await undoPayIntoSavings(manager, userId, id, async () => {
+      await undoPayIntoSavings(manager, id, async () => {
         const { affected } = await manager.update(
           TermDeposit,
           { id, withdrawnAt: isRecent() },
@@ -284,20 +288,17 @@ async function takeOut(
 
 /**
  * After a change, makes the withdrawal that opened the deposit match it. With
- * an undefined account it keeps the one that it had, if there was one.
+ * no account in the change it keeps the one that it had, if there was one.
  */
 async function takeFromSavings(
   manager: EntityManager,
   id: string,
-  accountId: string | null | undefined,
+  choice: AccountChoice,
 ): Promise<void> {
   const paid = { termDepositId: id };
-  const payingId =
-    accountId === undefined
-      ? (await manager.findOneBy(SavingsMovement, paid))?.accountId
-      : accountId;
-  if (!payingId) {
-    await manager.delete(SavingsMovement, paid);
+  const account = await accountAfter(manager, paid, choice);
+  if (!account) {
+    await removeMovement(manager, paid);
     return;
   }
   const { userId, amount, date, description, isPreexisting, renewedFromId } =
@@ -305,7 +306,7 @@ async function takeFromSavings(
   // That money was there before, or came from the old deposit.
   if (isPreexisting || renewedFromId !== null) throw invalidDepositSource();
   const withdrawal = { amount, date, description };
-  await payFromSavings(manager, userId, payingId, paid, withdrawal);
+  await payFromSavings(manager, userId, account, paid, withdrawal);
 }
 
 async function checkNotRenewed(
@@ -345,7 +346,7 @@ const withdrawnAmountRequired = () =>
   });
 
 const invalidDepositSource = () =>
-  new BadRequestException('This deposit was not opened from savings', {
+  new BadRequestException('This deposit was not opened from an account', {
     errorCode: 'INVALID_DEPOSIT_SOURCE',
   });
 

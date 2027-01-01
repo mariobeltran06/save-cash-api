@@ -7,7 +7,10 @@ import {
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
 import { isPoints, PaymentMethod } from '../payment-method.js';
-import { SavingsAccountId } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  BankAccountId,
+  SavingsAccountId,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { TransactionType } from '../transaction-type.js';
 
 export class CreateTransactionDto {
@@ -93,6 +96,11 @@ export class CreateTransactionDto {
 
   @SavingsAccountId()
   savingsAccountId?: string | null;
+
+  @BankAccountId(
+    'El `id` de tu cuenta corriente o simplificada, si el gasto salió de ella o el ingreso llegó a ella. Se registra solo un retiro o un depósito de ese monto en la cuenta, así que no registres otro. Solo con `paymentMethod: cash`, y no va junto con `savingsAccountId`',
+  )
+  bankAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

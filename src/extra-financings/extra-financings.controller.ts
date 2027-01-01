@@ -299,7 +299,7 @@ Para registrar un pago no cambies el monto: usa \`POST /api/v1/extra-financings/
 - Un pago extra a capital va en \`principalAmount\`, junto con la cuota o solo. Se acepta el día del mes en que vence la cuota o en los \`principalPaymentDays\` del extrafinanciamiento. Con una cuota de $169.05, un pago de $219.05 con \`"principalAmount": "50.00"\`.
 - Si pagas más que la cuota sin usar \`principalAmount\`, adelantas las siguientes.
 - Un pago no puede ser mayor que lo que se debía ese día. Para cancelar todo, usa \`POST /api/v1/extra-financings/{id}/payoff\`.
-- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro pago.`,
   })
   @ApiFinancingId()

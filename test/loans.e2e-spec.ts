@@ -174,6 +174,7 @@ describe('Loans (e2e)', () => {
       date: '2026-01-31',
       description: null,
       savingsAccount: null,
+      bankAccount: null,
       attachment: null,
       createdAt: expect.any(String) as string,
     });

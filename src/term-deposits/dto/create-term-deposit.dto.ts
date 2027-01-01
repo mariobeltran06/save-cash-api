@@ -22,6 +22,7 @@ import {
 } from '../../common/validation/is-percentage.decorator.js';
 import { DepositTermUnit, InterestPayment } from '../deposit-enums.js';
 import { MAX_TERM } from '../deposit-terms.js';
+import { BankAccountId } from '../../savings/dto/paid-from-savings.dto.js';
 
 export class CreateTermDepositDto {
   @ApiProperty({
@@ -116,6 +117,11 @@ export class CreateTermDepositDto {
   @IsOptional()
   @IsUUID()
   savingsAccountId?: string | null;
+
+  @BankAccountId(
+    'El `id` de tu cuenta corriente o simplificada, si el dinero salió de ella. Se registra solo un retiro de ese monto en la cuenta, así que no registres otro. No va junto con `savingsAccountId` ni con `isPreexisting: true`',
+  )
+  bankAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

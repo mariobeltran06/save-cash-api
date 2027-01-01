@@ -32,6 +32,7 @@ import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import {
+  INVALID_BANK_ACCOUNT_PAYMENT,
   INVALID_SAVINGS_PAYMENT,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
@@ -228,7 +229,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
 - La cuota de un extrafinanciamiento no va aquí, aunque la pagues junto con la tarjeta: regístrala en \`POST /api/v1/extra-financings/{id}/payments\`.
 - Si pagas más de lo que debes, queda saldo a favor.
 - El seguro, los intereses, la mora y el sobregiro se registran aparte, como un gasto con \`creditCardId\`. Si no lo haces, igual restan del balance al pagarlos, pero \`balance\` queda en menos de lo que debes.
-- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro pago.`,
   })
   @ApiCardId()
@@ -255,6 +256,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
       code: 'REWARDS_EXCEEDED',
     },
     INVALID_SAVINGS_PAYMENT,
+    INVALID_BANK_ACCOUNT_PAYMENT,
     ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiCardNotFound()

@@ -162,7 +162,10 @@ async function lockOwn(
   userId: string,
   accountId: string,
 ): Promise<SavingsAccount> {
-  const account = await lockAccount(manager, userId, accountId);
+  const account = await lockAccount(manager, userId, {
+    id: accountId,
+    isBank: false,
+  });
   if (!account) throw savingsAccountNotFound();
   return account;
 }

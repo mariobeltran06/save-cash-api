@@ -5,6 +5,7 @@ import { LoanMovementType } from '../loan-enums.js';
 import {
   PayingAccount,
   PayingAccountDto,
+  PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
 import { LoanMovement } from '../loan-movement.entity.js';
 
@@ -62,6 +63,9 @@ export class LoanMovementResponseDto {
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
+  @PayingBankAccount()
+  bankAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/loans/{id}/movements/{movementId}/attachment`',
@@ -98,7 +102,7 @@ export class LoanMovementResponseDto {
       extraAmount,
       date,
       description,
-      savingsAccount: PayingAccountDto.from(savingsMovement),
+      ...PayingAccountDto.from(savingsMovement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

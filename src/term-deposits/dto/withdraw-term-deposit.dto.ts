@@ -5,6 +5,7 @@ import {
   IsAmount,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
+import { BankAccountId } from '../../savings/dto/paid-from-savings.dto.js';
 
 export class WithdrawTermDepositDto {
   @ApiProperty({
@@ -39,4 +40,9 @@ export class WithdrawTermDepositDto {
   @IsOptional()
   @IsUUID()
   savingsAccountId?: string | null;
+
+  @BankAccountId(
+    'El `id` de tu cuenta corriente o simplificada, si el dinero llegó a ella. Se registra solo un depósito de todo lo recibido en la cuenta, así que no registres otro. No va junto con `savingsAccountId`',
+  )
+  bankAccountId?: string | null;
 }

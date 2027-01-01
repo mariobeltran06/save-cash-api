@@ -59,6 +59,13 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
+      'Lo que ya tenías en las cuentas corrientes y simplificadas que empezaste a llevar en el mes, en dólares (USD): su `initialBalance`. No es un ingreso, pero suma al balance porque está disponible. No entran las que tienen `countsInitialBalance: false`',
+    example: '0.00',
+  })
+  initialBalances!: string;
+
+  @ApiProperty({
+    description:
       'Lo que apartaste en tus cuentas de ahorro y depósitos a plazo en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
     example: '100.00',
   })
@@ -73,7 +80,7 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income`, `loansIn` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. No incluye lo que tienes ahorrado. Es negativo (`"-50.00"`) si falta',
+      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. Incluye lo que tienes en cuentas corrientes y simplificadas, pero no lo ahorrado. Es negativo (`"-50.00"`) si falta',
     example: '1399.25',
   })
   balance!: string;

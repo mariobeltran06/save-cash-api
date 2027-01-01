@@ -11,6 +11,7 @@ export class CreditPayoffDto extends PickType(CreateCreditPaymentDto, [
   'date',
   'description',
   'savingsAccountId',
+  'bankAccountId',
 ]) {
   @ApiPropertyOptional({
     description:
