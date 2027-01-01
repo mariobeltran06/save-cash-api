@@ -31,6 +31,7 @@ import {
   allowsPrincipalOn,
   balanceOn,
   isPaid,
+  type RateChange,
   settle,
 } from './credit-ledger.js';
 import { CreditKind } from './credit-enums.js';
@@ -66,6 +67,8 @@ const paymentBeforeCredit = () =>
 export type CreditChanges = UpdateBankCreditDto & {
   creditCardId?: string;
   hasTaxAmnesty?: boolean;
+  overdueInterestRate?: string | null;
+  rateChanges?: RateChange[];
 };
 export type NewCredit = CreditChanges &
   Pick<
@@ -310,6 +313,8 @@ const columnsOf = (body: CreditChanges) => ({
   bankId: body.bankId,
   creditCardId: body.creditCardId,
   hasTaxAmnesty: body.hasTaxAmnesty,
+  overdueInterestRate: body.overdueInterestRate,
+  rateChanges: body.rateChanges,
   amount: body.amount,
   interestRate: body.interestRate,
   lateInterestRate: body.lateInterestRate,

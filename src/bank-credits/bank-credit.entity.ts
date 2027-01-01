@@ -13,7 +13,7 @@ import { Bank } from '../banks/bank.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { User } from '../users/user.entity.js';
 import { ExtraPaymentEffect, TermUnit } from './credit-enums.js';
-import type { Prepayment } from './credit-ledger.js';
+import type { Prepayment, RateChange } from './credit-ledger.js';
 
 export const CREDIT_BANK_KEY = 'FK_bank_credits_bank';
 export const CREDIT_CARD_KEY = 'FK_bank_credits_credit_card';
@@ -42,7 +42,7 @@ export const CREDIT_BALANCE =
 )
 @Check(
   'CHK_bank_credits_tax_amnesty',
-  '"has_tax_amnesty" IS NOT TRUE OR "interest_rate" = 0',
+  '("has_tax_amnesty" IS FALSE) = ("overdue_interest_rate" IS NOT NULL) AND ("has_tax_amnesty" IS NOT TRUE OR "interest_rate" = 0)',
 )
 @Check('CHK_bank_credits_amount_positive', '"amount" > 0')
 // 40 years.
@@ -96,6 +96,20 @@ export class BankCredit {
   /** Only in the tax debts, and always in them. With one there's no interest. */
   @Column({ name: 'has_tax_amnesty', type: 'boolean', nullable: true })
   hasTaxAmnesty!: boolean | null;
+
+  /** The yearly rate of a tax debt from its day 61. Null with an amnesty. */
+  @Column({
+    name: 'overdue_interest_rate',
+    type: 'numeric',
+    precision: 5,
+    scale: 2,
+    nullable: true,
+  })
+  overdueInterestRate!: string | null;
+
+  /** The later rates of a tax debt, by date. The first ones are its columns. */
+  @Column({ name: 'rate_changes', type: 'jsonb', default: [] })
+  rateChanges!: RateChange[];
 
   /** What is owed at first, without interest. */
   @Column({ type: 'numeric', precision: 12, scale: 2 })

@@ -32,7 +32,7 @@ export class CreateTaxDebtDto {
 
   @ApiPropertyOptional({
     description:
-      'Si la deuda está en una amnistía fiscal. Con `true` no lleva intereses y no se envía `interestRate`; con `false`, `interestRate` es obligatorio',
+      'Si la deuda está en una amnistía fiscal. Con `true` no lleva intereses y no se envían tasas; con `false`, `interestRate` y `overdueInterestRate` son obligatorias',
     default: false,
     example: false,
   })
@@ -43,7 +43,7 @@ export class CreateTaxDebtDto {
 
   @ApiPropertyOptional({
     description:
-      'La tasa de interés **anual** que te cobra Hacienda, como texto (`"7.90"` es 7.90 %). Obligatoria si no hay amnistía fiscal. Hacienda la cambia cada seis meses, así que usa la de tu resolución o mandamiento de pago. Con `"0"` no hay interés',
+      'La tasa de interés **anual** de Hacienda para los primeros 60 días de atraso, como texto (`"7.90"` es 7.90 %): la que regía en `date`. Obligatoria si no hay amnistía fiscal. Si luego cambia, regístrala en `POST /api/v1/tax-debts/{id}/rates`',
     type: String,
     nullable: true,
     example: '7.90',
@@ -52,6 +52,18 @@ export class CreateTaxDebtDto {
   @IsOptional()
   @IsPercentage()
   interestRate?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'La tasa de interés **anual** de Hacienda después de 60 días de atraso, como texto: la que regía en `date`. Se aplica sola desde el día 61. Obligatoria si no hay amnistía fiscal',
+    type: String,
+    nullable: true,
+    example: '11.90',
+    pattern: PERCENTAGE.source,
+  })
+  @IsOptional()
+  @IsPercentage()
+  overdueInterestRate?: string | null;
 
   @ApiPropertyOptional({
     description:
@@ -82,7 +94,7 @@ export class CreateTaxDebtDto {
 
   @ApiProperty({
     description:
-      'Día desde el que corre el interés, en el calendario del usuario (`YYYY-MM-DD`): el de la resolución, o el del vencimiento del impuesto. Ningún pago puede ser anterior',
+      'Día en que venció el impuesto, en el calendario del usuario (`YYYY-MM-DD`). Desde ahí corre el interés y se cuentan los 60 días, aunque Hacienda te haya dado cuotas después. Ningún pago puede ser anterior',
     format: 'date',
     example: '2026-01-10',
   })

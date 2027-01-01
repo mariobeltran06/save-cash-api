@@ -108,7 +108,9 @@ Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB c
 | En cuotas | Cuántas, en \`installments\`. Vencen cada mes, el mismo día que la primera |
 | En cuotas, y luego de un solo lo que falta | \`POST /tax-debts/{id}/payoff\`, cualquier día |
 
-Sin amnistía fiscal hay que indicar la tasa de interés anual. Se cobra por día sobre lo que falta, con años de 365 días, y el interés sin pagar no genera más interés. Con \`hasTaxAmnesty: true\` se paga solo el monto. Son cálculos para llevar la cuenta: lo que vale es lo que diga Hacienda. La app no revisa si tu deuda puede entrar en una amnistía ni cuántas cuotas permite la ley. El día de hoy es el de El Salvador.
+Sin amnistía fiscal hay que indicar las dos tasas anuales de Hacienda: \`interestRate\`, para los primeros 60 días desde que venció el impuesto, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Cuando Hacienda las cambie, registra las nuevas en \`POST /tax-debts/{id}/rates\` con el día desde el que rigen: el interés de los días anteriores no cambia. La app no trae ninguna tasa puesta.
+
+El interés se cobra por día sobre lo que falta, con años de 365 días, y el interés sin pagar no genera más interés. Con \`hasTaxAmnesty: true\` se paga solo el monto. Son cálculos para llevar la cuenta: lo que vale es lo que diga Hacienda. La app no revisa si tu deuda puede entrar en una amnistía ni cuántas cuotas permite la ley. El día de hoy es el de El Salvador.
 
 A diferencia de un préstamo, aquí no recibiste dinero: registrar la deuda no cambia el balance del mes, y sus pagos restan en \`loansOut\` y siguen contando cuando ya está pagada. Con \`affectsBalance: false\` no restan nunca.
 
@@ -228,7 +230,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`PAYMENT_EXCEEDS_LOAN\` | El pago es mayor que lo que se debía ese día |
 | 400 | \`LOAN_BELOW_PAID\` | El préstamo quedaría en menos de lo ya pagado |
 | 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo, crédito, extrafinanciamiento o deuda con Hacienda |
-| 400 | \`INTEREST_RATE_REQUIRED\` | La deuda con Hacienda no tiene amnistía fiscal y falta su tasa de interés |
+| 400 | \`INTEREST_RATE_REQUIRED\` | La deuda con Hacienda no tiene amnistía fiscal y falta alguna de sus dos tasas de interés |
+| 400 | \`INVALID_RATE_DATE\` | Las tasas nuevas deben empezar después de la fecha de la deuda con Hacienda |
 | 400 | \`INTEREST_WITH_AMNESTY\` | La deuda con Hacienda tiene amnistía fiscal, así que no lleva tasa de interés |
 | 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
 | 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |

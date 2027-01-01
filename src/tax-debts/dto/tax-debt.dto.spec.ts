@@ -6,6 +6,7 @@ import { UpdateTaxDebtDto } from './update-tax-debt.dto.js';
 const VALID = {
   amount: '900',
   interestRate: '7.90',
+  overdueInterestRate: '11.90',
   date: '2026-01-10',
   firstPaymentDate: '2026-02-10',
 };
@@ -21,7 +22,7 @@ const invalid = (
 it.each([
   {},
   { installments: 9, installmentAmount: '112.50' },
-  { hasTaxAmnesty: true, interestRate: null },
+  { hasTaxAmnesty: true, interestRate: null, overdueInterestRate: null },
 ])('accepts %o', (change) => {
   expect(invalid(CreateTaxDebtDto, { ...VALID, ...change })).toEqual([]);
 });
@@ -30,6 +31,7 @@ it.each([
   ['amount', undefined],
   ['amount', '0'],
   ['interestRate', '101'],
+  ['overdueInterestRate', '-1'],
   ['hasTaxAmnesty', null],
   ['hasTaxAmnesty', 'true'],
   ['installments', 0],

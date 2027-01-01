@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BankCredit } from '../../bank-credits/bank-credit.entity.js';
 import { CreditResponseDto } from '../../bank-credits/dto/bank-credit-response.dto.js';
+import { rateOn } from '../../bank-credits/credit-ledger.js';
+import { fromCents } from '../../common/money.js';
+import { TaxRatesDto } from './tax-rates.dto.js';
 import { LoanStatus } from '../../loans/loan-enums.js';
 
 export class TaxDebtResponseDto {
@@ -26,12 +29,37 @@ export class TaxDebtResponseDto {
 
   @ApiProperty({
     description:
-      'La tasa de interés anual, en porcentaje; `null` si hay amnistía fiscal',
+      'La tasa anual de los primeros 60 días de atraso, en porcentaje, desde el inicio de la deuda; `null` si hay amnistía fiscal',
     type: String,
     nullable: true,
     example: '7.90',
   })
   interestRate!: string | null;
+
+  @ApiProperty({
+    description:
+      'La tasa anual después de 60 días de atraso, desde el inicio de la deuda; `null` si hay amnistía fiscal',
+    type: String,
+    nullable: true,
+    example: '11.90',
+  })
+  overdueInterestRate!: string | null;
+
+  @ApiProperty({
+    description:
+      'Las tasas que se registraron después, por fecha. Con amnistía fiscal se conservan, pero no se aplican',
+    type: [TaxRatesDto],
+  })
+  rateChanges!: TaxRatesDto[];
+
+  @ApiProperty({
+    description:
+      'La tasa anual que se aplica hoy, según los días de atraso y las tasas registradas; `null` si hay amnistía fiscal',
+    type: String,
+    nullable: true,
+    example: '7.90',
+  })
+  currentInterestRate!: string | null;
 
   @ApiProperty({
     description: 'En cuántas cuotas mensuales se paga; `1` si es de un solo',
@@ -43,7 +71,7 @@ export class TaxDebtResponseDto {
   @ApiProperty({
     description:
       'Cuánto es cada cuota: la que se envió o, si no se envió, la calculada',
-    example: '103.30',
+    example: '104.35',
   })
   installmentAmount!: string;
 
@@ -55,20 +83,20 @@ export class TaxDebtResponseDto {
 
   @ApiProperty({
     description: 'Todo lo que ya se pagó, con el interés',
-    example: '103.30',
+    example: '104.35',
   })
   paidAmount!: string;
 
   @ApiProperty({
     description:
       'Lo que falta pagar hoy para cancelar la deuda: `remainingPrincipal` más `remainingInterest`',
-    example: '802.74',
+    example: '801.69',
   })
   remainingAmount!: string;
 
   @ApiProperty({
     description: 'La parte de `remainingAmount` que es la deuda sin intereses',
-    example: '802.74',
+    example: '801.69',
   })
   remainingPrincipal!: string;
 
@@ -87,7 +115,8 @@ export class TaxDebtResponseDto {
   status!: LoanStatus;
 
   @ApiProperty({
-    description: 'Día desde el que corre el interés (`YYYY-MM-DD`)',
+    description:
+      'Día en que venció el impuesto, desde el que corre el interés (`YYYY-MM-DD`)',
     format: 'date',
     example: '2026-01-10',
   })
@@ -125,7 +154,7 @@ export class TaxDebtResponseDto {
       'Lo que toca pagar: la próxima cuota o, si hay atraso, todas las vencidas hasta hoy. `null` si ya no se debe nada',
     type: String,
     nullable: true,
-    example: '103.30',
+    example: '104.35',
   })
   nextPaymentAmount!: string | null;
 
@@ -173,6 +202,9 @@ export class TaxDebtResponseDto {
       amount: credit.amount,
       hasTaxAmnesty,
       interestRate: hasTaxAmnesty ? null : credit.interestRate,
+      overdueInterestRate: debt.overdueInterestRate,
+      rateChanges: debt.rateChanges,
+      currentInterestRate: hasTaxAmnesty ? null : fromCents(rateOn(debt, day)),
       installments: credit.term,
       installmentAmount: credit.installmentAmount,
       interestAmount: credit.interestAmount,

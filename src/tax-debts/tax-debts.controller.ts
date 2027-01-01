@@ -45,6 +45,7 @@ import {
   TaxDebtPayoffDto,
 } from './dto/tax-debt-payment.dto.js';
 import { TaxDebtResponseDto } from './dto/tax-debt-response.dto.js';
+import { CreateTaxRatesDto } from './dto/tax-rates.dto.js';
 import { UpdateTaxDebtDto } from './dto/update-tax-debt.dto.js';
 import { taxDebtNotFound, TaxDebtsService } from './tax-debts.service.js';
 
@@ -79,17 +80,23 @@ const ApiDebtNotFound = (): MethodDecorator =>
 const AMOUNT_DETAIL =
   'amount must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"';
 const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
+const INTEREST_WITH_AMNESTY = {
+  summary: 'Con amnistía fiscal y con tasa de interés',
+  message: 'A debt with a tax amnesty has no interest',
+  code: 'INTEREST_WITH_AMNESTY',
+};
+const DEBT_BELOW_PAID = {
+  summary: 'La deuda quedaría en menos de lo ya pagado',
+  message: 'Credit total is less than what was already paid',
+  code: 'CREDIT_BELOW_PAID',
+};
 const BROKEN_RULES = [
   {
-    summary: 'Sin amnistía fiscal y sin tasa de interés',
-    message: 'Interest rate is required without a tax amnesty',
+    summary: 'Sin amnistía fiscal y sin las dos tasas de interés',
+    message: 'Both interest rates are required without a tax amnesty',
     code: 'INTEREST_RATE_REQUIRED',
   },
-  {
-    summary: 'Con amnistía fiscal y con tasa de interés',
-    message: 'A debt with a tax amnesty has no interest',
-    code: 'INTEREST_WITH_AMNESTY',
-  },
+  INTEREST_WITH_AMNESTY,
   {
     summary: 'La primera cuota es anterior a la deuda',
     message: 'First payment date is before the credit date',
@@ -122,9 +129,9 @@ export class TaxDebtsController {
     summary: 'Registrar una deuda con Hacienda',
     description: `Guarda lo que debes al Ministerio de Hacienda.
 
-- Envía el monto, el día desde el que corre el interés y el día en que vence el primer pago.
+- Envía el monto, el día en que venció el impuesto y el día en que vence el primer pago.
 - Se paga de un solo si no envías \`installments\`, o en las cuotas mensuales que indiques ahí.
-- Sin amnistía fiscal, \`interestRate\` es obligatoria. Con \`hasTaxAmnesty: true\` se paga solo el monto, sin intereses.
+- Sin amnistía fiscal son obligatorias las dos tasas: \`interestRate\`, para los primeros 60 días de atraso, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Envía las que regían en \`date\`; las que Hacienda haya publicado después van en \`POST /api/v1/tax-debts/{id}/rates\`. Con \`hasTaxAmnesty: true\` se paga solo el monto, sin intereses.
 - Si no envías \`installmentAmount\`, la API calcula una cuota fija.
 - Si diste una prima, regístrala como un gasto y envía en \`amount\` y en \`installments\` solo lo que quedó.
 - Registrarla no cambia el balance, porque no recibiste dinero. Solo restan sus pagos.
@@ -224,7 +231,8 @@ export class TaxDebtsController {
     description: `Cambia solo los campos que envíes, y recalcula la deuda desde el inicio. Con \`installmentAmount: null\`, la cuota vuelve a ser la calculada.
 
 - Si entró en una amnistía fiscal, envía \`hasTaxAmnesty: true\`: se quita todo el interés, y lo que ya habías pagado de él baja la deuda. Si Hacienda no te lo reconoció, corrige también \`amount\`.
-- Si perdió la amnistía, envía \`hasTaxAmnesty: false\` con \`interestRate\`.
+- Si perdió la amnistía, envía \`hasTaxAmnesty: false\` con las dos tasas.
+- Si Hacienda cambió las tasas no las corrijas aquí, porque cambiaría el interés de los días anteriores: usa \`POST /api/v1/tax-debts/{id}/rates\`.
 - Una deuda ya pagada no se puede corregir si tiene algún pago registrado hace más de 3 meses.
 
 Para registrar un pago no cambies el monto: usa \`POST /api/v1/tax-debts/{id}/payments\`.`,
@@ -241,11 +249,7 @@ Para registrar un pago no cambies el monto: usa \`POST /api/v1/tax-debts/{id}/pa
       summary: 'Hay pagos anteriores a la fecha nueva',
       ...PAYMENT_BEFORE_CREDIT,
     },
-    {
-      summary: 'La deuda quedaría en menos de lo ya pagado',
-      message: 'Credit total is less than what was already paid',
-      code: 'CREDIT_BELOW_PAID',
-    },
+    DEBT_BELOW_PAID,
   )
   @ApiRecordLock(LOCKED_DEBT)
   @ApiDebtNotFound()
@@ -275,6 +279,85 @@ Para registrar un pago no cambies el monto: usa \`POST /api/v1/tax-debts/{id}/pa
   async delete(@CurrentUser() user: User, @DebtId() id: string): Promise<void> {
     await this.debts.delete(user.id, id);
     await this.attachments.purge();
+  }
+
+  @Post(':id/rates')
+  @ApiOperation({
+    summary: 'Registrar tasas nuevas',
+    description: `Guarda las dos tasas que rigen desde un día, cuando Hacienda las cambia. El interés de los días anteriores queda como estaba.
+
+- Hacienda publica tasas nuevas cada seis meses. Si la deuda es de hace tiempo, registra una vez cada cambio.
+- Si ya había tasas desde ese mismo día, las reemplaza.
+- La cuota no cambia, para que las ya pagadas sigan completas: la diferencia va en la última.`,
+  })
+  @ApiDebtId()
+  @ApiCreatedResponse({
+    description: 'La deuda, con las tasas nuevas',
+    type: TaxDebtResponseDto,
+  })
+  @ApiInvalidBody(
+    [
+      'from must be a valid date (YYYY-MM-DD)',
+      'overdueInterestRate must be a string with a percentage from 0 to 100 with up to 2 decimals, such as "10.50"',
+    ],
+    {
+      summary: 'Las tasas no empiezan después de la deuda',
+      message: 'New rates must start after the date of the debt',
+      code: 'INVALID_RATE_DATE',
+    },
+    INTEREST_WITH_AMNESTY,
+    DEBT_BELOW_PAID,
+  )
+  @ApiRecordLock(LOCKED_DEBT)
+  @ApiDebtNotFound()
+  async setRates(
+    @CurrentUser() user: User,
+    @DebtId() id: string,
+    @Body() body: CreateTaxRatesDto,
+  ): Promise<TaxDebtResponseDto> {
+    return TaxDebtResponseDto.from(
+      await this.debts.setRates(user.id, id, body),
+      today(),
+    );
+  }
+
+  @Delete(':id/rates/:from')
+  @ApiOperation({
+    summary: 'Eliminar tasas registradas',
+    description:
+      'Quita las tasas que empezaban ese día y recalcula la deuda: siguen rigiendo las anteriores. Las del inicio no se eliminan, se corrigen en `PATCH /api/v1/tax-debts/{id}`.',
+  })
+  @ApiDebtId()
+  @ApiParam({
+    name: 'from',
+    description: 'El `from` de las tasas (`YYYY-MM-DD`)',
+    schema: { type: 'string', format: 'date' },
+  })
+  @ApiOkResponse({
+    description: 'La deuda, sin esas tasas',
+    type: TaxDebtResponseDto,
+  })
+  @ApiError(HttpStatus.BAD_REQUEST, 'No se pueden quitar esas tasas', [
+    DEBT_BELOW_PAID,
+  ])
+  @ApiRecordLock(LOCKED_DEBT)
+  @ApiError(
+    HttpStatus.NOT_FOUND,
+    'No existe la deuda o no tiene tasas desde ese día, o es de otro usuario',
+    [
+      DEBT_NOT_FOUND,
+      { summary: 'Tasas no encontradas', message: 'Rates not found' },
+    ],
+  )
+  async deleteRates(
+    @CurrentUser() user: User,
+    @DebtId() id: string,
+    @Param('from') from: string,
+  ): Promise<TaxDebtResponseDto> {
+    return TaxDebtResponseDto.from(
+      await this.debts.deleteRates(user.id, id, from),
+      today(),
+    );
   }
 
   @Post(':id/payments')

@@ -32,6 +32,7 @@ const WITH_INTEREST = {
   amount: '1000',
   hasTaxAmnesty: false,
   interestRate: '7.3',
+  overdueInterestRate: '14.6',
 };
 const PAYMENT = { amount: '100', date: '2026-02-10' };
 
@@ -109,6 +110,9 @@ describe('Tax debts (e2e)', () => {
       amount: '900.00',
       hasTaxAmnesty: true,
       interestRate: null,
+      overdueInterestRate: null,
+      rateChanges: [],
+      currentInterestRate: null,
       installments: 9,
       installmentAmount: '100.00',
       interestAmount: '0.00',
@@ -171,6 +175,8 @@ describe('Tax debts (e2e)', () => {
     expect(debt).toMatchObject({
       hasTaxAmnesty: false,
       interestRate: '7.30',
+      overdueInterestRate: '14.60',
+      currentInterestRate: '7.30',
       installments: 1,
       lastPaymentDate: '2026-02-10',
       remainingAmount: '1010.00',
@@ -188,7 +194,7 @@ describe('Tax debts (e2e)', () => {
   });
 
   it('needs a rate only without an amnesty, also when it changes', async () => {
-    const { interestRate, ...noRate } = WITH_INTEREST;
+    const { interestRate, overdueInterestRate, ...noRate } = WITH_INTEREST;
     const { id } = await service.create(ana.id, WITH_INTEREST);
     const change = async (body: object) => {
       const response = await send('patch', `/${id}`, body);
@@ -198,27 +204,87 @@ describe('Tax debts (e2e)', () => {
       };
       return error?.code ?? [data?.interestRate, data?.remainingAmount];
     };
-    expect((await send('post', '', noRate)).body).toMatchObject({
-      error: { code: 'INTEREST_RATE_REQUIRED' },
-    });
+    for (const rate of [{ interestRate }, { overdueInterestRate }]) {
+      expect(
+        (await send('post', '', { ...noRate, ...rate })).body,
+      ).toMatchObject({ error: { code: 'INTEREST_RATE_REQUIRED' } });
+    }
     expect(
       (await send('post', '', { ...AMNESTY, interestRate })).body,
     ).toMatchObject({ error: { code: 'INTEREST_WITH_AMNESTY' } });
 
     expect(await change({ interestRate: null })).toBe('INTEREST_RATE_REQUIRED');
     expect(await change({ hasTaxAmnesty: true })).toEqual([null, '1000.00']);
-    expect(await change({ hasTaxAmnesty: false })).toBe(
+    expect(await change({ hasTaxAmnesty: false, interestRate })).toBe(
       'INTEREST_RATE_REQUIRED',
     );
-    expect(await change({ hasTaxAmnesty: false, interestRate })).toEqual([
-      '7.30',
-      '1010.00',
-    ]);
+    const again = { hasTaxAmnesty: false, interestRate, overdueInterestRate };
+    expect(await change(again)).toEqual(['7.30', '1010.00']);
     // The other fields leave the rate as it was.
     expect(await change({ amount: '2000', installments: 2 })).toEqual([
       '7.30',
       '2020.00',
     ]);
+  });
+
+  it('raises the rate after 60 days and keeps the later ones', async () => {
+    // Day 60 is January 10th, and today, March 1st, is day 110.
+    const { id } = await service.create(ana.id, {
+      ...WITH_INTEREST,
+      date: '2025-11-11',
+    });
+    const debt = async () => dataOf(await send('get', `/${id}`));
+    expect(await debt()).toMatchObject({
+      currentInterestRate: '14.60',
+      interestAmount: '32.00',
+    });
+
+    const rates = {
+      from: '2026-02-20',
+      interestRate: '3.65',
+      overdueInterestRate: '36.5',
+    };
+    const changed = await send('post', `/${id}/rates`, rates);
+    expect(changed.status).toBe(201);
+    // 10 days of 1.00, and the ones before as they were: 28.00.
+    const saved = { ...rates, overdueInterestRate: '36.50' };
+    expect(dataOf(changed)).toMatchObject({
+      interestRate: '7.30',
+      rateChanges: [saved],
+      currentInterestRate: '36.50',
+      interestAmount: '38.00',
+    });
+    const older = { ...rates, from: '2026-02-10', overdueInterestRate: '0' };
+    await send('post', `/${id}/rates`, older);
+    const same = { ...rates, overdueInterestRate: '73' };
+    expect(dataOf(await send('post', `/${id}/rates`, same))).toMatchObject({
+      rateChanges: [{ from: '2026-02-10' }, { from: '2026-02-20' }],
+      // 12.00, 30 days of 0.40, 10 free ones and 10 of 2.00.
+      interestAmount: '44.00',
+    });
+
+    await send('patch', `/${id}`, { hasTaxAmnesty: true });
+    expect(await debt()).toMatchObject({ interestAmount: '0.00' });
+    expect((await send('post', `/${id}/rates`, rates)).body).toMatchObject({
+      error: { code: 'INTEREST_WITH_AMNESTY' },
+    });
+    const { hasTaxAmnesty, interestRate, overdueInterestRate } = WITH_INTEREST;
+    await service.update(ana.id, id, {
+      hasTaxAmnesty,
+      interestRate,
+      overdueInterestRate,
+    });
+    await service.deleteRates(ana.id, id, '2026-02-10');
+    const removed = await send('delete', `/${id}/rates/2026-02-20`);
+    expect(dataOf(removed)).toMatchObject({
+      rateChanges: [],
+      interestAmount: '32.00',
+    });
+    for (const from of ['2026-02-20', 'x']) {
+      expect((await send('delete', `/${id}/rates/${from}`)).status).toBe(404);
+    }
+    const theirs = await send('post', `/${id}/rates`, rates, luisToken);
+    expect(theirs.status).toBe(404);
   });
 
   it('only subtracts its payments, even when it is paid', async () => {
@@ -338,6 +404,7 @@ describe('Tax debts (e2e)', () => {
     const { paths } = docs.body as OpenAPIObject;
     const { id } = await service.create(ana.id, AMNESTY);
     const payment = await service.addPayment(ana.id, id, PAYMENT);
+    const dated = await service.create(ana.id, WITH_INTEREST);
     const debt = `${PATH}/{id}`;
     const payments = `${debt}/payments`;
     const tooMuch = await send('post', `/${id}/payments`, {
@@ -375,6 +442,22 @@ describe('Tax debts (e2e)', () => {
         'post',
         'INVALID_PAYMENT_DATE',
         await send('post', '', { ...AMNESTY, firstPaymentDate: '2026-01-09' }),
+      ],
+      [
+        `${debt}/rates`,
+        'post',
+        'INVALID_RATE_DATE',
+        await send('post', `/${dated.id}/rates`, {
+          from: WITH_INTEREST.date,
+          interestRate: '1',
+          overdueInterestRate: '1',
+        }),
+      ],
+      [
+        `${debt}/rates/{from}`,
+        'delete',
+        'NOT_FOUND',
+        await send('delete', `/${dated.id}/rates/2026-04-21`),
       ],
       [payments, 'post', 'PAYMENT_EXCEEDS_CREDIT', tooMuch],
       [payments, 'post', 'PAYMENT_BEFORE_CREDIT', early],
