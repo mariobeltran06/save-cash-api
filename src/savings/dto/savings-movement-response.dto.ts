@@ -61,7 +61,7 @@ export class SavingsMovementResponseDto {
 
   @ApiProperty({
     description:
-      'Qué se pagó con este retiro: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`) o un empeño (`pawn`), o el depósito a plazo que se abrió con él (`term_deposit`). Ese retiro solo cambia o se elimina con su gasto, su pago o su depósito. En un `deposit`, `term_deposit` es el depósito a plazo que se retiró hacia la cuenta. `null` en los demás movimientos',
+      'Qué se pagó con este retiro: un gasto (`expense`), un préstamo (`loan`), un crédito bancario, extrafinanciamiento o deuda con Hacienda (`bank_credit`), una tarjeta (`credit_card`) o un empeño (`pawn`), o el depósito a plazo que se abrió con él (`term_deposit`). Ese retiro solo cambia o se elimina con su gasto, su pago o su depósito. En un `deposit`, `term_deposit` es el depósito a plazo que se retiró hacia la cuenta. `null` en los demás movimientos',
     enum: SavingsPaidFor,
     enumName: 'SavingsPaidFor',
     nullable: true,

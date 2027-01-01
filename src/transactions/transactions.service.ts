@@ -351,9 +351,11 @@ async function summarize(
          -- A loan that was paid in full doesn't count, not even its interest.
          WHERE "user_id" = $1 AND "affects_balance" AND ${LOAN_BALANCE} > 0
        ), "counted_credits" AS (
-         SELECT "id", "date", "amount"
+         SELECT "id", "date", "amount", "has_tax_amnesty" IS NOT NULL AS "is_tax"
          FROM "bank_credits"
-         WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
+         -- A tax debt never brought money in, so what it cost counts forever.
+         WHERE "user_id" = $1 AND "affects_balance"
+           AND (${CREDIT_BALANCE} > 0 OR "has_tax_amnesty" IS NOT NULL)
        ), "counted_pawns" AS (
          SELECT "id", "date", "amount", "status"
          FROM "pawns"
@@ -368,7 +370,7 @@ async function summarize(
          FROM "loan_movements" "movement"
          JOIN "counted_loans" "loan" ON "loan"."id" = "loan_id"
          UNION ALL
-         SELECT "date", "amount", TRUE FROM "counted_credits"
+         SELECT "date", "amount", TRUE FROM "counted_credits" WHERE NOT "is_tax"
          UNION ALL
          SELECT "payment"."date", "payment"."amount", FALSE
          FROM "bank_credit_payments" "payment"

@@ -3,7 +3,11 @@ import { LoanFrequency } from '../loans/loan-enums.js';
 import { installmentDate } from '../loans/loan-schedule.js';
 import type { BankCreditPayment } from './bank-credit-payment.entity.js';
 import type { BankCredit } from './bank-credit.entity.js';
-import { ExtraPaymentEffect, TermUnit } from './credit-enums.js';
+import {
+  ExtraPaymentEffect,
+  TermUnit,
+  TAX_OVERDUE_DAYS,
+} from './credit-enums.js';
 
 export type CreditTerms = Pick<
   BankCredit,
@@ -17,7 +21,16 @@ export type CreditTerms = Pick<
   | 'extraPaymentEffect'
   | 'date'
   | 'firstPaymentDate'
->;
+> &
+  Partial<
+    Pick<
+      BankCredit,
+      | 'hasTaxAmnesty'
+      | 'overdueInterestRate'
+      | 'overdueAfterDays'
+      | 'rateChanges'
+    >
+  >;
 export type CreditSums = Pick<
   BankCredit,
   | 'paidAmount'
@@ -30,6 +43,13 @@ export type CreditSums = Pick<
   | 'remainingLateInterest'
   | 'settledOn'
 >;
+/** The yearly rates of a tax debt from a day on, with 2 decimals. */
+export interface RateChange {
+  from: string;
+  interestRate: string;
+  /** From the day after `overdueAfterDays`. */
+  overdueInterestRate: string;
+}
 /** Money that went straight to the principal. */
 export interface Prepayment {
   date: string;
@@ -145,7 +165,9 @@ export function planOf(
 
 /**
  * The equal payment, without insurance, that ends a debt of `cents` between the
- * installments `from` and `end`. By real days, like the interest.
+ * installments `from` and `end`. By real days, like the interest. A rate that
+ * changes later leaves it as it was, and the last installment takes the
+ * difference: otherwise, the ones already paid would fall short.
  */
 function levelPayment(
   credit: CreditTerms,
@@ -155,14 +177,14 @@ function levelPayment(
   end: number,
 ): bigint {
   // Each installment is worth less today the later it comes.
-  const rate = Number(credit.interestRate) / 100 / DAYS_IN_YEAR;
+  const agreed = { ...credit, rateChanges: [] };
   let growth = 1;
   let worth = 0;
   let last = since;
   for (let index = from; index < end; index++) {
     const date = dueDate(credit, index);
     if (date === null) break;
-    growth *= 1 + rate * daysBetween(last, date);
+    growth *= 1 + Number(rateDays(agreed, last, date)) / Number(YEAR);
     worth += 1 / growth;
     last = date;
   }
@@ -354,14 +376,68 @@ const paidToInstallments = (sums: CreditSums): bigint =>
  * principal only: in El Salvador the law forbids interest on interest.
  */
 function interestBetween(
-  { interestRate }: CreditTerms,
+  credit: CreditTerms,
   principal: bigint,
   after: string,
   until: string,
 ): bigint {
   if (until <= after) return 0n;
-  return yearly(principal * BigInt(daysBetween(after, until)), interestRate);
+  return yearly(principal * rateDays(credit, after, until));
 }
+
+/**
+ * The sum of the yearly rate, in hundredths of a percent, of each day after
+ * `after` and until `until`, included. Only a tax debt has more than one rate.
+ */
+function rateDays(
+  {
+    date,
+    interestRate,
+    overdueInterestRate,
+    overdueAfterDays = TAX_OVERDUE_DAYS,
+    rateChanges = [],
+    hasTaxAmnesty,
+  }: CreditTerms,
+  after: string,
+  until: string,
+): bigint {
+  if (hasTaxAmnesty) return 0n;
+  // Every day is a number, counted from the one of the debt.
+  const dayOf = (day: string) => daysBetween(date, day);
+  const rates = [
+    {
+      start: -Infinity,
+      usual: interestRate,
+      overdue: overdueInterestRate ?? interestRate,
+    },
+    ...rateChanges.map((change) => ({
+      start: dayOf(change.from),
+      usual: change.interestRate,
+      overdue: change.overdueInterestRate,
+    })),
+  ];
+  let sum = 0n;
+  for (const [index, { start, usual, overdue }] of rates.entries()) {
+    const end = (rates[index + 1]?.start ?? Infinity) - 1;
+    const first = Math.max(dayOf(after), start - 1);
+    const last = Math.min(dayOf(until), end);
+    if (last <= first) continue;
+    const overdueDays = Math.min(
+      last - first,
+      Math.max(0, last - overdueAfterDays),
+    );
+    sum +=
+      toCents(usual) * BigInt(last - first - overdueDays) +
+      toCents(overdue) * BigInt(overdueDays);
+  }
+  return sum;
+}
+
+/** The yearly rate of a day, in hundredths of a percent. */
+export const rateOn = (credit: CreditTerms, day: string): bigint => {
+  const before = new Date(Date.parse(day) - DAY).toISOString().slice(0, 10);
+  return rateDays(credit, before, day);
+};
 
 /**
  * The late interest since the last payment. By law it's only on the overdue
@@ -391,12 +467,12 @@ function lateInterestBetween(
       principalDays += overdue * BigInt(daysBetween(after, until));
     }
   }
-  return yearly(principalDays, lateInterestRate);
+  return yearly(principalDays * toCents(lateInterestRate));
 }
 
 /** Half a cent goes up. */
-const yearly = (principalDays: bigint, rate: string): bigint =>
-  (2n * principalDays * toCents(rate) + YEAR) / (2n * YEAR);
+const yearly = (principalRateDays: bigint): bigint =>
+  (2n * principalRateDays + YEAR) / (2n * YEAR);
 
 const daysBetween = (from: string, to: string): number =>
   (Date.parse(to) - Date.parse(from)) / DAY;

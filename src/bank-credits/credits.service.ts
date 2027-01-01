@@ -31,8 +31,10 @@ import {
   allowsPrincipalOn,
   balanceOn,
   isPaid,
+  type RateChange,
   settle,
 } from './credit-ledger.js';
+import { CreditKind } from './credit-enums.js';
 import { CreateBankCreditDto } from './dto/create-bank-credit.dto.js';
 import { CreateCreditPaymentDto } from './dto/create-credit-payment.dto.js';
 import { CreditPayoffDto } from './dto/credit-payoff.dto.js';
@@ -61,28 +63,37 @@ const paymentExceedsCredit = () =>
 const paymentBeforeCredit = () =>
   badRequest('A payment is before the credit date', 'PAYMENT_BEFORE_CREDIT');
 
-/** The fields of a bank credit or an extra financing that the user can change. */
-export type CreditChanges = UpdateBankCreditDto & { creditCardId?: string };
+/** The fields of a credit of any kind that the user can change. */
+export type CreditChanges = UpdateBankCreditDto & {
+  creditCardId?: string;
+  hasTaxAmnesty?: boolean;
+  overdueAfterDays?: number;
+  overdueInterestRate?: string | null;
+  rateChanges?: RateChange[];
+};
 export type NewCredit = CreditChanges &
   Pick<
     CreateBankCreditDto,
     'amount' | 'interestRate' | 'term' | 'date' | 'firstPaymentDate'
   >;
 
-/** For a query of credits: only the extra financings, or only the bank credits. */
-export const ofKind = (isExtraFinancing: boolean) =>
+/** For a query of credits: only the ones of a kind. */
+export const ofKind = (kind: CreditKind) =>
   ({
-    creditCardId: isExtraFinancing ? Not(IsNull()) : IsNull(),
+    bankId: kind === CreditKind.Bank ? Not(IsNull()) : IsNull(),
+    creditCardId: kind === CreditKind.ExtraFinancing ? Not(IsNull()) : IsNull(),
+    hasTaxAmnesty: kind === CreditKind.TaxDebt ? Not(IsNull()) : IsNull(),
   }) satisfies FindOptionsWhere<BankCredit>;
 
 /**
- * What bank credits and extra financings share: they are paid the same way.
+ * What bank credits, extra financings and tax debts share: they are paid the
+ * same way.
  * Every query carries the owner and the kind, so nobody reaches someone else's
  * rows, or one kind through the other. A credit and its payments change only
  * while its row is locked, along with its sums.
  */
 export abstract class CreditsService {
-  protected abstract readonly isExtraFinancing: boolean;
+  protected abstract readonly kind: CreditKind;
   /** What the responses need besides the credit. */
   protected abstract readonly relations: FindOptionsRelations<BankCredit>;
   protected abstract notFound(): NotFoundException;
@@ -121,17 +132,23 @@ export abstract class CreditsService {
 
   async get(userId: string, id: string): Promise<BankCredit> {
     const credit = await this.credits.findOne({
-      where: { id, userId, ...ofKind(this.isExtraFinancing) },
+      where: { id, userId, ...ofKind(this.kind) },
       relations: this.relations,
     });
     if (!credit) throw this.notFound();
     return credit;
   }
 
-  async update(
+  update(userId: string, id: string, body: CreditChanges): Promise<BankCredit> {
+    return this.amend(userId, id, body, () => body);
+  }
+
+  /** Changes what `changesOf` takes from the body and the locked credit. */
+  protected async amend(
     userId: string,
     id: string,
-    body: CreditChanges,
+    body: object,
+    changesOf: (credit: BankCredit) => CreditChanges,
   ): Promise<BankCredit> {
     if (Object.values(body).some((value) => value !== undefined)) {
       await this.change(
@@ -140,9 +157,8 @@ export abstract class CreditsService {
         creditBelowPaid,
         async (manager, credit) => {
           await keepOldPayments(manager, credit);
-          // TypeORM leaves out the undefined ones.
           await manager
-            .update(BankCredit, { id }, columnsOf(body))
+            .update(BankCredit, { id }, columnsOf(changesOf(credit)))
             .catch(rejectBrokenRule);
         },
       );
@@ -263,7 +279,7 @@ export abstract class CreditsService {
     id: string,
   ): Promise<BankCredit> {
     const credit = await manager.findOne(BankCredit, {
-      where: { id, userId, ...ofKind(this.isExtraFinancing) },
+      where: { id, userId, ...ofKind(this.kind) },
       lock: { mode: 'pessimistic_write' },
     });
     if (!credit) throw this.notFound();
@@ -297,6 +313,10 @@ export abstract class CreditsService {
 const columnsOf = (body: CreditChanges) => ({
   bankId: body.bankId,
   creditCardId: body.creditCardId,
+  hasTaxAmnesty: body.hasTaxAmnesty,
+  overdueAfterDays: body.overdueAfterDays,
+  overdueInterestRate: body.overdueInterestRate,
+  rateChanges: body.rateChanges,
   amount: body.amount,
   interestRate: body.interestRate,
   lateInterestRate: body.lateInterestRate,

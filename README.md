@@ -85,7 +85,7 @@ El resumen del mes suma en SQL y responde así:
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
-- `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó, también a Hacienda).
 - `initialBalances` es lo que ya había en las cuentas corrientes y simplificadas que empiezan ese mes, sin las que tienen `countsInitialBalance: false`.
 - `savingsDeposits` es lo que se apartó en cuentas de ahorro y depósitos a plazo y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
 - `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
@@ -299,6 +299,44 @@ El resumen del mes suma en SQL y responde así:
 - Ese ingreso es una fila de `transactions` con `pawn_id`. Solo se pueden cambiar su categoría y su descripción; lo demás responde `409 PAWN_INCOME`.
 - Si el usuario pagó o renovó a tiempo pero lo registra después del vencimiento, `redeem` y `reopen` funcionan igual y quitan el ingreso.
 - Pasados 3 meses desde que se cerró (`closed_at`), no se puede corregir, reabrir ni eliminar.
+
+## Deudas con Hacienda
+
+| Ruta (`/api/v1`)                            | Qué hace                                                    |
+| ------------------------------------------- | ----------------------------------------------------------- |
+| `POST /tax-debts`                           | Registra una deuda, para pagarla de un solo o en cuotas     |
+| `GET /tax-debts`                            | Lista las del usuario; filtro `status`, con paginación      |
+| `GET /tax-debts/:id`                        | Muestra una, con lo que falta, y cuánto y cuándo toca pagar |
+| `GET /tax-debts/:id/amortization`           | Las cuotas que faltan, o todas con `?view=original`         |
+| `PATCH /tax-debts/:id`                      | Cambia los campos enviados y recalcula la deuda             |
+| `DELETE /tax-debts/:id`                     | La elimina para siempre, con sus pagos                      |
+| `POST /tax-debts/:id/payments`              | Registra un pago                                            |
+| `POST /tax-debts/:id/payoff`                | Paga de un solo todo lo que falta                           |
+| `POST /tax-debts/:id/rates`                 | Registra las tasas nuevas y desde qué día rigen             |
+| `DELETE /tax-debts/:id/rates/:from`         | Elimina esas tasas y recalcula la deuda                     |
+| `GET /tax-debts/:id/payments`               | Lista los pagos, con paginación                             |
+| `DELETE /tax-debts/:id/payments/:paymentId` | Elimina uno y recalcula la deuda                            |
+
+```json
+{
+  "amount": "900.00",
+  "hasTaxAmnesty": false,
+  "interestRate": "7.90",
+  "overdueInterestRate": "11.90",
+  "installments": 9,
+  "date": "2026-01-10",
+  "firstPaymentDate": "2026-02-10",
+  "description": "Renta 2024"
+}
+```
+
+- Sin `installments` se paga de un solo, en `firstPaymentDate`.
+- Sin amnistía fiscal son obligatorias dos tasas anuales (`INTEREST_RATE_REQUIRED`): `interestRate`, para los primeros 60 días desde `date`, el día en que venció el impuesto, y `overdueInterestRate`, desde el día 61. Los 60 días son el valor por defecto de `overdueAfterDays`, que se puede cambiar en cada deuda. Ninguna tasa está en el código: las ingresa el usuario.
+- Hacienda cambia las tasas cada seis meses. Las nuevas se guardan con su día de inicio en `rate_changes`, así que no alteran el interés anterior, ni la cuota: la diferencia va en la última. `rateDays()`, en `credit-ledger.ts`, aplica a cada día la que le toca.
+- Con `hasTaxAmnesty: true` no se envían (`INTEREST_WITH_AMNESTY`) y se paga solo el monto.
+- Son filas de `bank_credits` con `has_tax_amnesty` en vez de `bank_id`, así que comparten con los créditos bancarios los cálculos, los pagos, los comprobantes y el bloqueo a los 3 meses. Toda consulta de créditos filtra con `ofKind()`.
+- En el balance no suman nada, porque el usuario no recibió dinero. Sus pagos restan en `loansOut` y, a diferencia de un crédito, siguen contando cuando la deuda ya está pagada. Con `affectsBalance: false` no cuentan.
+- La API no revisa si la deuda puede entrar en una amnistía ni cuántas cuotas permite la ley: eso cambia con cada decreto.
 
 ## Cuentas corrientes y simplificadas
 

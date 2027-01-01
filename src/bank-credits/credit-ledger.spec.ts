@@ -270,3 +270,45 @@ describe('allowsPrincipalOn', () => {
     expect(allowsPrincipalOn(credit, date)).toBe(allowed);
   });
 });
+
+describe('a tax debt', () => {
+  const DEBT: CreditTerms = {
+    ...CREDIT,
+    amount: '900.00',
+    interestRate: '7.90',
+    overdueInterestRate: '11.90',
+    lateInterestRate: '0',
+    insuranceAmount: '0',
+    term: 9,
+    rateChanges: [],
+  };
+
+  it('keeps its installment when the rates change, except the last', () => {
+    const first = planOf(DEBT).table[0]?.payment ?? 0n;
+    const changed = {
+      ...DEBT,
+      rateChanges: [
+        {
+          from: '2026-02-01',
+          interestRate: '9.00',
+          overdueInterestRate: '20.00',
+        },
+      ],
+    };
+    const payment = {
+      date: '2026-02-10',
+      amount: fromCents(first),
+      principalAmount: '0',
+      insuranceAmount: '0',
+      lateInterestAmount: null,
+    };
+    const sums = settle(changed, [payment]);
+    if (!sums) throw new Error('Paid too much');
+    const table = remainingTable(changed, sums, '2026-02-10');
+    // The one that was paid is still paid in full.
+    expect(table[0]).toMatchObject({ number: 2, payment: first });
+    expect(table).toHaveLength(8);
+    expect(table.at(-1)?.payment).toBeGreaterThan(first);
+    expect(table.at(-1)?.balance).toBe(0n);
+  });
+});

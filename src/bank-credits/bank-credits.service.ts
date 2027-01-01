@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Page } from '../common/pagination/page.js';
 import { BankCreditPayment } from './bank-credit-payment.entity.js';
 import { BankCredit } from './bank-credit.entity.js';
+import { CreditKind } from './credit-enums.js';
 import { CreditsService } from './credits.service.js';
 import { CreateBankCreditDto } from './dto/create-bank-credit.dto.js';
 import { ListBankCreditsQueryDto } from './dto/list-bank-credits-query.dto.js';
@@ -14,7 +15,7 @@ export const creditNotFound = (): NotFoundException =>
 /** The credits that a bank gave directly, without a credit card. */
 @Injectable()
 export class BankCreditsService extends CreditsService {
-  protected readonly isExtraFinancing = false;
+  protected readonly kind = CreditKind.Bank;
   protected readonly relations = { bank: true };
   protected readonly notFound = creditNotFound;
 
@@ -36,7 +37,7 @@ export class BankCreditsService extends CreditsService {
   ): Promise<Page<BankCredit>> {
     const query = this.credits
       .createQueryBuilder('credit')
-      // An extra financing has no bank of its own, so this leaves it out.
+      // Only the bank credits have a bank of their own.
       .innerJoinAndSelect('credit.bank', 'bank')
       .where('credit.userId = :userId', { userId });
     if (bankId) query.andWhere('credit.bankId = :bankId', { bankId });
