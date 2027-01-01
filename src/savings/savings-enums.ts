@@ -28,4 +28,6 @@ export enum SavingsPaidFor {
   BankCredit = 'bank_credit',
   CreditCard = 'credit_card',
   Pawn = 'pawn',
+  /** The money went into one. */
+  TermDeposit = 'term_deposit',
 }

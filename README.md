@@ -360,6 +360,7 @@ Cada cuenta puede tener varias metas.
 | `PATCH /term-deposits/:id`         | Cambia los campos enviados y recalcula el vencimiento              |
 | `DELETE /term-deposits/:id`        | Lo elimina para siempre                                            |
 | `POST /term-deposits/:id/withdraw` | El banco devolvió el dinero                                        |
+| `POST /term-deposits/:id/renew`    | Lo retira y abre otro el mismo día                                 |
 | `POST /term-deposits/:id/reopen`   | Deshace el retiro                                                  |
 
 ```json
@@ -380,7 +381,8 @@ Cada cuenta puede tener varias metas.
 - `status` sale de las fechas: `active`, `matured` (venció y no se ha retirado) o `withdrawn`. Al vencer no pasa nada solo.
 - En el balance del mes, abrirlo resta en `savingsDeposits` y retirarlo suma en `savingsWithdrawals`, con los intereses. Con `isPreexisting: true` abrirlo no resta.
 - Sin `amount`, `withdraw` usa `maturityAmount`. Antes del vencimiento es obligatorio, porque cada banco penaliza distinto (`400 WITHDRAWN_AMOUNT_REQUIRED`).
-- Una renovación es un retiro y un depósito nuevo con la misma fecha.
+- Con `savingsAccountId`, el dinero sale de una cuenta de ahorro: `payFromSavings()` registra el retiro con `term_deposit_id`, y cambia o se elimina con el depósito.
+- `renew` retira el depósito y abre otro en la misma transacción, con `renewed_from_id`. Lo que no se envía queda igual, y sin `amount` queda todo lo recibido. Eliminar la renovación reabre el anterior; mientras exista, el anterior no se puede reabrir ni eliminar (`409 DEPOSIT_RENEWED`).
 - Pasados 3 meses desde que se registró, no se puede corregir ni eliminar, pero sí retirar. El retiro se puede deshacer durante 3 meses (`withdrawn_at`).
 
 ## Comprobantes

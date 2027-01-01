@@ -29,9 +29,11 @@ import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
+import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import { CreateTermDepositDto } from './dto/create-term-deposit.dto.js';
 import { ListTermDepositsQueryDto } from './dto/list-term-deposits-query.dto.js';
+import { RenewTermDepositDto } from './dto/renew-term-deposit.dto.js';
 import { TermDepositResponseDto } from './dto/term-deposit-response.dto.js';
 import { TermDepositsSummaryDto } from './dto/term-deposits-summary.dto.js';
 import { UpdateTermDepositDto } from './dto/update-term-deposit.dto.js';
@@ -68,18 +70,43 @@ const ApiDepositNotFound = (): MethodDecorator =>
 const AMOUNT_DETAIL =
   'amount must be a string with a positive number of up to 10 digits and 2 decimals, such as "25.50"';
 const DATE_DETAIL = 'date must be a valid date (YYYY-MM-DD)';
+const INVALID_TERM = {
+  summary: 'El plazo pasa de 3650 días, 120 meses o 10 años',
+  message: 'The term is too long',
+  code: 'INVALID_TERM',
+};
 const BROKEN_RULES = [
   {
     summary: 'El banco no está en el listado',
     message: 'Bank not found',
     code: 'BANK_NOT_FOUND',
   },
+  INVALID_TERM,
   {
-    summary: 'El plazo pasa de 3650 días, 120 meses o 10 años',
-    message: 'The term is too long',
-    code: 'INVALID_TERM',
+    summary:
+      'Lleva `savingsAccountId`, pero ya lo tenías o viene de una renovación',
+    message: 'This deposit was not opened from savings',
+    code: 'INVALID_DEPOSIT_SOURCE',
+  },
+  ...SAVINGS_PAYMENT_ERRORS,
+];
+const WITHDRAWAL_ERRORS = [
+  {
+    summary: 'La fecha es anterior al depósito o posterior a hoy',
+    message: 'Date is before the deposit or after today',
+    code: 'INVALID_WITHDRAWAL_DATE',
+  },
+  {
+    summary: 'Es antes de vencer, sin decir cuánto entregó el banco',
+    message: 'Send the amount received before the due date',
+    code: 'WITHDRAWN_AMOUNT_REQUIRED',
   },
 ];
+const DEPOSIT_RENEWED = {
+  summary: 'El depósito se renovó: elimina antes la renovación',
+  message: 'The term deposit was renewed',
+  code: 'DEPOSIT_RENEWED',
+};
 const DEPOSIT_WITHDRAWN = {
   summary: 'El depósito ya se retiró',
   message: 'The term deposit was withdrawn',
@@ -104,7 +131,7 @@ export class TermDepositsController {
 - El banco se elige en \`GET /api/v1/banks\`. Puedes tener varios en el mismo.
 - \`dueDate\` se calcula con \`date\` y el plazo. Si es en meses o años y el mes no tiene ese día, vence el último.
 - Lo depositado resta del balance del mes en \`savingsDeposits\`, pero no es un gasto. Si ya lo tenías antes de usar la app, envía \`"isPreexisting": true\` y no resta.
-- Si el dinero salió de una de tus cuentas de ahorro, registra también un \`withdrawal\` en ella con la misma fecha: uno compensa al otro.
+- Si el dinero salió de una de tus cuentas de ahorro, envía su \`id\` en \`savingsAccountId\`: el retiro se registra solo y suma lo mismo que resta el depósito, así que el balance no cambia.
 - Repetir la petición registra otro depósito.`,
   })
   @ApiCreatedResponse({
@@ -174,7 +201,7 @@ export class TermDepositsController {
   @ApiOperation({
     summary: 'Corregir un depósito a plazo',
     description:
-      'Cambia solo los campos que envíes y recalcula el vencimiento y los intereses. Solo se puede durante los 3 meses siguientes a registrarlo, y si no lo has retirado. No lo uses para renovarlo: retíralo y registra otro.',
+      'Cambia solo los campos que envíes y recalcula el vencimiento y los intereses. Solo se puede durante los 3 meses siguientes a registrarlo, y si no lo has retirado. Si salió de una cuenta de ahorro, el retiro cambia con él; con `"savingsAccountId": null` se quita. Para renovarlo usa `POST /api/v1/term-deposits/{id}/renew`.',
   })
   @ApiDepositId()
   @ApiOkResponse({
@@ -199,11 +226,14 @@ export class TermDepositsController {
   @ApiOperation({
     summary: 'Eliminar un depósito a plazo',
     description:
-      'Lo borra para siempre y deja de contar en el balance de todos los meses, también su retiro. Es para los que registraste por error: si el banco te devolvió el dinero, usa `POST /api/v1/term-deposits/{id}/withdraw`. Solo se puede durante los 3 meses siguientes a registrarlo.',
+      'Lo borra para siempre y deja de contar en el balance de todos los meses, también su retiro. Es para los que registraste por error: si el banco te devolvió el dinero, usa `POST /api/v1/term-deposits/{id}/withdraw`. Si salió de una cuenta de ahorro, el dinero vuelve a ella. Eliminar una renovación la deshace: el depósito anterior vuelve a estar en el banco. Solo se puede durante los 3 meses siguientes a registrarlo.',
   })
   @ApiDepositId()
   @ApiOkResponse({ description: 'Depósito eliminado; `data` es `null`' })
-  @ApiRecordLock('El depósito se registró hace más de 3 meses')
+  @ApiRecordLock(
+    'El depósito se registró hace más de 3 meses, o se renovó',
+    DEPOSIT_RENEWED,
+  )
   @ApiDepositNotFound()
   async delete(
     @CurrentUser() user: User,
@@ -221,26 +251,14 @@ export class TermDepositsController {
 - Lo recibido suma al balance de ese mes en \`savingsWithdrawals\`, con los intereses, pero no es un ingreso.
 - Sin \`amount\` se usa \`maturityAmount\`. Envíalo si el banco te entregó otra cantidad, y siempre que lo retires antes de \`dueDate\`.
 - Si el dinero llegó a una de tus cuentas de ahorro, registra también un \`deposit\` en ella con la misma fecha.
-- Si lo renovaste, retíralo y registra otro depósito con la misma fecha y las condiciones nuevas.`,
+- Si lo renovaste, usa \`POST /api/v1/term-deposits/{id}/renew\`.`,
   })
   @ApiDepositId()
   @ApiOkResponse({
     description: 'El depósito ya retirado',
     type: TermDepositResponseDto,
   })
-  @ApiInvalidBody(
-    [DATE_DETAIL],
-    {
-      summary: 'La fecha es anterior al depósito o posterior a hoy',
-      message: 'Date is before the deposit or after today',
-      code: 'INVALID_WITHDRAWAL_DATE',
-    },
-    {
-      summary: 'Se retiró antes de vencer, sin decir cuánto entregó el banco',
-      message: 'Send the amount received before the due date',
-      code: 'WITHDRAWN_AMOUNT_REQUIRED',
-    },
-  )
+  @ApiInvalidBody([DATE_DETAIL], ...WITHDRAWAL_ERRORS)
   @ApiError(HttpStatus.CONFLICT, 'El depósito ya se retiró', [
     DEPOSIT_WITHDRAWN,
   ])
@@ -251,6 +269,43 @@ export class TermDepositsController {
     @Body() body: WithdrawTermDepositDto,
   ): Promise<TermDepositResponseDto> {
     return toResponse(await this.deposits.withdraw(user.id, id, body));
+  }
+
+  @Post(':id/renew')
+  @ApiOperation({
+    summary: 'Renovar un depósito a plazo',
+    description: `Registra en un solo paso que el depósito terminó y que empezó otro en el mismo banco. Devuelve el nuevo.
+
+- Lo que no envíes queda igual que en el anterior: tasa, pago de intereses, plazo y descripción. Con \`{}\` se renueva el día en que venció, con las mismas condiciones.
+- Sin \`amount\` se queda todo lo recibido, con sus intereses, y el balance no cambia. Si retiraste o agregaste una parte, envía en \`amount\` lo que quedó: solo cuenta la diferencia.
+- Se puede siempre, aunque lo hayas registrado hace más de 3 meses. Antes de \`dueDate\` hay que enviar \`date\` y \`receivedAmount\`.
+- El anterior queda como \`withdrawn\`. Para deshacer la renovación, elimina el nuevo.`,
+  })
+  @ApiDepositId()
+  @ApiCreatedResponse({
+    description: 'El depósito nuevo',
+    type: TermDepositResponseDto,
+  })
+  @ApiInvalidBody(
+    [AMOUNT_DETAIL, DATE_DETAIL],
+    ...WITHDRAWAL_ERRORS,
+    INVALID_TERM,
+    {
+      summary: 'Con sus intereses pasa de 10 dígitos',
+      message: 'The renewed amount is too large',
+      code: 'RENEWAL_TOO_LARGE',
+    },
+  )
+  @ApiError(HttpStatus.CONFLICT, 'El depósito ya se retiró o se renovó', [
+    DEPOSIT_WITHDRAWN,
+  ])
+  @ApiDepositNotFound()
+  async renew(
+    @CurrentUser() user: User,
+    @DepositId() id: string,
+    @Body() body: RenewTermDepositDto,
+  ): Promise<TermDepositResponseDto> {
+    return toResponse(await this.deposits.renew(user.id, id, body));
   }
 
   @Post(':id/reopen')
@@ -266,7 +321,8 @@ export class TermDepositsController {
     type: TermDepositResponseDto,
   })
   @ApiRecordLock(
-    'El retiro se registró hace más de 3 meses, o el depósito no se ha retirado',
+    'El retiro se registró hace más de 3 meses, el depósito no se ha retirado o se renovó',
+    DEPOSIT_RENEWED,
     {
       summary: 'El depósito no se ha retirado',
       message: 'The term deposit was not withdrawn',

@@ -14,6 +14,7 @@ import { BankCreditPayment } from '../bank-credits/bank-credit-payment.entity.js
 import { CreditCardPayment } from '../credit-cards/credit-card-payment.entity.js';
 import { LoanMovement } from '../loans/loan-movement.entity.js';
 import { PawnPayment } from '../pawns/pawn-payment.entity.js';
+import { TermDeposit } from '../term-deposits/term-deposit.entity.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { SavingsAccount } from './savings-account.entity.js';
 import { SavingsMovementType } from './savings-enums.js';
@@ -27,7 +28,7 @@ import { SavingsMovementType } from './savings-enums.js';
 @Check('CHK_savings_movements_amount_positive', '"amount" > 0')
 @Check(
   'CHK_savings_movements_paid',
-  `num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id", "pawn_payment_id") <= CASE "type" WHEN 'withdrawal' THEN 1 ELSE 0 END`,
+  `num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id", "pawn_payment_id", "term_deposit_id") <= CASE "type" WHEN 'withdrawal' THEN 1 ELSE 0 END`,
 )
 export class SavingsMovement {
   /** UUID v7: it grows with time, so it orders the movements of one day. */
@@ -115,6 +116,15 @@ export class SavingsMovement {
   })
   @JoinColumn({ name: 'pawn_payment_id' })
   pawnPayment!: Relation<PawnPayment> | null;
+
+  @Column({ name: 'term_deposit_id', type: 'uuid', nullable: true })
+  termDepositId!: string | null;
+
+  @OneToOne(() => TermDeposit, (deposit) => deposit.savingsMovement, {
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({ name: 'term_deposit_id' })
+  termDeposit!: Relation<TermDeposit> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

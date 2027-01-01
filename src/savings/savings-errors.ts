@@ -28,7 +28,7 @@ export const CLOSED_ACCOUNT_WITH_MONEY = describe(
   'CLOSED_ACCOUNT_WITH_MONEY',
 );
 export const PAYMENT_WITHDRAWAL = describe(
-  'El retiro es de un gasto o de un pago',
+  'El retiro es de un gasto, de un pago o de un depósito a plazo',
   'This withdrawal changes only with its payment',
   'PAYMENT_WITHDRAWAL',
 );

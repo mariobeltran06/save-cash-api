@@ -9,7 +9,8 @@ export function paidForOf(movement: SavingsMovement): SavingsPaidFor | null {
   if (movement.loanMovementId !== null) return SavingsPaidFor.Loan;
   if (movement.bankCreditPaymentId !== null) return SavingsPaidFor.BankCredit;
   if (movement.creditCardPaymentId !== null) return SavingsPaidFor.CreditCard;
-  return movement.pawnPaymentId === null ? null : SavingsPaidFor.Pawn;
+  if (movement.pawnPaymentId !== null) return SavingsPaidFor.Pawn;
+  return movement.termDepositId === null ? null : SavingsPaidFor.TermDeposit;
 }
 
 export class SavingsMovementResponseDto {
@@ -53,7 +54,7 @@ export class SavingsMovementResponseDto {
 
   @ApiProperty({
     description:
-      'Qué se pagó con este retiro: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`) o un empeño (`pawn`). Ese retiro solo cambia o se elimina con su gasto o su pago. `null` en los demás movimientos',
+      'Qué se pagó con este retiro: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`) o un empeño (`pawn`), o el depósito a plazo que se abrió con él (`term_deposit`). Ese retiro solo cambia o se elimina con su gasto, su pago o su depósito. `null` en los demás movimientos',
     enum: SavingsPaidFor,
     enumName: 'SavingsPaidFor',
     nullable: true,

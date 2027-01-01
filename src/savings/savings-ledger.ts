@@ -18,7 +18,8 @@ export type PaidFromSavings =
   | { loanMovementId: string }
   | { bankCreditPaymentId: string }
   | { creditCardPaymentId: string }
-  | { pawnPaymentId: string };
+  | { pawnPaymentId: string }
+  | { termDepositId: string };
 
 /** Until the end, no other request can take money from the account. */
 export const lockAccount = (
