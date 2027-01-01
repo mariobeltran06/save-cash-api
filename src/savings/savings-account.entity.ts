@@ -15,6 +15,7 @@ import { User } from '../users/user.entity.js';
 import { AccountType, SavingsAccountStatus } from './savings-enums.js';
 
 export const SAVINGS_BANK_KEY = 'FK_savings_accounts_bank';
+export const SAVINGS_OVERDRAFT_CHECK = 'CHK_savings_accounts_overdraft';
 export const SAVINGS_INTEREST_CHECK = 'CHK_savings_accounts_interest_period';
 
 /**
@@ -25,6 +26,10 @@ export const SAVINGS_INTEREST_CHECK = 'CHK_savings_accounts_interest_period';
 @Entity('savings_accounts')
 @Index(['userId', 'date', 'id'])
 @Check('CHK_savings_accounts_initial_balance', '"initial_balance" >= 0')
+@Check(
+  SAVINGS_OVERDRAFT_CHECK,
+  `"overdraft_limit" IS NULL OR ("type" = 'checking' AND "overdraft_limit" > 0)`,
+)
 @Check(
   SAVINGS_INTEREST_CHECK,
   '"interest_rate" IS NULL OR "interest_period" IS NOT NULL',
@@ -84,6 +89,19 @@ export class SavingsAccount {
    */
   @Column({ name: 'counts_initial_balance', type: 'boolean', default: true })
   countsInitialBalance!: boolean;
+
+  /**
+   * How far below zero the bank lets a checking account go. Null if it doesn't,
+   * as in all the others.
+   */
+  @Column({
+    name: 'overdraft_limit',
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+  })
+  overdraftLimit!: string | null;
 
   /**
    * The percentage that the bank pays for each `interestPeriod`. Only for an

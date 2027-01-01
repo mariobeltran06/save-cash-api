@@ -12,6 +12,7 @@ import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import {
   AccountType,
+  SavingsAccountStatus,
   SavingsMovementType,
 } from '../src/savings/savings-enums.js';
 import { SavingsService } from '../src/savings/savings.service.js';
@@ -32,6 +33,7 @@ interface NewAccount {
   type: BankAccountType;
   initialBalance: string;
   countsInitialBalance: boolean;
+  overdraftLimit: string;
 }
 
 type Method = 'get' | 'post' | 'patch' | 'delete' | 'put';
@@ -129,6 +131,9 @@ describe('Bank accounts (e2e)', () => {
       balance: '500.00',
       initialBalance: '500.00',
       countsInitialBalance: true,
+      overdraftLimit: null,
+      overdraftUsed: '0.00',
+      available: '500.00',
       date: '2026-01-05',
       status: 'active',
       description: null,
@@ -325,6 +330,60 @@ describe('Bank accounts (e2e)', () => {
       failure(400, 'INSUFFICIENT_FUNDS'),
     );
     expect(await balanceOf(id)).toBe('500.00');
+  });
+
+  it('goes below zero only up to the overdraft of a checking account', async () => {
+    const id = await add({ initialBalance: '100', overdraftLimit: '200' });
+    const path = `/bank-accounts/${id}`;
+    const noFunds = failure(400, 'INSUFFICIENT_FUNDS');
+    const over = { amount: '300.01', bankAccountId: id };
+    expect(await transact(over)).toMatchObject(noFunds);
+    const spent = await transact({ amount: '250', bankAccountId: id });
+    expect(spent.status).toBe(201);
+    expect(dataOf(await call('get', path))).toMatchObject({
+      balance: '-150.00',
+      overdraftLimit: '200.00',
+      overdraftUsed: '150.00',
+      available: '50.00',
+    });
+    // The expense already took it from the balance, and nothing else does.
+    expect((await summary()).balance).toBe('-150.00');
+
+    for (const overdraftLimit of ['149.99', null]) {
+      expect(await call('patch', path, { overdraftLimit })).toMatchObject(
+        noFunds,
+      );
+    }
+    expect(await call('patch', path, { status: 'closed' })).toMatchObject(
+      noFunds,
+    );
+
+    const pay = { type: 'income', amount: '150', bankAccountId: id };
+    await transact(pay);
+    await service.update(ana.id, id, { status: SavingsAccountStatus.Closed });
+    // It can't owe once it's closed, though it has a limit.
+    const expense = dataOf<TransactionResponseDto>(spent).id;
+    expect(
+      await call('patch', `/transactions/${expense}`, { amount: '251' }),
+    ).toMatchObject(noFunds);
+    expect(await balanceOf(id)).toBe('0.00');
+  });
+
+  it('has no overdraft in a simplified account', async () => {
+    const simplified = { type: 'simplified' };
+    const notAllowed = failure(400, 'OVERDRAFT_NOT_ALLOWED');
+    const limit = { overdraftLimit: '200' };
+    expect(
+      await call('post', '/bank-accounts', {
+        ...ACCOUNT,
+        ...simplified,
+        ...limit,
+      }),
+    ).toMatchObject(notAllowed);
+    const path = `/bank-accounts/${await add(limit)}`;
+    expect(await call('patch', path, simplified)).toMatchObject(notAllowed);
+    const none = { ...simplified, overdraftLimit: null };
+    expect(dataOf(await call('patch', path, none))).toMatchObject(none);
   });
 
   it('pays each debt, and takes only its own money', async () => {

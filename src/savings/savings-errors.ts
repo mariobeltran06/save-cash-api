@@ -24,7 +24,7 @@ export const INSUFFICIENT_SAVINGS = describe(
   'INSUFFICIENT_SAVINGS',
 );
 export const INSUFFICIENT_FUNDS = describe(
-  'La cuenta corriente o simplificada quedaría con menos de cero algún día',
+  'La cuenta quedaría con menos de cero algún día, o pasaría de su límite de sobregiro',
   'The bank account would not have enough money',
   'INSUFFICIENT_FUNDS',
 );
@@ -68,6 +68,11 @@ export const INVALID_BANK_ACCOUNT_PAYMENT = describe(
   'Bank accounts only take cash incomes, and pay cash expenses and debts',
   'INVALID_BANK_ACCOUNT_PAYMENT',
 );
+export const OVERDRAFT_NOT_ALLOWED = describe(
+  'Lleva `overdraftLimit`, pero no es una cuenta corriente',
+  'Only checking accounts can have an overdraft',
+  'OVERDRAFT_NOT_ALLOWED',
+);
 export const TWO_ACCOUNTS = describe(
   'Lleva `savingsAccountId` y `bankAccountId` a la vez',
   'Send a savings account or a bank account, not both',
@@ -105,6 +110,7 @@ export const invalidAccountPayment = ({
   isBank,
 }: Pick<PayingAccount, 'isBank'>) =>
   badRequest(isBank ? INVALID_BANK_ACCOUNT_PAYMENT : INVALID_SAVINGS_PAYMENT);
+export const overdraftNotAllowed = () => badRequest(OVERDRAFT_NOT_ALLOWED);
 export const twoAccounts = () => badRequest(TWO_ACCOUNTS);
 export const closedAccountWithMoney = () => conflict(CLOSED_ACCOUNT_WITH_MONEY);
 export const closedSavingsAccount = () => conflict(CLOSED_SAVINGS_ACCOUNT);

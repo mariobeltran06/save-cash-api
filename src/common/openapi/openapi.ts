@@ -116,7 +116,9 @@ A diferencia de los ahorros, este dinero sigue disponible: está dentro del bala
 | Pasaste dinero a una cuenta de ahorro | Un \`withdrawal\` en esta y un \`deposit\` en la de ahorro | Resta en \`savingsDeposits\` |
 | Abriste o retiraste un depósito a plazo | El depósito a plazo, con \`bankAccountId\` | Resta al abrirlo y suma al retirarlo |
 
-El saldo no puede quedar en menos de cero ningún día: el sobregiro no está incluido. Los límites de saldo y de movimientos de las cuentas simplificadas los fija el Banco Central de Reserva y los controla tu banco; aquí no se revisan.
+El saldo no puede quedar en menos de cero ningún día, salvo en una cuenta corriente con sobregiro: si tu banco te lo permite, envía el límite en \`overdraftLimit\`. Lo que uses deja el saldo en negativo (\`overdraftUsed\`) y el siguiente ingreso o depósito lo paga. En el balance no cuenta aparte: cada gasto ya restó una vez. Los intereses y comisiones que te cobre el banco se registran como un gasto con \`bankAccountId\`. Si ya estabas en sobregiro al registrar la cuenta, empieza con saldo cero y registra lo que debías como un gasto con \`bankAccountId\`.
+
+Los límites de saldo y de movimientos de las cuentas simplificadas los fija el Banco Central de Reserva y los controla tu banco; aquí no se revisan.
 
 El número completo de la cuenta no se guarda nunca. Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   'savings-accounts': `**Ahorros.** Registra las cuentas que tienes en cada banco, lo que apartas, lo que sacas y los intereses que te pagan. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
@@ -247,7 +249,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
 | 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro de la que sale o a la que llega el dinero no existe, está cerrada o es de otro usuario |
 | 400 | \`BANK_ACCOUNT_NOT_FOUND\` | La cuenta corriente o simplificada no existe, está cerrada o es de otro usuario |
-| 400 | \`INSUFFICIENT_FUNDS\` | La cuenta corriente o simplificada quedaría con menos de cero algún día |
+| 400 | \`INSUFFICIENT_FUNDS\` | La cuenta corriente o simplificada quedaría con menos de cero algún día, o pasaría de su límite de sobregiro |
+| 400 | \`OVERDRAFT_NOT_ALLOWED\` | Solo las cuentas corrientes pueden tener sobregiro |
 | 400 | \`INVALID_BANK_ACCOUNT_PAYMENT\` | Una cuenta corriente o simplificada solo recibe ingresos en efectivo, y paga gastos en efectivo y lo que debes |
 | 400 | \`TWO_ACCOUNTS\` | Enviaste \`savingsAccountId\` y \`bankAccountId\` a la vez |
 | 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |

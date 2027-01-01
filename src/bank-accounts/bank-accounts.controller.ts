@@ -37,6 +37,7 @@ import {
   CLOSED_ACCOUNT_WITH_MONEY,
   INSUFFICIENT_FUNDS,
   MOVEMENT_BEFORE_ACCOUNT,
+  OVERDRAFT_NOT_ALLOWED,
   PAYMENT_WITHDRAWAL,
   savingsMovementNotFound,
 } from '../savings/savings-errors.js';
@@ -95,6 +96,7 @@ const BROKEN_RULES = [
     message: 'Bank not found',
     code: 'BANK_NOT_FOUND',
   },
+  OVERDRAFT_NOT_ALLOWED,
 ];
 @ApiTags('bank-accounts')
 @ApiSession()
@@ -113,6 +115,7 @@ export class BankAccountsController {
 
 - El banco se elige en \`GET /api/v1/banks\`. Puedes tener varias cuentas en el mismo.
 - Si ya tenías dinero en ella, envíalo en \`initialBalance\`. Suma al balance del mes, porque está disponible. Si viene de ingresos que ya registraste aquí, envía también \`"countsInitialBalance": false\` para que no cuente dos veces.
+- Si tu banco te permite sobregiro en una cuenta corriente, envía su límite en \`overdraftLimit\`. Sin él, la cuenta no puede quedar en menos de cero.
 - No envíes el número completo: solo se guardan los últimos 4 dígitos, y son opcionales.
 - Repetir la petición crea otra cuenta.`,
   })
@@ -182,7 +185,8 @@ export class BankAccountsController {
     summary: 'Corregir una cuenta corriente o simplificada',
     description: `Cambia solo los campos que envíes.
 
-- Si ya no la usas, saca lo que quede y envía \`"status": "closed"\`.
+- Con \`"overdraftLimit": null\` se quita el sobregiro. El límite no puede ser menor que lo más que llegaste a usar, y una cuenta con sobregiro no puede pasar a simplificada sin quitarlo.
+- Si ya no la usas, paga el sobregiro o saca lo que quede y envía \`"status": "closed"\`.
 - Pasados 3 meses desde que la registraste ya no puedes enviar \`initialBalance\`, \`countsInitialBalance\` ni \`date\`. Lo demás se puede cambiar siempre.`,
   })
   @ApiAccountId()
@@ -235,7 +239,7 @@ export class BankAccountsController {
 - \`deposit\`: metiste dinero que ya tenías, como efectivo. No cambia el balance, porque sigue disponible. Si es dinero nuevo, como el sueldo, no lo registres aquí: envía \`bankAccountId\` en el ingreso, en \`POST /api/v1/transactions\`, y el depósito se registra solo.
 - \`withdrawal\`: sacaste dinero, por ejemplo en un cajero. Tampoco cambia el balance. Si es para pagar algo, envía \`bankAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo. Igual al abrir o retirar un depósito a plazo.
 - Para pasar dinero a otra de tus cuentas, registra un retiro en una y un depósito en la otra, con la misma fecha. Si la otra es de ahorro, ese depósito va en \`/savings-accounts\` y resta del balance.
-- No se puede sacar más de lo que había ese día.
+- No se puede sacar más de lo que había ese día, más el límite de sobregiro si la cuenta tiene uno.
 - Repetir la petición registra otro movimiento.`,
   })
   @ApiAccountId()
@@ -293,7 +297,7 @@ export class BankAccountsController {
   @ApiOperation({
     summary: 'Eliminar un movimiento',
     description:
-      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. Lo que llegó con un ingreso se quita al eliminar ese ingreso, el retiro con el que se pagó algo, al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Lo que llegó al retirar un depósito a plazo se quita al deshacer ese retiro. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero ningún día.',
+      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. Lo que llegó con un ingreso se quita al eliminar ese ingreso, el retiro con el que se pagó algo, al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Lo que llegó al retirar un depósito a plazo se quita al deshacer ese retiro. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero, o de su sobregiro, ningún día.',
   })
   @ApiAccountId()
   @ApiParam({
@@ -304,7 +308,7 @@ export class BankAccountsController {
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
   @ApiError(
     HttpStatus.BAD_REQUEST,
-    'Ese dinero ya se sacó: la cuenta quedaría con menos de cero',
+    'Ese dinero ya se sacó: la cuenta quedaría con menos de cero, o pasaría de su sobregiro',
     [INSUFFICIENT_FUNDS],
   )
   @ApiRecordLock(

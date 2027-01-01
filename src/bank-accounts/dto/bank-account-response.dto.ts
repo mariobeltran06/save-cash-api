@@ -1,5 +1,6 @@
 import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { BankSummaryDto } from '../../banks/dto/bank-response.dto.js';
+import { fromCents, toCents } from '../../common/money.js';
 import type { SavingsSums } from '../../savings/accounts.service.js';
 import { SavingsAccountResponseDto } from '../../savings/dto/savings-account-response.dto.js';
 import { SavingsAccount } from '../../savings/savings-account.entity.js';
@@ -35,7 +36,7 @@ export class BankAccountResponseDto extends OmitType(
 
   @ApiProperty({
     description:
-      'Lo que tienes hoy en la cuenta, en dólares (USD), como texto con 2 decimales. Los movimientos con fecha futura cuentan al llegar su día',
+      'Lo que tienes hoy en la cuenta, en dólares (USD), como texto con 2 decimales. Es negativo (`"-50.00"`) si está en sobregiro. Los movimientos con fecha futura cuentan al llegar su día',
     example: '800.00',
   })
   balance!: string;
@@ -53,6 +54,29 @@ export class BankAccountResponseDto extends OmitType(
   countsInitialBalance!: boolean;
 
   @ApiProperty({
+    description:
+      'Hasta cuánto puede bajar de cero, en dólares (USD); `null` si no tiene sobregiro',
+    type: String,
+    nullable: true,
+    example: '200.00',
+  })
+  overdraftLimit!: string | null;
+
+  @ApiProperty({
+    description:
+      'Cuánto del sobregiro usas hoy y le debes al banco, en dólares (USD)',
+    example: '0.00',
+  })
+  overdraftUsed!: string;
+
+  @ApiProperty({
+    description:
+      'Cuánto puedes sacar o pagar hoy, en dólares (USD): `balance` más `overdraftLimit`',
+    example: '1000.00',
+  })
+  available!: string;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -64,6 +88,8 @@ export class BankAccountResponseDto extends OmitType(
     account: SavingsAccount,
     { balance }: SavingsSums,
   ): BankAccountResponseDto {
+    const cents = toCents(balance);
+    const limit = toCents(account.overdraftLimit ?? '0.00');
     return {
       id: account.id,
       type: account.type,
@@ -73,6 +99,9 @@ export class BankAccountResponseDto extends OmitType(
       balance,
       initialBalance: account.initialBalance,
       countsInitialBalance: account.countsInitialBalance,
+      overdraftLimit: account.overdraftLimit,
+      overdraftUsed: fromCents(cents < 0n ? -cents : 0n),
+      available: fromCents(cents + limit),
       date: account.date,
       status: account.status,
       description: account.description,
@@ -97,7 +126,7 @@ export class BankMoneyDto {
 export class BankAccountsSummaryDto {
   @ApiProperty({
     description:
-      'Lo que tienes hoy en todas tus cuentas corrientes y simplificadas, en dólares (USD). No incluye los ahorros',
+      'Lo que tienes hoy en todas tus cuentas corrientes y simplificadas, en dólares (USD). Lo que debes de sobregiro resta. No incluye los ahorros',
     example: '1050.00',
   })
   total!: string;

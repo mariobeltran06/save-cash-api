@@ -5,6 +5,7 @@ it.each([
   [errors.movementBeforeAccount, 400, errors.MOVEMENT_BEFORE_ACCOUNT],
   [errors.insufficientSavings, 400, errors.INSUFFICIENT_SAVINGS],
   [errors.insufficientFunds, 400, errors.INSUFFICIENT_FUNDS],
+  [errors.overdraftNotAllowed, 400, errors.OVERDRAFT_NOT_ALLOWED],
   [errors.twoAccounts, 400, errors.TWO_ACCOUNTS],
   [
     () => errors.payingAccountNotFound({ isBank: false }),

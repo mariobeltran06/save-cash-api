@@ -242,8 +242,8 @@ export async function checkAccount(
 }
 
 /**
- * After a change, undoes it if some day the account has less than nothing, or a
- * movement from before it. Returns what is left after all of them.
+ * After a change, undoes it if some day the account has less than nothing, or
+ * than its overdraft, or a movement from before it. Returns what is left after all of them.
  */
 export async function checkMoney(
   manager: EntityManager,
@@ -261,16 +261,19 @@ export async function checkMoney(
        SELECT "date", SUM(SUM(${SIGNED})) OVER (ORDER BY "date") AS "moved"
        FROM "savings_movements" WHERE "account_id" = $1
        GROUP BY "date"
+     ), "sums" AS (
+       SELECT MIN("date") AS "first", COALESCE(MIN("moved"), 0) AS "lowest",
+              COALESCE((ARRAY_AGG("moved" ORDER BY "date" DESC))[1], 0) AS "last"
+       FROM "days"
      )
-     SELECT COALESCE("account"."date" > MIN("days"."date"), FALSE) AS "startsLate",
-            "initial_balance" + COALESCE(MIN("moved"), 0) < 0 AS "isOverdrawn",
-            "initial_balance" + COALESCE(
-              (SELECT "moved" FROM "days" ORDER BY "date" DESC LIMIT 1), 0
-            ) <> 0 AS "hasMoney",
-            "account"."type" <> 'savings' AS "isBank"
-     FROM "savings_accounts" "account" LEFT JOIN "days" ON TRUE
-     WHERE "account"."id" = $1
-     GROUP BY "account"."id"`,
+     SELECT COALESCE("date" > "first", FALSE) AS "startsLate",
+            "initial_balance" + "lowest" < -COALESCE("overdraft_limit", 0)
+              -- One that is closed can't owe, even if it could before.
+              OR ("status" = 'closed' AND "initial_balance" + "last" < 0) AS "isOverdrawn",
+            "initial_balance" + "last" <> 0 AS "hasMoney",
+            "type" <> 'savings' AS "isBank"
+     FROM "savings_accounts" CROSS JOIN "sums"
+     WHERE "id" = $1`,
     [id],
   );
   if (found?.startsLate) throw movementBeforeAccount();

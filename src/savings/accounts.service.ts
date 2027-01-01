@@ -21,9 +21,11 @@ import { UpdateSavingsAccountDto } from './dto/update-savings-account.dto.js';
 import {
   SAVINGS_BANK_KEY,
   SAVINGS_INTEREST_CHECK,
+  SAVINGS_OVERDRAFT_CHECK,
   SavingsAccount,
 } from './savings-account.entity.js';
 import {
+  overdraftNotAllowed,
   paymentWithdrawal,
   savingsMovementNotFound,
 } from './savings-errors.js';
@@ -34,6 +36,7 @@ import { SavingsMovement } from './savings-movement.entity.js';
 type AccountChanges = UpdateSavingsAccountDto & {
   type?: AccountType;
   countsInitialBalance?: boolean;
+  overdraftLimit?: string | null;
 };
 type NewAccount = AccountChanges &
   Pick<CreateSavingsAccountDto, 'bankId' | 'name' | 'date'>;
@@ -261,6 +264,7 @@ const columnsOf = (body: AccountChanges) => ({
   lastFourDigits: body.lastFourDigits,
   initialBalance: body.initialBalance,
   countsInitialBalance: body.countsInitialBalance,
+  overdraftLimit: body.overdraftLimit,
   interestRate: body.interestRate,
   interestPeriod: body.interestRate === null ? null : body.interestPeriod,
   date: body.date,
@@ -279,6 +283,7 @@ function rejectBrokenRule(error: unknown): never {
       errorCode: 'BANK_NOT_FOUND',
     });
   }
+  if (violates(error, SAVINGS_OVERDRAFT_CHECK)) throw overdraftNotAllowed();
   if (violates(error, SAVINGS_INTEREST_CHECK)) {
     throw new BadRequestException('Interest rate needs an interest period', {
       errorCode: 'INTEREST_PERIOD_REQUIRED',

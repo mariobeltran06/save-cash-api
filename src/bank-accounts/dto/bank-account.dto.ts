@@ -12,7 +12,9 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  AMOUNT,
   AMOUNT_OR_ZERO,
+  IsAmount,
   IsAmountOrZero,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
@@ -75,6 +77,18 @@ export class CreateBankAccountDto extends OmitType(CreateSavingsAccountDto, [
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsBoolean()
   countsInitialBalance?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Solo en una cuenta corriente, y si tu banco te permite sobregiro: hasta cuánto puede bajar de cero el saldo, en dólares (USD), como texto. Sin él, o con `null`, la cuenta no puede quedar en menos de cero',
+    type: String,
+    nullable: true,
+    example: '200.00',
+    pattern: AMOUNT.source,
+  })
+  @IsOptional()
+  @IsAmount()
+  overdraftLimit?: string | null;
 
   @ApiPropertyOptional({
     description:

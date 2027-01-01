@@ -329,7 +329,8 @@ El resumen del mes suma en SQL y responde así:
 - Con `"countsInitialBalance": false` el saldo inicial no suma. Sirve si ese dinero viene de ingresos ya registrados, para que no cuente dos veces.
 - Un ingreso o un gasto en efectivo, un pago de una deuda, y abrir o retirar un depósito a plazo pueden llevar `bankAccountId`, en vez de `savingsAccountId`. `setMovement()` registra el depósito o el retiro en la misma transacción.
 - Un ingreso cuyo dinero ya se gastó desde la cuenta no se puede bajar ni eliminar (`INSUFFICIENT_FUNDS`).
-- No manejan sobregiro ni tasa de interés: lo que pague el banco es un ingreso con `bankAccountId`. Tampoco se revisan los límites de las simplificadas, que fija el Banco Central de Reserva.
+- Una cuenta corriente puede tener `overdraftLimit`, si el banco permite sobregiro: su saldo puede bajar de cero hasta ese límite. `overdraftUsed` es lo que se debe y `available`, lo que se puede usar. Solo las corrientes lo aceptan (`OVERDRAFT_NOT_ALLOWED`), y el límite no puede ser menor que lo más que se llegó a usar. Para cerrarla debe estar en cero.
+- No manejan tasa de interés: lo que pague el banco es un ingreso con `bankAccountId`. Tampoco se revisan los límites de las simplificadas, que fija el Banco Central de Reserva.
 
 ## Ahorros
 

@@ -21,6 +21,8 @@ const invalid = (dto: new () => object, body: object) =>
 it.each([
   {},
   { type: 'simplified', lastFourDigits: '4321', description: null },
+  { overdraftLimit: '200' },
+  { overdraftLimit: null },
   { initialBalance: '0', countsInitialBalance: false },
 ])('accepts %o', (change) => {
   expect(invalid(CreateBankAccountDto, { ...BODY, ...change })).toEqual([]);
@@ -36,6 +38,8 @@ it.each([
   ['initialBalance', '-1'],
   ['countsInitialBalance', null],
   ['countsInitialBalance', 'no'],
+  ['overdraftLimit', '0'],
+  ['overdraftLimit', '-5'],
   ['interestRate', '3'],
   ['date', '2026-02-30'],
 ])('rejects %s: %o', (field, value) => {
