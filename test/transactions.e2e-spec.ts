@@ -165,6 +165,10 @@ describe('Transactions (e2e)', () => {
       remittanceSender: 'Tía Rosa',
     });
     expect(wrong.status).toBe(400);
+    const nowhere = await send('patch', path, { remittanceCountry: 'ZZ' });
+    expect(nowhere.body).toMatchObject({
+      error: { code: 'COUNTRY_NOT_FOUND' },
+    });
     const spent = await send('patch', path, { type: 'expense' });
     expect(dataOf(spent)).toMatchObject({ type: 'expense', ...none });
   });

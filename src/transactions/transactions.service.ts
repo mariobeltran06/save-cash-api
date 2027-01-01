@@ -27,6 +27,7 @@ import {
   rewardsExceeded,
 } from '../credit-cards/card-rewards.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
+import { countryNotFound } from '../countries/country-code.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { forfeitLapsed } from '../pawns/forfeiture.js';
 import { invalidAccountPayment } from '../savings/savings-errors.js';
@@ -48,6 +49,7 @@ import {
   TRANSACTION_AMOUNT_CHECK,
   TRANSACTION_CARD_KEY,
   TRANSACTION_CATEGORY_KEY,
+  TRANSACTION_COUNTRY_KEY,
   TRANSACTION_REMITTANCE_CHECK,
 } from './transaction.entity.js';
 import {
@@ -741,6 +743,7 @@ function rejectWrongReference(error: unknown): never {
       errorCode: 'AMOUNT_REQUIRED',
     });
   }
+  if (violates(error, TRANSACTION_COUNTRY_KEY)) throw countryNotFound();
   if (violates(error, TRANSACTION_REMITTANCE_CHECK)) {
     throw remittanceInExpense();
   }

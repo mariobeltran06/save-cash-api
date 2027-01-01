@@ -9,6 +9,7 @@ import { violates } from '../common/database-error.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { today } from '../common/today.js';
+import { countryNotFound } from '../countries/country-code.js';
 import {
   invalidAccountPayment,
   payingAccountNotFound,
@@ -34,6 +35,7 @@ import {
   RECURRING_CARD_KEY,
   RECURRING_CATEGORY_KEY,
   RECURRING_END_CHECK,
+  RECURRING_COUNTRY_KEY,
   RECURRING_REMITTANCE_CHECK,
   RecurringTransaction,
 } from './recurring-transaction.entity.js';
@@ -244,6 +246,7 @@ function rejectBrokenRule(error: unknown): never {
       errorCode: 'CREDIT_CARD_NOT_FOUND',
     });
   }
+  if (violates(error, RECURRING_COUNTRY_KEY)) throw countryNotFound();
   if (violates(error, RECURRING_REMITTANCE_CHECK)) {
     throw remittanceInExpense();
   }

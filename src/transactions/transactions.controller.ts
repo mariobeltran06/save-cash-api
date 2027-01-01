@@ -52,6 +52,7 @@ import {
   INVALID_SAVINGS_PAYMENT,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
+import { COUNTRY_NOT_FOUND } from '../countries/country-code.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
@@ -168,6 +169,7 @@ export class TransactionsController {
     ],
     INVALID_CATEGORY,
     INVALID_REMITTANCE,
+    COUNTRY_NOT_FOUND,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
     INVALID_POINTS,
@@ -288,6 +290,7 @@ Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la c
     [AMOUNT_DETAIL, DATE_DETAIL],
     INVALID_CATEGORY,
     INVALID_REMITTANCE,
+    COUNTRY_NOT_FOUND,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
     INVALID_POINTS,

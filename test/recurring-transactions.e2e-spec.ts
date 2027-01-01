@@ -428,6 +428,7 @@ describe('Recurring transactions (e2e)', () => {
       [{ ...RENT, endDate: '2026-01-04' }, 'INVALID_END_DATE'],
       [{ ...RENT, categoryId: UNKNOWN }, 'INVALID_CATEGORY'],
       [{ ...RENT, remittanceCountry: 'US' }, 'INVALID_REMITTANCE'],
+      [{ ...SALARY, remittanceCountry: 'ZZ' }, 'COUNTRY_NOT_FOUND'],
       [{ ...RENT, creditCardId: UNKNOWN }, 'CREDIT_CARD_NOT_FOUND'],
       [{ ...SALARY, creditCardId: UNKNOWN }, 'INVALID_PAYMENT_METHOD'],
       [{ ...RENT, bankAccountId: savingsAccountId }, 'BANK_ACCOUNT_NOT_FOUND'],

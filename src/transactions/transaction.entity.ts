@@ -13,6 +13,7 @@ import {
 } from 'typeorm';
 import { Attachment } from '../attachments/attachment.entity.js';
 import { Category } from '../categories/category.entity.js';
+import { Country } from '../countries/country.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { Pawn } from '../pawns/pawn.entity.js';
 import { RecurringTransaction } from '../recurring-transactions/recurring-transaction.entity.js';
@@ -25,6 +26,7 @@ import { SavingsMovement } from '../savings/savings-movement.entity.js';
 export const TRANSACTION_CATEGORY_KEY = 'FK_transactions_category';
 export const TRANSACTION_AMOUNT_CHECK = 'CHK_transactions_amount_of_money';
 export const TRANSACTION_REMITTANCE_CHECK = 'CHK_transactions_remittance';
+export const TRANSACTION_COUNTRY_KEY = 'FK_transactions_country';
 export const TRANSACTION_CARD_KEY = 'FK_transactions_credit_card';
 
 /** Money that a user spent or received. */
@@ -177,6 +179,13 @@ export class Transaction implements Remittance {
     nullable: true,
   })
   remittanceCountry!: string | null;
+
+  @ManyToOne(() => Country)
+  @JoinColumn({
+    name: 'remittance_country',
+    foreignKeyConstraintName: TRANSACTION_COUNTRY_KEY,
+  })
+  country!: Country | null;
 
   @Column({
     name: 'remittance_channel',

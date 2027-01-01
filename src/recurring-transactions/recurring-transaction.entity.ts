@@ -10,6 +10,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Category } from '../categories/category.entity.js';
+import { Country } from '../countries/country.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { SavingsAccount } from '../savings/savings-account.entity.js';
 import {
@@ -21,6 +22,7 @@ import { User } from '../users/user.entity.js';
 import { RecurringFrequency } from './recurring-enums.js';
 
 export const RECURRING_CATEGORY_KEY = 'FK_recurring_transactions_category';
+export const RECURRING_COUNTRY_KEY = 'FK_recurring_transactions_country';
 export const RECURRING_CARD_KEY = 'FK_recurring_transactions_credit_card';
 export const RECURRING_REMITTANCE_CHECK =
   'CHK_recurring_transactions_remittance';
@@ -130,6 +132,13 @@ export class RecurringTransaction implements Remittance {
     nullable: true,
   })
   remittanceCountry!: string | null;
+
+  @ManyToOne(() => Country)
+  @JoinColumn({
+    name: 'remittance_country',
+    foreignKeyConstraintName: RECURRING_COUNTRY_KEY,
+  })
+  country!: Country | null;
 
   @Column({
     name: 'remittance_channel',

@@ -35,6 +35,7 @@ import {
   TWO_ACCOUNTS,
 } from '../savings/savings-errors.js';
 import { INVALID_REMITTANCE } from '../transactions/remittance.js';
+import { COUNTRY_NOT_FOUND } from '../countries/country-code.js';
 import { User } from '../users/user.entity.js';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto.js';
 import { ListRecurringTransactionsQueryDto } from './dto/list-recurring-transactions-query.dto.js';
@@ -70,6 +71,7 @@ const ApiRecurringNotFound = (): MethodDecorator =>
 
 const ERRORS: ErrorExample[] = [
   INVALID_REMITTANCE,
+  COUNTRY_NOT_FOUND,
   {
     summary: 'Categoría que no existe o es de otro tipo',
     message: 'Category not found for this type',

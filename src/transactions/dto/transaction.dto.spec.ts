@@ -49,7 +49,6 @@ describe('CreateTransactionDto', () => {
     ['categoryId', 'comida'],
     ['remittanceSender', ' '],
     ['remittanceCountry', 'Estados Unidos'],
-    ['remittanceCountry', 'ZZ'],
     ['remittanceChannel', 'a'.repeat(101)],
     ['description', '  '],
     ['description', 'a'.repeat(201)],

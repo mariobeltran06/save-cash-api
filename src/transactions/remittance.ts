@@ -1,13 +1,13 @@
 import { applyDecorators, BadRequestException } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsISO31661Alpha2, IsOptional } from 'class-validator';
+import { IsOptional } from 'class-validator';
+import { IsCountryCode } from '../countries/country-code.js';
 import { IsLine } from '../common/validation/is-line.decorator.js';
 
 /** Where the money of an income came from, when somebody sent it. */
 export interface Remittance {
   remittanceSender: string | null;
-  /** ISO 3166-1 alpha-2, in capitals. The name depends on the language. */
+  /** A code of the `countries` table. */
   remittanceCountry: string | null;
   /** Free text: a company, a bank, an app or a person who brought it. */
   remittanceChannel: string | null;
@@ -52,15 +52,12 @@ export const RemittanceCountry = (): PropertyDecorator =>
     ApiPropertyOptional({
       ...OPTIONAL_TEXT,
       description:
-        'Desde qué país se envió la remesa, con su código ISO 3166-1 de 2 letras, como `US` (Estados Unidos) o `ES` (España). Solo en ingresos. `null` lo deja vacío',
+        'Desde qué país se envió la remesa, con su código ISO 3166-1 de 2 letras, como `US`. Los códigos están en `GET /api/v1/countries`. Solo en ingresos. `null` lo deja vacío',
       minLength: 2,
       maxLength: 2,
     }),
-    Transform(({ value }: { value: unknown }) =>
-      typeof value === 'string' ? value.trim().toUpperCase() : value,
-    ),
     IsOptional(),
-    IsISO31661Alpha2(),
+    IsCountryCode(),
   );
 
 export const RemittanceChannel = (): PropertyDecorator =>
@@ -87,7 +84,7 @@ export const RemittanceCountryResponse = (): PropertyDecorator =>
   ApiProperty({
     ...OPTIONAL_TEXT,
     description:
-      'Desde qué país se envió la remesa, con su código ISO 3166-1 de 2 letras en mayúsculas; `null` si no se indicó',
+      'Desde qué país se envió la remesa, con su código ISO 3166-1 de 2 letras en mayúsculas. Su nombre está en `GET /api/v1/countries`; `null` si no se indicó',
   });
 
 export const RemittanceChannelResponse = (): PropertyDecorator =>
