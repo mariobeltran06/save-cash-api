@@ -208,7 +208,7 @@ Toda respuesta JSON, exitosa o fallida, trae las mismas seis claves:
 
 ## Listas paginadas
 
-Las listas llegan por páginas. Con \`limit\` eliges cuántos elementos traer (20 si no lo envías, 100 como máximo), y \`meta\` dice cómo seguir:
+Las listas llegan por páginas, menos la de bancos, que llega completa. Con \`limit\` eliges cuántos elementos traer (20 si no lo envías, 100 como máximo), y \`meta\` dice cómo seguir:
 
 | Clave | Contenido |
 | --- | --- |

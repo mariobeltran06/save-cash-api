@@ -152,7 +152,7 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 
 | Ruta (`/api/v1`)                               | Qué hace                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /banks`                                   | Lista los bancos de El Salvador; filtro `type`, con paginación     |
+| `GET /banks`                                   | Lista los bancos de El Salvador; filtro `type`, sin paginación     |
 | `POST /bank-credits`                           | Registra un crédito                                                |
 | `GET /bank-credits`                            | Lista los del usuario; filtros `status` y `bankId`, con paginación |
 | `GET /bank-credits/:id`                        | Muestra uno, con lo que falta, y cuánto y cuándo toca pagar        |
@@ -528,6 +528,8 @@ Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los element
 ```
 
 Para la página siguiente se envía `nextCursor` en `cursor`, con los mismos filtros. `limit` es 20 por defecto y 100 como máximo. No se incluye el total, porque contar todos los registros es lento.
+
+`GET /banks` es la excepción: es un catálogo corto y llega completo.
 
 Para paginar un endpoint nuevo:
 
