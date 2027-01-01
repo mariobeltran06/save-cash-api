@@ -213,7 +213,7 @@ export class CreditCardsService {
   }
 }
 
-async function sumCards(
+export async function sumCards(
   manager: EntityManager,
   cards: CreditCard[],
   day: string,

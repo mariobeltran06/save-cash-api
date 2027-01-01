@@ -12,6 +12,13 @@ import {
 const DAY = '2027-01-10';
 const MONTHS = ['2027-01', '2027-02', '2027-03'];
 
+const debtPayment = (
+  date: string,
+  amount: bigint,
+  principal = amount,
+  isLast = false,
+) => ({ date, amount, principal, insurance: 0n, isLast });
+
 describe('loanPayments', () => {
   const loan = Object.assign(new Loan(), {
     amount: '100.00',
@@ -31,9 +38,9 @@ describe('loanPayments', () => {
 
   it('pays each installment on its date until nothing is owed', () => {
     expect(loanPayments(loan, DAY, '2027-12-31')).toEqual([
-      { date: '2027-01-31', amount: 4000n },
-      { date: '2027-02-28', amount: 4000n },
-      { date: '2027-03-31', amount: 2000n },
+      debtPayment('2027-01-31', 4000n),
+      debtPayment('2027-02-28', 4000n),
+      debtPayment('2027-03-31', 2000n, 2000n, true),
     ]);
     expect(loanPayments(loan, DAY, '2027-02-27')).toHaveLength(1);
   });
@@ -43,12 +50,13 @@ describe('loanPayments', () => {
       date: '2026-11-05',
       firstPaymentDate: '2026-11-30',
       paidAmount: '10.00',
+      remainingPrincipal: '90.00',
       settledOn: '2026-11-30',
     });
     expect(loanPayments(late, DAY, '2027-12-31')).toEqual([
-      { date: DAY, amount: 3000n },
-      { date: DAY, amount: 4000n },
-      { date: '2027-01-30', amount: 2000n },
+      debtPayment(DAY, 3000n),
+      debtPayment(DAY, 4000n),
+      debtPayment('2027-01-30', 2000n, 2000n, true),
     ]);
   });
 
@@ -59,9 +67,9 @@ describe('loanPayments', () => {
     });
     // 60.00 and 6.00 on February 5th; 26.00 and 2.60 on March 5th.
     expect(loanPayments(costly, DAY, '2027-12-31')).toEqual([
-      { date: '2027-01-31', amount: 4000n },
-      { date: '2027-02-28', amount: 4000n },
-      { date: '2027-03-31', amount: 2860n },
+      debtPayment('2027-01-31', 4000n),
+      debtPayment('2027-02-28', 4000n, 3400n),
+      debtPayment('2027-03-31', 2860n, 2600n, true),
     ]);
   });
 });
@@ -77,7 +85,7 @@ it('recovers a pawn on its last day, if that is in the period', () => {
     typeof pawnPayments
   >[1];
   expect(pawnPayments(pawn, paid, '2027-03-31')).toEqual([
-    { date: '2027-03-05', amount: 15000n },
+    debtPayment('2027-03-05', 15000n, 15000n, true),
   ]);
   expect(pawnPayments(pawn, paid, '2027-02-28')).toEqual([]);
 });
