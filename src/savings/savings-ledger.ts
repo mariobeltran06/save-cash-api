@@ -26,7 +26,8 @@ export type PaidFromSavings =
   | { bankCreditPaymentId: string }
   | { creditCardPaymentId: string }
   | { pawnPaymentId: string }
-  | { termDepositId: string };
+  | { termDepositId: string }
+  | { investmentMovementId: string };
 
 /** The account that the user chose, by the field that it came in. */
 export interface PayingAccount {
@@ -114,7 +115,7 @@ export const payFromSavings = (
   });
 
 /**
- * The same for an income too, which is a deposit. Taking a deposit out of its
+ * The same for an income, or what an investment gave back, which are deposits. Taking a deposit out of its
  * account throws if the money was spent, so don't leave it to the foreign key.
  */
 export async function setMovement(
@@ -224,6 +225,23 @@ export async function undoPayIntoSavings(
   await makeChange();
   // After the change, because it can also give money back to the account.
   if (movement) await checkMoney(manager, movement.accountId);
+}
+
+/**
+ * Makes a change that deletes those movements by the foreign key, and undoes it
+ * if it takes money that was spent out of an account.
+ */
+export async function changeAccountsOf(
+  manager: EntityManager,
+  where: FindOptionsWhere<SavingsMovement>,
+  makeChange: () => Promise<void>,
+): Promise<void> {
+  const movements = await manager.findBy(SavingsMovement, where);
+  // Always in the same order, so that two requests don't block each other.
+  const ids = [...new Set(movements.map(({ accountId }) => accountId))].sort();
+  for (const id of ids) await lockById(manager, id);
+  await makeChange();
+  for (const id of ids) await checkMoney(manager, id);
 }
 
 /**

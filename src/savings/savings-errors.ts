@@ -34,8 +34,8 @@ export const CLOSED_ACCOUNT_WITH_MONEY = describe(
   'CLOSED_ACCOUNT_WITH_MONEY',
 );
 export const PAYMENT_WITHDRAWAL = describe(
-  'El movimiento es de un gasto, un ingreso, un pago o un depósito a plazo',
-  'This movement changes only with its payment or term deposit',
+  'El movimiento es de un gasto, un ingreso, un pago, un depósito a plazo o una inversión',
+  'This movement changes only with what it paid or came from',
   'PAYMENT_WITHDRAWAL',
 );
 export const CLOSED_SAVINGS_ACCOUNT = describe(

@@ -86,7 +86,7 @@ export class BankAccountMovementResponseDto extends OmitType(
 
   @ApiProperty({
     description:
-      'De qué es el movimiento, si se registró solo: un ingreso (`income`) que llegó a la cuenta, o lo que se pagó desde ella: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`), un empeño (`pawn`) o un depósito a plazo (`term_deposit`). En un `deposit`, `term_deposit` es el depósito a plazo que se retiró hacia la cuenta. Solo cambia o se elimina con su ingreso, gasto, pago o depósito a plazo. `null` en los que registraste tú',
+      'De qué es el movimiento, si se registró solo: un ingreso (`income`) que llegó a la cuenta, o lo que se pagó desde ella: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`), un empeño (`pawn`) o un depósito a plazo (`term_deposit`). En un `deposit`, `term_deposit` es el depósito a plazo que se retiró hacia la cuenta. `investment` es una inversión: el dinero que pusiste en ella o, en un `deposit`, el que retiraste hacia la cuenta. Solo cambia o se elimina con su ingreso, gasto, pago, depósito a plazo o inversión. `null` en los que registraste tú',
     enum: SavingsPaidFor,
     enumName: 'SavingsPaidFor',
     nullable: true,

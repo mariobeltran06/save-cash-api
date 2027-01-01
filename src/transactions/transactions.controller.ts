@@ -213,6 +213,7 @@ export class TransactionsController {
 - Un empeño suma en \`loansIn\` mientras sigue activo y sus pagos restan en \`loansOut\`. Si recuperas el artículo deja de contar; si no, su monto pasa a ser un ingreso del mes en que lo decidiste.
 - Apartar dinero en una cuenta de ahorro no es un gasto, ni sacarlo un ingreso: van en \`savingsDeposits\`, que resta, y \`savingsWithdrawals\`, que suma. Así \`balance\` es lo disponible fuera de los ahorros; lo ahorrado está en \`GET /api/v1/savings-accounts/summary\`.
 - Un depósito a plazo cuenta igual: resta en \`savingsDeposits\` al abrirlo y suma en \`savingsWithdrawals\`, con sus intereses, al retirarlo. Lo que tienes en ellos está en \`GET /api/v1/term-deposits/summary\`.
+- Una inversión también: lo que pones resta en \`savingsDeposits\` y lo que retiras suma en \`savingsWithdrawals\`, con su ganancia.
 - Lo pagado desde una cuenta de ahorro resta como cualquier gasto o pago, y suma igual en \`savingsWithdrawals\`: no cambia lo disponible, porque ya se había restado al apartarlo.
 - Lo que tienes en cuentas corrientes y simplificadas es dinero disponible: está dentro de \`balance\`. Solo suman lo que ya tenías al registrarlas (\`initialBalances\`) y tus ingresos. Sus depósitos y retiros no cambian nada, porque el dinero solo pasa de tu mano al banco o al revés. Lo que hay en ellas está en \`GET /api/v1/bank-accounts/summary\`.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.

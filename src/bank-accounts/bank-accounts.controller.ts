@@ -241,7 +241,7 @@ export class BankAccountsController {
     description: `Registra dinero que entra o sale de la cuenta.
 
 - \`deposit\`: metiste dinero que ya tenías, como efectivo. No cambia el balance, porque sigue disponible. Si es dinero nuevo, como el sueldo, no lo registres aquí: envía \`bankAccountId\` en el ingreso, en \`POST /api/v1/transactions\`, y el depósito se registra solo.
-- \`withdrawal\`: sacaste dinero, por ejemplo en un cajero. Tampoco cambia el balance. Si es para pagar algo, envía \`bankAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo. Igual al abrir o retirar un depósito a plazo.
+- \`withdrawal\`: sacaste dinero, por ejemplo en un cajero. Tampoco cambia el balance. Si es para pagar algo, envía \`bankAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo. Igual al abrir o retirar un depósito a plazo, y al invertir o retirar una inversión.
 - Para pasar dinero a otra de tus cuentas, registra un retiro en una y un depósito en la otra, con la misma fecha. Si la otra es de ahorro, ese depósito va en \`/savings-accounts\` y resta del balance.
 - No se puede sacar más de lo que había ese día, más el límite de sobregiro si la cuenta tiene uno.
 - Repetir la petición registra otro movimiento.`,
@@ -301,7 +301,7 @@ export class BankAccountsController {
   @ApiOperation({
     summary: 'Eliminar un movimiento',
     description:
-      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. Lo que llegó con un ingreso se quita al eliminar ese ingreso, el retiro con el que se pagó algo, al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Lo que llegó al retirar un depósito a plazo se quita al deshacer ese retiro. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero, o de su sobregiro, ningún día.',
+      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. Lo que llegó con un ingreso se quita al eliminar ese ingreso, el retiro con el que se pagó algo, al eliminar ese gasto o pago, y el que abrió un depósito a plazo, con el depósito. Lo que llegó al retirar un depósito a plazo se quita al deshacer ese retiro. Lo que fue a una inversión o vino de ella se quita en la inversión. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero, o de su sobregiro, ningún día.',
   })
   @ApiAccountId()
   @ApiParam({
@@ -316,7 +316,7 @@ export class BankAccountsController {
     [INSUFFICIENT_FUNDS],
   )
   @ApiRecordLock(
-    'El movimiento se registró hace más de 3 meses, es de un ingreso, un gasto, una deuda o un depósito a plazo, o la cuenta está cerrada',
+    'El movimiento se registró hace más de 3 meses, es de un ingreso, un gasto, una deuda, un depósito a plazo o una inversión, o la cuenta está cerrada',
     CLOSED_ACCOUNT_WITH_MONEY,
     PAYMENT_WITHDRAWAL,
   )

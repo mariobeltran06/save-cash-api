@@ -14,6 +14,7 @@ import { CreditCardsModule } from './credit-cards/credit-cards.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExtraFinancingsModule } from './extra-financings/extra-financings.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InvestmentsModule } from './investments/investments.module.js';
 import { LoansModule } from './loans/loans.module.js';
 import { PawnsModule } from './pawns/pawns.module.js';
 import { SavingsModule } from './savings/savings.module.js';
@@ -47,6 +48,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     BankAccountsModule,
     SavingsModule,
     TermDepositsModule,
+    InvestmentsModule,
     HealthModule,
   ],
   providers: [
