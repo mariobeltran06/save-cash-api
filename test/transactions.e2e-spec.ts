@@ -289,6 +289,28 @@ describe('Transactions (e2e)', () => {
         { category: { id: food.id, name: 'Mercado' }, total: '0.30' },
       ],
     });
+
+    const first = await send('get', '/summary?month=2028-02&limit=1');
+    const { meta } = first.body as SuccessEnvelope<SummaryResponseDto>;
+    expect(first.body).toMatchObject({
+      data: {
+        expense: '150.30',
+        expensesByCategory: [{ category: null, total: '150.00' }],
+      },
+      meta: { limit: 1, hasMore: true },
+    });
+    const cursor = `cursor=${meta?.nextCursor ?? ''}`;
+    const next = await send('get', `/summary?month=2028-02&${cursor}`);
+    expect(next.body).toMatchObject({
+      data: {
+        expense: '150.30',
+        expensesByCategory: [{ category: { id: food.id }, total: '0.30' }],
+      },
+      meta: { nextCursor: null, hasMore: false },
+    });
+    // The cursor is only for its month.
+    const other = await send('get', `/summary?month=2028-03&${cursor}`);
+    expect(other.body).toMatchObject({ error: { code: 'INVALID_CURSOR' } });
   });
 
   it('adds up months with only incomes or with nothing', async () => {

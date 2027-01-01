@@ -149,8 +149,9 @@ describe('AmortizationResponseDto', () => {
     [AmortizationView.Remaining, 35, '926.51'],
   ])('adds up the %s table', (view, length, totalInterest) => {
     const credit = creditWith('169.05');
-    const table = AmortizationResponseDto.from(credit, view, '2026-02-11');
-    expect(table.installments).toHaveLength(length);
-    expect(table.totalInterest).toBe(totalInterest);
+    const query = { view, limit: 100 };
+    const { data } = AmortizationResponseDto.from(credit, query, '2026-02-11');
+    expect(data.installments).toHaveLength(length);
+    expect(data.totalInterest).toBe(totalInterest);
   });
 });

@@ -14,8 +14,8 @@ import { AccountType } from '../src/savings/savings-enums.js';
 import { SavingsService } from '../src/savings/savings.service.js';
 import { TaxDebtResponseDto } from '../src/tax-debts/dto/tax-debt-response.dto.js';
 import { TaxDebtsService } from '../src/tax-debts/tax-debts.service.js';
-import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/tax-debts';
 const BANK_CREDITS = '/api/v1/bank-credits';
@@ -73,8 +73,7 @@ describe('Tax debts (e2e)', () => {
     const { accessToken } = await app.get(TokenService).issue(user.id);
     return [user, accessToken];
   };
-  const february = () =>
-    app.get(TransactionsService).summarize(ana.id, '2026-02');
+  const february = () => monthTotals(app, ana.id, '2026-02');
 
   // A new app each time, because the limit is 5 requests per minute and route.
   beforeEach(async () => {
@@ -153,9 +152,10 @@ describe('Tax debts (e2e)', () => {
       nextPaymentDate: '2026-03-10',
       overdueInstallments: 0,
     });
-    const table = await send('get', `${path}/amortization`);
+    const table = await send('get', `${path}/amortization?limit=1`);
     expect(table.body).toMatchObject({
       data: { totalPayment: '800.00', totalInterest: '0.00' },
+      meta: { limit: 1, hasMore: true },
     });
     expect(
       dataOf<unknown[]>(await send('get', `${path}/payments`)),

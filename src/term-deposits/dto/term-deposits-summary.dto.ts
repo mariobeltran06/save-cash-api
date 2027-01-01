@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BankSummaryDto } from '../../banks/dto/bank-response.dto.js';
 import { fromCents, toCents } from '../../common/money.js';
+import { PageQueryDto } from '../../common/pagination/page-query.dto.js';
+import { PageWithTotals } from '../../common/pagination/page.js';
+import {
+  byAmount,
+  paginateList,
+} from '../../common/pagination/paginate-list.js';
 import { estimateInterest } from '../deposit-terms.js';
 import type { TermDeposit } from '../term-deposit.entity.js';
 
@@ -40,12 +46,15 @@ export class TermDepositsSummaryDto {
 
   @ApiProperty({
     description:
-      'Lo que tienes en cada banco, de mayor a menor. Juntos suman `total`',
+      'Lo que tienes en cada banco, de mayor a menor. Los de todas las páginas juntos suman `total`',
     type: [BankTermDepositsDto],
   })
   banks!: BankTermDepositsDto[];
 
-  static from(deposits: TermDeposit[]): TermDepositsSummaryDto {
+  static from(
+    deposits: TermDeposit[],
+    page: PageQueryDto,
+  ): PageWithTotals<TermDepositsSummaryDto> {
     const byBank = new Map<string, Sums & { bank: BankSummaryDto }>();
     const all = { amount: 0n, interest: 0n };
     for (const deposit of deposits) {
@@ -61,21 +70,23 @@ export class TermDepositsSummaryDto {
         sums.interest += toCents(estimateInterest(deposit));
       }
     }
-    return {
+    const banks = [...byBank.values()].map(({ bank, amount, interest }) => ({
+      bank,
+      amount: fromCents(amount),
+      estimatedInterest: fromCents(interest),
+    }));
+    const { items, meta } = paginateList(
+      banks,
+      page,
+      'banks',
+      ({ bank, amount }) => byAmount(amount, bank),
+    );
+    const data = {
       total: fromCents(all.amount),
       estimatedInterest: fromCents(all.interest),
-      banks: [...byBank.values()]
-        .sort(
-          (a, b) =>
-            Number(b.amount - a.amount) ||
-            a.bank.name.localeCompare(b.bank.name, 'es'),
-        )
-        .map(({ bank, amount, interest }) => ({
-          bank,
-          amount: fromCents(amount),
-          estimatedInterest: fromCents(interest),
-        })),
+      banks: items,
     };
+    return new PageWithTotals(data, meta);
   }
 }
 

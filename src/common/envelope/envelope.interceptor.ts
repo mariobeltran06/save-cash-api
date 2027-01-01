@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Response as ExpressResponse } from 'express';
 import { map, Observable } from 'rxjs';
-import { Page } from '../pagination/page.js';
+import { Page, PageWithTotals } from '../pagination/page.js';
 import { successEnvelope } from './envelope.js';
 
 /** Wraps what every handler returns. File downloads go out as they are. */
@@ -18,8 +18,11 @@ export class EnvelopeInterceptor implements NestInterceptor {
     return next.handle().pipe(
       map((data: unknown) => {
         if (data instanceof StreamableFile) return data;
-        return data instanceof Page
-          ? successEnvelope(response.statusCode, data.items, data.meta)
+        if (data instanceof Page) {
+          return successEnvelope(response.statusCode, data.items, data.meta);
+        }
+        return data instanceof PageWithTotals
+          ? successEnvelope(response.statusCode, data.data, data.meta)
           : successEnvelope(response.statusCode, data);
       }),
     );

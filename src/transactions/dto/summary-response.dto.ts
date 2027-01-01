@@ -87,7 +87,7 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo gastado en cada categoría, de mayor a menor. Solo trae las que tienen gastos en el mes, y juntas suman `expense`',
+      'Lo gastado en cada categoría, de mayor a menor. Solo trae las que tienen gastos en el mes, y las de todas las páginas juntas suman `expense`',
     type: [CategoryTotalDto],
   })
   expensesByCategory!: CategoryTotalDto[];

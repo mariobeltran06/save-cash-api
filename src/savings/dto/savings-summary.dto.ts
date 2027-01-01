@@ -22,7 +22,7 @@ export class SavingsSummaryDto {
 
   @ApiProperty({
     description:
-      'Lo que tienes en cada banco, de mayor a menor. Juntos suman `total`',
+      'Lo que tienes en cada banco, de mayor a menor. Los de todas las páginas juntos suman `total`',
     type: [BankSavingsDto],
   })
   banks!: BankSavingsDto[];

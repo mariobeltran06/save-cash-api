@@ -21,6 +21,7 @@ import { PaymentMethod } from '../src/transactions/payment-method.js';
 import { TransactionType } from '../src/transactions/transaction-type.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/credit-cards';
 const UNKNOWN = '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
@@ -330,7 +331,8 @@ describe('Credit cards (e2e)', () => {
 
   describe('in the balance', () => {
     const summary = async (month: string) => {
-      const { expense, loansOut, balance } = await transactions.summarize(
+      const { expense, loansOut, balance } = await monthTotals(
+        app,
         ana.id,
         month,
       );
@@ -386,7 +388,7 @@ describe('Credit cards (e2e)', () => {
     const { id } = await cards.create(ana.id, VISA);
     await pay(id, '100', '2026-01-10');
     await record(id, '60', '2026-02-01');
-    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+    expect(await monthTotals(app, ana.id, '2026-02')).toMatchObject({
       previousBalance: '-100.00',
       expense: '60.00',
       loansIn: '60.00',
@@ -396,7 +398,7 @@ describe('Credit cards (e2e)', () => {
     await record(id, '70', '2026-02-02');
     await pay(id, '30', '2026-02-03');
     // All that was paid, and all that was bought.
-    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+    expect(await monthTotals(app, ana.id, '2026-02')).toMatchObject({
       balance: '-130.00',
     });
   });
@@ -447,7 +449,7 @@ describe('Credit cards (e2e)', () => {
       rewards: { cashback: '2.50', points: '600.00', miles: '0.00' },
     });
     // The points aren't dollars.
-    expect(await transactions.summarize(ana.id, '2026-02')).toMatchObject({
+    expect(await monthTotals(app, ana.id, '2026-02')).toMatchObject({
       income: '12.50',
       expense: '10.00',
       loansIn: '0.00',
@@ -455,7 +457,7 @@ describe('Credit cards (e2e)', () => {
       balance: '2.50',
       expensesByCategory: [{ category: null, total: '10.00' }],
     });
-    expect(await transactions.summarize(ana.id, '2026-03')).toMatchObject({
+    expect(await monthTotals(app, ana.id, '2026-03')).toMatchObject({
       previousBalance: '2.50',
     });
     const listed = await call('get', `${path}?paymentMethod=points`);
@@ -512,7 +514,7 @@ describe('Credit cards (e2e)', () => {
       rewards: { cashback: '10.00' },
     });
     // 30 received and 20 spent, once.
-    const summary = () => transactions.summarize(ana.id, '2026-02');
+    const summary = () => monthTotals(app, ana.id, '2026-02');
     expect(await summary()).toMatchObject({
       loansOut: '0.00',
       balance: '10.00',

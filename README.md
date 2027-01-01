@@ -62,7 +62,7 @@ npm run start:dev
 - Con `points` o `miles` es obligatorio `points`: cuántos se gastaron o se recibieron. `amount` es opcional (lo que valía, en dólares) y no entra en ningún total. Al sumar movimientos en SQL, filtra con `IS_MONEY`, de `src/transactions/payment-method.ts`.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
-El resumen del mes suma en SQL y responde así:
+El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los totales son siempre los del mes completo. Responde así en `data`:
 
 ```json
 {
@@ -152,7 +152,7 @@ El resumen del mes suma en SQL y responde así:
 
 | Ruta (`/api/v1`)                               | Qué hace                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `GET /banks`                                   | Lista los bancos de El Salvador; filtro `type`, con paginación     |
+| `GET /banks`                                   | Lista los bancos de El Salvador; filtro `type`, sin paginación     |
 | `POST /bank-credits`                           | Registra un crédito                                                |
 | `GET /bank-credits`                            | Lista los del usuario; filtros `status` y `bankId`, con paginación |
 | `GET /bank-credits/:id`                        | Muestra uno, con lo que falta, y cuánto y cuándo toca pagar        |
@@ -518,7 +518,7 @@ Todas las respuestas JSON, exitosas o fallidas, tienen las mismas seis claves:
 
 ## Paginación
 
-Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los elementos en `data` y la posición en `meta`, que es `null` en las demás respuestas.
+Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los elementos en `data` y la posición en `meta`, que es `null` en las demás respuestas. Los resúmenes y las tablas de amortización también, aunque su lista va dentro de `data`, junto a los totales, que siempre suman todo y no solo la página.
 
 ```json
 {
@@ -528,6 +528,8 @@ Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los element
 ```
 
 Para la página siguiente se envía `nextCursor` en `cursor`, con los mismos filtros. `limit` es 20 por defecto y 100 como máximo. No se incluye el total, porque contar todos los registros es lento.
+
+`GET /banks` es la excepción: es un catálogo corto y llega completo.
 
 Para paginar un endpoint nuevo:
 
@@ -552,13 +554,14 @@ list(userId: string, page: PageQueryDto): Promise<Page<Transaction>> {
 - Para agregar filtros, extiende `PageQueryDto` y aplícalos en la consulta.
 - La columna de orden no puede admitir nulos. Crea un índice con los filtros, esa columna y el id: `@Index(['userId', 'date', 'id'])`.
 - Las relaciones de "uno a muchos" no se pueden unir en la consulta paginada: cárgalas aparte.
+- Si la lista se calcula en memoria, como una tabla de amortización, usa `paginateList()`. Si además lleva totales, devuelve `PageWithTotals` y documéntala con `@ApiPageWithTotals()`; ejemplo en `AmortizationResponseDto`.
 
 ## Documentar un endpoint
 
 Swagger UI (`/docs`) se genera del código. Cada endpoint nuevo necesita:
 
 - `@ApiOperation({ summary, description })` y la descripción de cada respuesta.
-- `@ApiSession()` si exige sesión, `@ApiRateLimited()` si tiene límite, `@ApiInvalidBody([...])` si recibe un cuerpo, `@ApiPage(...)` si devuelve una lista y `@ApiError(...)` para sus demás errores.
+- `@ApiSession()` si exige sesión, `@ApiRateLimited()` si tiene límite, `@ApiInvalidBody([...])` si recibe un cuerpo, `@ApiPage(...)` si devuelve una lista (`@ApiPageWithTotals(...)` si lleva totales) y `@ApiError(...)` para sus demás errores.
 - `description` y `example` en cada campo de sus DTO.
 - Si el módulo es nuevo, su descripción en `TAGS`, en `src/common/openapi/openapi.ts`.
 

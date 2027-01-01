@@ -25,8 +25,12 @@ import {
   ApiRateLimited,
   ApiSession,
 } from '../common/openapi/api-error.decorator.js';
-import { ApiPage } from '../common/pagination/api-page.decorator.js';
-import { Page } from '../common/pagination/page.js';
+import {
+  ApiPage,
+  ApiPageWithTotals,
+} from '../common/pagination/api-page.decorator.js';
+import { PageQueryDto } from '../common/pagination/page-query.dto.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import { User } from '../users/user.entity.js';
@@ -150,14 +154,14 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Ver cuánto tengo ahorrado en cada banco',
     description:
-      'Suma lo que hay hoy en las cuentas de quien inició sesión: el total y lo de cada banco. Los movimientos con fecha futura cuentan al llegar su día.',
+      'Suma lo que hay hoy en las cuentas de quien inició sesión: el total y lo de cada banco. Los movimientos con fecha futura cuentan al llegar su día. Los bancos llegan por páginas, de mayor a menor; los totales suman todos, no solo los de la página.',
   })
-  @ApiOkResponse({
-    description: 'Lo ahorrado, en total y por banco',
-    type: SavingsSummaryDto,
-  })
-  summarize(@CurrentUser() user: User): Promise<SavingsSummaryDto> {
-    return this.savings.summarize(user.id, today());
+  @ApiPageWithTotals(SavingsSummaryDto, 'Lo ahorrado, en total y por banco')
+  summarize(
+    @CurrentUser() user: User,
+    @Query() query: PageQueryDto,
+  ): Promise<PageWithTotals<SavingsSummaryDto>> {
+    return this.savings.summarize(user.id, today(), query);
   }
 
   @Get(':id')

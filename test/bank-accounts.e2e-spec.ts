@@ -19,6 +19,7 @@ import { SavingsService } from '../src/savings/savings.service.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const SAVINGS = {
   bankId: 'banco-agricola',
@@ -85,8 +86,7 @@ describe('Bank accounts (e2e)', () => {
     const account = await service.get(ana.id, id);
     return (await service.sumsOf([account], '2026-02-15')).get(id)?.balance;
   };
-  const summary = (month = '2026-02') =>
-    app.get(TransactionsService).summarize(ana.id, month);
+  const summary = (month = '2026-02') => monthTotals(app, ana.id, month);
   const transact = (body: object) =>
     call('post', '/transactions', {
       type: 'expense',
@@ -186,7 +186,8 @@ describe('Bank accounts (e2e)', () => {
     expect(other.status).toBe(404);
 
     const total = async (path: string) =>
-      dataOf<{ total: string }>(await call('get', `${path}/summary`)).total;
+      dataOf<{ total: string }>(await call('get', `${path}/summary?limit=1`))
+        .total;
     expect(await total('/bank-accounts')).toBe('520.00');
     expect(await total('/savings-accounts')).toBe('500.00');
     const list = async (path: string) =>
