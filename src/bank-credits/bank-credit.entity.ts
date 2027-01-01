@@ -27,8 +27,10 @@ export const CREDIT_BALANCE =
   '("remaining_principal" + "remaining_interest" + "remaining_late_interest")';
 
 /**
- * Money that a bank lent to the user, paid every month: a bank credit or, if it
- * has a credit card, an extra financing ("extrafinanciamiento") of that card.
+ * What the user owes to an institution, paid every month: a bank credit or, if
+ * it has a credit card, an extra financing ("extrafinanciamiento") of that card.
+ * If it says whether there's a tax amnesty, it's a debt with the tax office
+ * ("Hacienda"): nobody lent that money, so it never came in.
  */
 @Entity('bank_credits')
 @Index(['userId', 'date', 'id'])
@@ -36,7 +38,11 @@ export const CREDIT_BALANCE =
 // The bank of an extra financing is the one of its card.
 @Check(
   'CHK_bank_credits_one_lender',
-  'num_nonnulls("bank_id", "credit_card_id") = 1',
+  'num_nonnulls("bank_id", "credit_card_id", "has_tax_amnesty") = 1',
+)
+@Check(
+  'CHK_bank_credits_tax_amnesty',
+  '"has_tax_amnesty" IS NOT TRUE OR "interest_rate" = 0',
 )
 @Check('CHK_bank_credits_amount_positive', '"amount" > 0')
 // 40 years.
@@ -86,6 +92,10 @@ export class BankCredit {
     { name: 'user_id', referencedColumnName: 'userId' },
   ])
   creditCard!: CreditCard | null;
+
+  /** Only in the tax debts, and always in them. With one there's no interest. */
+  @Column({ name: 'has_tax_amnesty', type: 'boolean', nullable: true })
+  hasTaxAmnesty!: boolean | null;
 
   /** What is owed at first, without interest. */
   @Column({ type: 'numeric', precision: 12, scale: 2 })

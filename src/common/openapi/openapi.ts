@@ -100,6 +100,19 @@ El interés es mensual y opcional. Cada mes que empieza se cobra completo, sobre
 Con \`affectsBalance: false\` el empeño no cuenta nunca en el balance, ni crea el ingreso extra. Pasados 3 meses desde que se recuperó o se dio por perdido, ya no se puede corregir ni eliminar.
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'tax-debts': `**Deudas con Hacienda.** Registra lo que debes al Ministerio de Hacienda, si tiene amnistía fiscal, sus cuotas y lo que vas pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+| Cómo la vas a pagar | Qué enviar |
+| --- | --- |
+| De un solo | Nada más: es lo normal si no envías \`installments\` |
+| En cuotas | Cuántas, en \`installments\`. Vencen cada mes, el mismo día que la primera |
+| En cuotas, y luego de un solo lo que falta | \`POST /tax-debts/{id}/payoff\`, cualquier día |
+
+Sin amnistía fiscal hay que indicar la tasa de interés anual. Se cobra por día sobre lo que falta, con años de 365 días, y el interés sin pagar no genera más interés. Con \`hasTaxAmnesty: true\` se paga solo el monto. Son cálculos para llevar la cuenta: lo que vale es lo que diga Hacienda. La app no revisa si tu deuda puede entrar en una amnistía ni cuántas cuotas permite la ley. El día de hoy es el de El Salvador.
+
+A diferencia de un préstamo, aquí no recibiste dinero: registrar la deuda no cambia el balance del mes, y sus pagos restan en \`loansOut\` y siguen contando cuando ya está pagada. Con \`affectsBalance: false\` no restan nunca.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   'bank-accounts': `**Cuentas corrientes y simplificadas.** Registra las cuentas que usas para recibir y gastar dinero, con su saldo en cada banco. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 A diferencia de los ahorros, este dinero sigue disponible: está dentro del balance del mes. Cada dólar cuenta una sola vez, cuando entra como ingreso o como saldo inicial, y cuando se gasta.
@@ -141,7 +154,7 @@ La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimat
 
 Cada cuenta puede tener varias metas en \`/savings-accounts/{id}/goals\`, con su monto y, si quieres, su fecha. El avance sale del saldo de hoy, sin registrar nada más: llena primero la meta con la fecha más próxima, y al final las que no tienen fecha. Con fecha, \`projectedBalance\` es un aproximado de lo que tendrías en la cuenta ese día, al ritmo de los últimos 3 meses y con su tasa de interés. Cuando cumplas una, márcala como \`completed\` para que el saldo pase a las demás.
 
-Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un crédito bancario, un extrafinanciamiento, una tarjeta de crédito o un empeño. Si corriges ese gasto, el retiro cambia con él; si eliminas el gasto o el pago, el dinero vuelve a la cuenta. Si la deuda tiene \`affectsBalance: false\`, ni el pago ni su retiro cuentan en el balance.
+Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un crédito bancario, un extrafinanciamiento, una tarjeta de crédito, un empeño o una deuda con Hacienda. Si corriges ese gasto, el retiro cambia con él; si eliminas el gasto o el pago, el dinero vuelve a la cuenta. Si la deuda tiene \`affectsBalance: false\`, ni el pago ni su retiro cuentan en el balance.
 
 Una cuenta nunca queda con menos de cero, ningún día. El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una cuenta, no se pueden cambiar su saldo inicial ni su fecha, ni eliminarla.
 
@@ -214,7 +227,9 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_CATEGORY\` | La categoría no existe, es de otro usuario o es de otro tipo que el movimiento |
 | 400 | \`PAYMENT_EXCEEDS_LOAN\` | El pago es mayor que lo que se debía ese día |
 | 400 | \`LOAN_BELOW_PAID\` | El préstamo quedaría en menos de lo ya pagado |
-| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo, crédito o extrafinanciamiento |
+| 400 | \`INVALID_PAYMENT_DATE\` | La primera cuota es anterior a la fecha del préstamo, crédito, extrafinanciamiento o deuda con Hacienda |
+| 400 | \`INTEREST_RATE_REQUIRED\` | La deuda con Hacienda no tiene amnistía fiscal y falta su tasa de interés |
+| 400 | \`INTEREST_WITH_AMNESTY\` | La deuda con Hacienda tiene amnistía fiscal, así que no lleva tasa de interés |
 | 400 | \`INTEREST_PERIOD_REQUIRED\` | Hay interés, pero no se indicó si es mensual o anual |
 | 400 | \`INVALID_MOVEMENT_DATE\` | Un movimiento del préstamo es anterior a su fecha |
 | 400 | \`INVALID_COUNTERPARTY\` | El préstamo necesita \`person\` o \`email\`, no los dos, y de otra persona |
@@ -235,9 +250,9 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_INSURANCE_AMOUNT\` | El seguro es toda la cuota o más |
 | 400 | \`INVALID_PAYMENT_PARTS\` | Las partes de un pago suman más que su monto |
 | 400 | \`PRINCIPAL_PAYMENT_NOT_ALLOWED\` | El banco no acepta pagos a capital ese día |
-| 400 | \`PAYMENT_EXCEEDS_CREDIT\` | El pago es mayor que lo que falta del crédito |
-| 400 | \`PAYMENT_BEFORE_CREDIT\` | Hay un pago anterior a la fecha del crédito |
-| 400 | \`CREDIT_BELOW_PAID\` | El crédito quedaría en menos de lo ya pagado |
+| 400 | \`PAYMENT_EXCEEDS_CREDIT\` | El pago es mayor que lo que falta del crédito o de la deuda con Hacienda |
+| 400 | \`PAYMENT_BEFORE_CREDIT\` | Hay un pago anterior a la fecha del crédito o de la deuda con Hacienda |
+| 400 | \`CREDIT_BELOW_PAID\` | El crédito o la deuda con Hacienda quedaría en menos de lo ya pagado |
 | 400 | \`CREDIT_ALREADY_PAID\` | No se debía nada en esa fecha |
 | 400 | \`INVALID_DUE_DATE\` | La fecha límite es anterior al empeño |
 | 400 | \`DUE_DATE_PASSED\` | Para reabrir ese empeño hace falta una \`dueDate\` de hoy en adelante |

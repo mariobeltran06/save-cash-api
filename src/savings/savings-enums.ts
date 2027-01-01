@@ -35,7 +35,7 @@ export enum SavingsPaidFor {
   /** The money that came in. Only in the accounts of `/bank-accounts`. */
   Income = 'income',
   Loan = 'loan',
-  /** Or an extra financing. */
+  /** Or an extra financing, or a debt with the tax office. */
   BankCredit = 'bank_credit',
   CreditCard = 'credit_card',
   Pawn = 'pawn',

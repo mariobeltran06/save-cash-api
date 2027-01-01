@@ -1,3 +1,10 @@
+/** Who is owed, which never changes. Not stored: it comes from the columns. */
+export enum CreditKind {
+  Bank = 'bank',
+  ExtraFinancing = 'extra_financing',
+  TaxDebt = 'tax_debt',
+}
+
 export enum TermUnit {
   Months = 'months',
   Years = 'years',

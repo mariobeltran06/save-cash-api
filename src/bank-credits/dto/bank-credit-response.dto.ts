@@ -218,7 +218,7 @@ export abstract class CreditResponseDto {
   updatedAt!: Date;
 
   /** With the interest charged until `day`. */
-  protected static fieldsOf(
+  static fieldsOf(
     credit: BankCredit,
     day: string,
   ): Pick<CreditResponseDto, keyof CreditResponseDto> {

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BankCreditPayment } from '../bank-credits/bank-credit-payment.entity.js';
 import { BankCredit } from '../bank-credits/bank-credit.entity.js';
+import { CreditKind } from '../bank-credits/credit-enums.js';
 import { badRequest, CreditsService } from '../bank-credits/credits.service.js';
 import { Page } from '../common/pagination/page.js';
 import { isCalendarDate } from '../common/validation/is-calendar-date.decorator.js';
@@ -20,7 +21,7 @@ export const financingNotFound = (): NotFoundException =>
  */
 @Injectable()
 export class ExtraFinancingsService extends CreditsService {
-  protected readonly isExtraFinancing = true;
+  protected readonly kind = CreditKind.ExtraFinancing;
   protected readonly relations = { creditCard: { bank: true } };
   protected readonly notFound = financingNotFound;
 
