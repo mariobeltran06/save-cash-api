@@ -82,7 +82,7 @@ El resumen del mes suma en SQL y responde así:
 
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
-- `loansIn` es lo que entró por préstamos, créditos bancarios y extrafinanciamientos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
+- `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
 - `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
@@ -260,9 +260,44 @@ El resumen del mes suma en SQL y responde así:
 - Si se paga la tarjeta y la cuota juntas, se registran dos pagos, cada uno en su lugar. La cuota no se registra también como gasto: restaría dos veces.
 - Una tarjeta con extrafinanciamientos no se puede eliminar (`409 CARD_HAS_EXTRA_FINANCINGS`), pero sí cerrar.
 
+## Empeños
+
+| Ruta (`/api/v1`)                        | Qué hace                                                      |
+| --------------------------------------- | ------------------------------------------------------------- |
+| `POST /pawns`                           | Registra un artículo empeñado                                 |
+| `GET /pawns`                            | Lista los del usuario; filtro `status`, con paginación        |
+| `GET /pawns/:id`                        | Muestra uno, con lo que falta hoy para recuperarlo            |
+| `PATCH /pawns/:id`                      | Cambia los campos enviados; con `dueDate` se le da prórroga   |
+| `DELETE /pawns/:id`                     | Lo elimina para siempre, con sus pagos y su ingreso           |
+| `POST /pawns/:id/redeem`                | El usuario recuperó el artículo: registra el pago final       |
+| `POST /pawns/:id/forfeit`               | El usuario no lo va a recuperar: crea el ingreso extra        |
+| `POST /pawns/:id/reopen`                | Deshace lo anterior, o el vencimiento con una `dueDate` nueva |
+| `POST /pawns/:id/payments`              | Registra un pago de interés o de una parte                    |
+| `GET /pawns/:id/payments`               | Lista los pagos, con paginación                               |
+| `DELETE /pawns/:id/payments/:paymentId` | Elimina uno                                                   |
+
+```json
+{
+  "item": "Laptop Dell",
+  "pawnShop": "Casa de empeño del centro",
+  "amount": "200.00",
+  "interestRate": "10",
+  "date": "2026-01-10",
+  "dueDate": "2026-04-10"
+}
+```
+
+- `pawnShop`, `interestRate` y `description` son opcionales. El interés es mensual: cada mes que empieza se cobra completo sobre el capital que falta, sin interés sobre interés (`src/pawns/pawn-ledger.ts`). Es una guía, porque cada casa de empeño calcula distinto: `redeem` acepta en `amount` lo que se pagó de verdad.
+- `status` es `active`, `redeemed` (recuperado) o `forfeited` (perdido). El usuario elige con `redeem` o `forfeit`; si pasa `dueDate` y sigue activo, se da por perdido solo, con esa fecha.
+- No hay una tarea programada para el vencimiento: `forfeitLapsed()`, en `src/pawns/forfeiture.ts`, lo revisa antes de leer empeños, movimientos o el resumen del mes. Llámalo también antes de cualquier consulta nueva que dependa de ellos.
+- En el balance, el monto suma en `loansIn` y los pagos restan en `loansOut`. Uno recuperado deja de contar por completo, como un préstamo cancelado. En uno perdido, el monto deja de contar en el mes en que se recibió y pasa a ser un ingreso del mes en que se perdió, así que suma una sola vez; los pagos siguen restando en su mes. Con `affectsBalance: false` nada cuenta.
+- Ese ingreso es una fila de `transactions` con `pawn_id`. Solo se pueden cambiar su categoría y su descripción; lo demás responde `409 PAWN_INCOME`.
+- Si el usuario pagó o renovó a tiempo pero lo registra después del vencimiento, `redeem` y `reopen` funcionan igual y quitan el ingreso.
+- Pasados 3 meses desde que se cerró (`closed_at`), no se puede corregir, reabrir ni eliminar.
+
 ## Comprobantes
 
-Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario, de un extrafinanciamiento o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario, de un extrafinanciamiento, de un empeño o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
 
 | Ruta (`/api/v1`)                      | Qué hace                                    |
 | ------------------------------------- | ------------------------------------------- |
@@ -270,7 +305,7 @@ Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito
 | `GET /transactions/:id/attachment`    | Lo descarga                                 |
 | `DELETE /transactions/:id/attachment` | Lo elimina                                  |
 
-Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de un extrafinanciamiento, en `/extra-financings/:id/payments/:paymentId/attachment`, y los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`.
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de un extrafinanciamiento, en `/extra-financings/:id/payments/:paymentId/attachment`, los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`, y los de un empeño, en `/pawns/:id/payments/:paymentId/attachment`.
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \

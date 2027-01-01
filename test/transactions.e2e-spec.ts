@@ -101,6 +101,7 @@ describe('Transactions (e2e)', () => {
       paymentMethod: 'cash',
       points: null,
       creditCard: null,
+      pawnId: null,
       description: 'Supermercado',
       attachment: null,
       createdAt: expect.any(String) as string,

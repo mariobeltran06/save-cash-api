@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -25,6 +26,7 @@ import {
 } from '../credit-cards/card-rewards.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
+import { forfeitLapsed } from '../pawns/forfeiture.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
@@ -45,6 +47,11 @@ import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
   new NotFoundException('Transaction not found');
+
+const pawnIncome = () =>
+  new ConflictException('This income changes only with its pawn', {
+    errorCode: 'PAWN_INCOME',
+  });
 
 interface SummaryRow {
   previousBalance: string;
@@ -107,7 +114,7 @@ export class TransactionsService {
     return this.get(userId, id);
   }
 
-  list(
+  async list(
     userId: string,
     {
       type,
@@ -119,6 +126,7 @@ export class TransactionsService {
       ...page
     }: ListTransactionsQueryDto,
   ): Promise<Page<Transaction>> {
+    await forfeitLapsed(this.transactions.manager, userId);
     const query = this.transactions
       .createQueryBuilder('transaction')
       .leftJoinAndSelect('transaction.category', 'category')
@@ -145,7 +153,8 @@ export class TransactionsService {
   }
 
   /** From one snapshot, so the totals and the categories always add up. */
-  summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+    await forfeitLapsed(this.transactions.manager, userId);
     return this.transactions.manager.transaction('REPEATABLE READ', (manager) =>
       summarize(manager, userId, month),
     );
@@ -188,6 +197,20 @@ export class TransactionsService {
     if (Object.values(changes).some((value) => value !== undefined)) {
       await this.transactions.manager.transaction(async (manager) => {
         const old = await lockRecent(manager, userId, id);
+        const ofPawn = {
+          type,
+          amount,
+          date,
+          paymentMethod,
+          points,
+          creditCardId,
+        };
+        if (
+          old.pawnId !== null &&
+          Object.values(ofPawn).some((value) => value !== undefined)
+        ) {
+          throw pawnIncome();
+        }
         const payment = paymentOf(old, changes);
         await keepRewards(manager, userId, [old, payment], async () => {
           await manager
@@ -213,6 +236,7 @@ export class TransactionsService {
   async delete(userId: string, id: string): Promise<void> {
     await this.transactions.manager.transaction(async (manager) => {
       const old = await lockRecent(manager, userId, id);
+      if (old.pawnId !== null) throw pawnIncome();
       await keepRewards(manager, userId, [old], async () => {
         await manager.delete(Transaction, { id });
       });
@@ -297,6 +321,10 @@ async function summarize(
          SELECT "id", "date", "amount"
          FROM "bank_credits"
          WHERE "user_id" = $1 AND "affects_balance" AND ${CREDIT_BALANCE} > 0
+       ), "counted_pawns" AS (
+         SELECT "id", "date", "amount", "status"
+         FROM "pawns"
+         WHERE "user_id" = $1 AND "affects_balance" AND "status" <> 'redeemed'
        ), "loan_flows" AS (
          SELECT "date", "amount", "direction" = 'borrowed' AS "received"
          FROM "counted_loans"
@@ -312,6 +340,14 @@ async function summarize(
          SELECT "payment"."date", "payment"."amount", FALSE
          FROM "bank_credit_payments" "payment"
          JOIN "counted_credits" "credit" ON "credit"."id" = "credit_id"
+         UNION ALL
+         -- The money of a forfeited one is already an income, in transactions.
+         SELECT "date", "amount", TRUE FROM "counted_pawns"
+         WHERE "status" = 'active'
+         UNION ALL
+         SELECT "payment"."date", "payment"."amount", FALSE
+         FROM "pawn_payments" "payment"
+         JOIN "counted_pawns" "pawn" ON "pawn"."id" = "pawn_id"
        ), "loan_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) - $3::numeric(20,2) AS "previous",

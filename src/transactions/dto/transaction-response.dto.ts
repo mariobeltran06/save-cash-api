@@ -72,6 +72,16 @@ export class TransactionResponseDto {
   creditCard!: CreditCardSummaryDto | null;
 
   @ApiProperty({
+    description:
+      'El empeño del que viene este ingreso, si no recuperaste el artículo; `null` en los demás. De ese ingreso solo se pueden cambiar la categoría y la descripción',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  pawnId!: string | null;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -108,6 +118,7 @@ export class TransactionResponseDto {
     paymentMethod,
     points,
     creditCard,
+    pawnId,
     description,
     attachment,
     createdAt,
@@ -126,6 +137,7 @@ export class TransactionResponseDto {
         name: creditCard.name,
         lastFourDigits: creditCard.lastFourDigits,
       },
+      pawnId,
       description,
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,

@@ -45,14 +45,14 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Dinero que entró por préstamos y créditos bancarios en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste. También el saldo a favor de una tarjeta de crédito, pagado en meses anteriores, que se usó en gastos de este mes: ya se había restado',
+      'Dinero que entró por préstamos y créditos bancarios en el mes, en dólares (USD): lo que te prestaron y lo que te pagaron de lo que prestaste. También lo recibido por artículos que siguen empeñados, y el saldo a favor de una tarjeta de crédito, pagado en meses anteriores, que se usó en gastos de este mes: ya se había restado',
     example: '500.00',
   })
   loansIn!: string;
 
   @ApiProperty({
     description:
-      'Dinero que salió por préstamos y créditos bancarios en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes. De los pagos a tarjetas de crédito solo cuenta lo que no cubre gastos registrados con ellas, porque esos ya están en `expense`',
+      'Dinero que salió por préstamos y créditos bancarios en el mes, en dólares (USD): lo que prestaste y lo que pagaste de lo que debes, también por empeños. De los pagos a tarjetas de crédito solo cuenta lo que no cubre gastos registrados con ellas, porque esos ya están en `expense`',
     example: '50.00',
   })
   loansOut!: string;

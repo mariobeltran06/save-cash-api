@@ -82,6 +82,24 @@ El interés, la mora, el seguro, la tabla de amortización y los pagos a capital
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.
 
 No son ingresos ni gastos, pero sí cambian el balance del mes, dentro de \`loansIn\` y \`loansOut\`. No cuentan los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.`,
+  pawns: `**Empeños.** Registra los artículos que empeñaste, lo que te prestaron por ellos, tus pagos y si los recuperaste o no. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Empeñaste algo | \`POST /pawns\` | El monto suma en \`loansIn\` |
+| Pagaste el interés o una parte | \`POST /pawns/{id}/payments\` | Resta en \`loansOut\` |
+| Te dieron una prórroga | \`PATCH /pawns/{id}\` con otra \`dueDate\` | No cambia |
+| Lo recuperaste | \`POST /pawns/{id}/redeem\` | Deja de contar por completo, también en los meses pasados, como un préstamo cancelado |
+| Decidiste no recuperarlo | \`POST /pawns/{id}/forfeit\` | El monto deja de contar en el mes en que lo recibiste y pasa a ser un ingreso extra (\`income\`) de este mes: cuenta una sola vez. Los pagos siguen restando en su mes |
+| Pasó \`dueDate\` y seguía empeñado | Nada: se da por perdido solo | Igual, con el ingreso extra en el mes de \`dueDate\` |
+
+Si pagaste o renovaste a tiempo pero lo registras después de que venció, todavía puedes: \`redeem\` si lo recuperaste, o \`reopen\` con la nueva \`dueDate\` si te dieron una prórroga. El ingreso extra se quita solo.
+
+El interés es mensual y opcional. Cada mes que empieza se cobra completo, sobre el capital que falta, y el interés sin pagar no genera más interés. Cada casa de empeño calcula distinto, así que es una guía: al recuperar el artículo puedes enviar lo que pagaste de verdad. El día de hoy es el de El Salvador.
+
+Con \`affectsBalance: false\` el empeño no cuenta nunca en el balance, ni crea el ingreso extra. Pasados 3 meses desde que se recuperó o se dio por perdido, ya no se puede corregir ni eliminar.
+
+Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -158,12 +176,20 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`PAYMENT_BEFORE_CREDIT\` | Hay un pago anterior a la fecha del crédito |
 | 400 | \`CREDIT_BELOW_PAID\` | El crédito quedaría en menos de lo ya pagado |
 | 400 | \`CREDIT_ALREADY_PAID\` | No se debía nada en esa fecha |
+| 400 | \`INVALID_DUE_DATE\` | La fecha límite es anterior al empeño |
+| 400 | \`DUE_DATE_PASSED\` | Para reabrir ese empeño hace falta una \`dueDate\` de hoy en adelante |
+| 400 | \`INVALID_PAWN_PAYMENT_DATE\` | Un pago es anterior al empeño o posterior a su fecha límite |
+| 400 | \`PAYMENT_COVERS_PAWN\` | Los pagos cubren todo lo que se debía: eso es recuperar el artículo |
+| 400 | \`INVALID_CLOSING_DATE\` | El empeño no se puede cerrar en esa fecha |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
 | 404 | \`NOT_FOUND\` | La ruta no existe, o el elemento no existe o es de otro usuario |
 | 409 | \`CONFLICT\` | Choca con un dato que ya existe |
 | 409 | \`CARD_HAS_EXTRA_FINANCINGS\` | La tarjeta tiene extrafinanciamientos y no se puede eliminar |
+| 409 | \`PAWN_CLOSED\` | El artículo ya se recuperó o se dio por perdido |
+| 409 | \`PAWN_NOT_CLOSED\` | El artículo sigue empeñado: no hay nada que reabrir |
+| 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

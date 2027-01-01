@@ -14,6 +14,7 @@ import {
 import { Attachment } from '../attachments/attachment.entity.js';
 import { Category } from '../categories/category.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
+import { Pawn } from '../pawns/pawn.entity.js';
 import { User } from '../users/user.entity.js';
 import { PaymentMethod } from './payment-method.js';
 import { TransactionType } from './transaction-type.js';
@@ -104,6 +105,17 @@ export class Transaction {
     { name: 'user_id', referencedColumnName: 'userId' },
   ])
   creditCard!: CreditCard | null;
+
+  /**
+   * The pawn whose item wasn't recovered, when this is the income of that. Only
+   * the pawn changes its amount and date, or deletes it.
+   */
+  @Column({ name: 'pawn_id', type: 'uuid', nullable: true })
+  pawnId!: string | null;
+
+  @OneToOne(() => Pawn, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'pawn_id' })
+  pawn!: Pawn | null;
 
   /**
    * In dollars and always positive: `type` gives the sign. A string, to keep it
