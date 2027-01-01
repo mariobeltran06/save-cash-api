@@ -18,7 +18,8 @@ export type PaidFromSavings =
   | { loanMovementId: string }
   | { bankCreditPaymentId: string }
   | { creditCardPaymentId: string }
-  | { pawnPaymentId: string };
+  | { pawnPaymentId: string }
+  | { termDepositId: string };
 
 /** Until the end, no other request can take money from the account. */
 export const lockAccount = (
@@ -70,6 +71,52 @@ export async function payFromSavings(
     });
   }
   await checkMoney(manager, accountId);
+}
+
+/**
+ * Records what a term deposit gave back as a deposit in the account. Lock the
+ * term deposit first, and then call this.
+ */
+export async function payIntoSavings(
+  manager: EntityManager,
+  userId: string,
+  accountId: string,
+  termDepositId: string,
+  deposit: Pick<SavingsMovement, 'amount' | 'date' | 'description'>,
+): Promise<void> {
+  const account = await lockAccount(manager, userId, accountId);
+  if (account?.status !== SavingsAccountStatus.Active) {
+    throw payingAccountNotFound();
+  }
+  await manager.insert(SavingsMovement, {
+    ...deposit,
+    id: uuidV7(),
+    accountId,
+    type: SavingsMovementType.Deposit,
+    termDepositPayoutId: termDepositId,
+  });
+  await checkMoney(manager, accountId);
+}
+
+/**
+ * Takes that money out of the account again, and then makes the change. Throws
+ * if it was spent.
+ */
+export async function undoPayIntoSavings(
+  manager: EntityManager,
+  userId: string,
+  termDepositId: string,
+  makeChange: () => Promise<void>,
+): Promise<void> {
+  const payout = { termDepositPayoutId: termDepositId };
+  const movement = await manager.findOneBy(SavingsMovement, payout);
+  if (movement) {
+    await lockAccount(manager, userId, movement.accountId);
+    await manager.delete(SavingsMovement, payout);
+  }
+  await makeChange();
+  // After the change, because it can also give money back to the account.
+  if (movement) await checkMoney(manager, movement.accountId);
 }
 
 /**

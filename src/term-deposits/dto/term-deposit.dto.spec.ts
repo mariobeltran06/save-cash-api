@@ -3,6 +3,7 @@ import { validateSync } from 'class-validator';
 import { DepositTermUnit, InterestPayment } from '../deposit-enums.js';
 import { TermDeposit } from '../term-deposit.entity.js';
 import { CreateTermDepositDto } from './create-term-deposit.dto.js';
+import { RenewTermDepositDto } from './renew-term-deposit.dto.js';
 import { TermDepositResponseDto } from './term-deposit-response.dto.js';
 import { TermDepositsSummaryDto } from './term-deposits-summary.dto.js';
 import { UpdateTermDepositDto } from './update-term-deposit.dto.js';
@@ -75,6 +76,17 @@ it('withdraws with or without the amount', () => {
     'date',
     'amount',
   ]);
+});
+
+it.each([
+  [{}, []],
+  [{ receivedAmount: null, description: null, term: 90 }, []],
+  [{ date: null }, ['date']],
+  [{ amount: null }, ['amount']],
+  [{ term: null }, ['term']],
+  [{ bankId: 'banco-agricola' }, ['bankId']],
+])('renews with %o', (body, fields) => {
+  expect(invalid(RenewTermDepositDto, body)).toEqual(fields);
 });
 
 it('says what is left and what it earns', () => {

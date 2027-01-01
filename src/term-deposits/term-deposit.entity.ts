@@ -6,10 +6,13 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryColumn,
+  Relation,
   UpdateDateColumn,
 } from 'typeorm';
 import { Bank } from '../banks/bank.entity.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 import { User } from '../users/user.entity.js';
 import { DepositTermUnit, InterestPayment } from './deposit-enums.js';
 
@@ -103,6 +106,27 @@ export class TermDeposit {
   /** When that was recorded: 3 months later, it can't be undone. */
   @Column({ name: 'withdrawn_at', type: 'timestamptz', nullable: true })
   withdrawnAt!: Date | null;
+
+  /** The deposit that this one renews: its withdrawal paid for this one. */
+  @Column({ name: 'renewed_from_id', type: 'uuid', nullable: true })
+  renewedFromId!: string | null;
+
+  // With no action on delete: the newest one has to go first.
+  @OneToOne(() => TermDeposit, (deposit) => deposit.renewal)
+  @JoinColumn({ name: 'renewed_from_id' })
+  renewedFrom!: Relation<TermDeposit> | null;
+
+  /** The deposit that renewed this one. */
+  @OneToOne(() => TermDeposit, (deposit) => deposit.renewedFrom)
+  renewal?: Relation<TermDeposit> | null;
+
+  /** The withdrawal that opened it, if it was from a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.termDeposit)
+  savingsMovement?: Relation<SavingsMovement> | null;
+
+  /** What it gave back, if it went to a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.termDepositPayout)
+  payoutMovement?: Relation<SavingsMovement> | null;
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;

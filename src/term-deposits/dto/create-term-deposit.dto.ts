@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   Min,
   ValidateIf,
@@ -103,6 +104,18 @@ export class CreateTermDepositDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsBoolean()
   isPreexisting?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'El `id` de tu cuenta de ahorro, si el dinero salió de ella. Se registra solo un retiro de ese monto en la cuenta, así que no registres otro. Sin él, o con `null`, sale de tu dinero disponible. No va con `isPreexisting: true`',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  @IsOptional()
+  @IsUUID()
+  savingsAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:

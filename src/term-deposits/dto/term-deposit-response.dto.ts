@@ -3,6 +3,10 @@ import { BankSummaryDto } from '../../banks/dto/bank-response.dto.js';
 import { InterestPeriod } from '../../loans/loan-enums.js';
 import { estimateMonthlyInterest } from '../../savings/savings-interest.js';
 import {
+  PayingAccount,
+  PayingAccountDto,
+} from '../../savings/dto/paid-from-savings.dto.js';
+import {
   DepositTermUnit,
   InterestPayment,
   TermDepositStatus,
@@ -147,6 +151,37 @@ export class TermDepositResponseDto {
   })
   isPreexisting!: boolean;
 
+  @PayingAccount()
+  savingsAccount!: PayingAccountDto | null;
+
+  @ApiProperty({
+    description:
+      'La cuenta de ahorro a la que llegó el dinero al retirarlo; `null` si no llegó a una',
+    type: PayingAccountDto,
+    nullable: true,
+  })
+  payoutAccount!: PayingAccountDto | null;
+
+  @ApiProperty({
+    description:
+      'El `id` del depósito que este renovó; `null` si no viene de una renovación',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  renewedFromId!: string | null;
+
+  @ApiProperty({
+    description:
+      'El `id` del depósito con el que se renovó este; `null` si no se ha renovado',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  renewedToId!: string | null;
+
   @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
@@ -199,6 +234,10 @@ export class TermDepositResponseDto {
       withdrawnDate: deposit.withdrawnOn,
       withdrawnAmount: deposit.withdrawnAmount,
       isPreexisting: deposit.isPreexisting,
+      savingsAccount: PayingAccountDto.from(deposit.savingsMovement),
+      payoutAccount: PayingAccountDto.from(deposit.payoutMovement),
+      renewedFromId: deposit.renewedFromId,
+      renewedToId: deposit.renewal?.id ?? null,
       description: deposit.description,
       createdAt: deposit.createdAt,
       updatedAt: deposit.updatedAt,

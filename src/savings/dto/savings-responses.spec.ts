@@ -38,6 +38,8 @@ it.each([
   [{ bankCreditPaymentId: 'x' }, SavingsPaidFor.BankCredit],
   [{ creditCardPaymentId: 'x' }, SavingsPaidFor.CreditCard],
   [{ pawnPaymentId: 'x' }, SavingsPaidFor.Pawn],
+  [{ termDepositId: 'x' }, SavingsPaidFor.TermDeposit],
+  [{ termDepositPayoutId: 'x' }, SavingsPaidFor.TermDeposit],
 ])('says what a movement with %o paid: %s', (paid, paidFor) => {
   const movement = Object.assign(new SavingsMovement(), {
     transactionId: null,
@@ -45,6 +47,8 @@ it.each([
     bankCreditPaymentId: null,
     creditCardPaymentId: null,
     pawnPaymentId: null,
+    termDepositId: null,
+    termDepositPayoutId: null,
     ...paid,
   });
   expect(SavingsMovementResponseDto.from(movement)).toMatchObject({

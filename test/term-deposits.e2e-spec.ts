@@ -10,6 +10,8 @@ import {
   SuccessEnvelope,
 } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
+import { SavingsMovementType } from '../src/savings/savings-enums.js';
+import { SavingsService } from '../src/savings/savings.service.js';
 import {
   DepositTermUnit,
   TermDepositStatus,
@@ -238,6 +240,214 @@ describe('Term deposits (e2e)', () => {
     ]);
   });
 
+  it('opens one from a savings account in a single record', async () => {
+    const savings = app.get(SavingsService);
+    const { id: savingsAccountId } = await savings.create(ana.id, {
+      bankId: 'banco-agricola',
+      name: 'Emergencias',
+      initialBalance: '1500',
+      date: '2026-01-01',
+    });
+    const left = async () => {
+      const account = await savings.get(ana.id, savingsAccountId);
+      const sums = await savings.sumsOf([account], '2026-07-10');
+      return sums.get(savingsAccountId)?.balance;
+    };
+    const body = { ...DEPOSIT, savingsAccountId };
+    const created = dataOf(await send('post', '', body));
+    expect(created.savingsAccount).toEqual({
+      id: savingsAccountId,
+      name: 'Emergencias',
+    });
+    expect(await left()).toBe('500.00');
+    expect(await monthOf('2026-01')).toEqual(['1000.00', '1000.00', '0.00']);
+
+    // Its withdrawal changes with it, and never alone.
+    const path = `/${created.id}`;
+    await send('patch', path, { amount: '1200' });
+    expect(await left()).toBe('300.00');
+    const { items } = await savings.listMovements(ana.id, savingsAccountId, {
+      limit: 20,
+    });
+    expect(items).toMatchObject([
+      { amount: '1200.00', termDepositId: created.id },
+    ]);
+    await expect(
+      savings.deleteMovement(ana.id, savingsAccountId, items[0]?.id ?? ''),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(errorOf(await send('patch', path, { amount: '1501' }))).toEqual([
+      400,
+      'INSUFFICIENT_SAVINGS',
+    ]);
+    expect(errorOf(await send('patch', path, { isPreexisting: true }))).toEqual(
+      [400, 'INVALID_DEPOSIT_SOURCE'],
+    );
+    const none = await send('patch', path, { savingsAccountId: null });
+    expect(dataOf(none).savingsAccount).toBeNull();
+    expect(await left()).toBe('1500.00');
+
+    // Nothing stays if the account can't pay.
+    expect(
+      errorOf(await send('post', '', { ...body, amount: '1501' })),
+    ).toEqual([400, 'INSUFFICIENT_SAVINGS']);
+    expect(
+      errorOf(await send('post', '', { ...body, savingsAccountId: UNKNOWN })),
+    ).toEqual([400, 'SAVINGS_ACCOUNT_NOT_FOUND']);
+    expect(dataOf(await send('get'))).toHaveLength(1);
+
+    const again = dataOf(await send('post', '', { ...body, amount: '1500' }));
+    expect(await left()).toBe('0.00');
+    await send('delete', `/${again.id}`);
+    expect(await left()).toBe('1500.00');
+  });
+
+  it('withdraws into a savings account in a single record', async () => {
+    const savings = app.get(SavingsService);
+    const open = async (date: string) =>
+      (
+        await savings.create(ana.id, {
+          bankId: 'banco-agricola',
+          name: 'Emergencias',
+          initialBalance: '1000',
+          date,
+        })
+      ).id;
+    const account = await open('2026-01-01');
+    const late = await open('2026-07-10');
+    const left = async () => {
+      const sums = await savings.sumsOf(
+        [await savings.get(ana.id, account)],
+        '2026-07-10',
+      );
+      return sums.get(account)?.balance;
+    };
+    // From the account, and back to it.
+    const id = await add({ savingsAccountId: account });
+    expect(await left()).toBe('0.00');
+    const date = '2026-07-09';
+    const withdraw = (savingsAccountId: string) =>
+      send('post', `/${id}/withdraw`, { date, savingsAccountId });
+    expect(errorOf(await withdraw(UNKNOWN))).toEqual([
+      400,
+      'SAVINGS_ACCOUNT_NOT_FOUND',
+    ]);
+    expect(errorOf(await withdraw(late))).toEqual([
+      400,
+      'MOVEMENT_BEFORE_ACCOUNT',
+    ]);
+    expect(dataOf(await withdraw(account))).toMatchObject({
+      status: 'withdrawn',
+      withdrawnAmount: '1024.66',
+      payoutAccount: { id: account, name: 'Emergencias' },
+    });
+    expect(await left()).toBe('1024.66');
+    expect(await monthOf('2026-07')).toEqual(['1024.66', '1024.66', '0.00']);
+    const { items } = await savings.listMovements(ana.id, account, {
+      limit: 20,
+    });
+    await expect(
+      savings.deleteMovement(ana.id, account, items[0]?.id ?? ''),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Once spent, the money can't leave the account again.
+    const spent = await savings.addMovement(ana.id, account, {
+      type: SavingsMovementType.Withdrawal,
+      amount: '1010',
+      date: '2026-07-10',
+    });
+    const overdrawn = [400, 'INSUFFICIENT_SAVINGS'];
+    expect(errorOf(await send('post', `/${id}/reopen`))).toEqual(overdrawn);
+    expect(errorOf(await send('delete', `/${id}`))).toEqual(overdrawn);
+    expect(dataOf(await send('get', `/${id}`)).status).toBe('withdrawn');
+    await savings.deleteMovement(ana.id, account, spent.id);
+
+    const reopened = dataOf(await send('post', `/${id}/reopen`));
+    expect(reopened).toMatchObject({ status: 'matured', payoutAccount: null });
+    expect(await left()).toBe('0.00');
+    await deposits.withdraw(ana.id, id, { date, savingsAccountId: account });
+    expect((await send('delete', `/${id}`)).status).toBe(200);
+    expect(await left()).toBe('1000.00');
+  });
+
+  it('renews one in a single record, and undoes it', async () => {
+    const id = await add({ description: 'Casa' });
+    await age(id, 'created_at');
+    const renewed = await send('post', `/${id}/renew`, {});
+    expect(renewed.status).toBe(201);
+    expect(dataOf(renewed)).toMatchObject({
+      bank: { id: 'banco-agricola' },
+      amount: '1024.66',
+      interestRate: '5.00',
+      term: 180,
+      date: '2026-07-09',
+      dueDate: '2027-01-05',
+      status: 'active',
+      description: 'Casa',
+      renewedFromId: id,
+      renewedToId: null,
+    });
+    const newId = dataOf(renewed).id;
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      status: 'withdrawn',
+      withdrawnAmount: '1024.66',
+      renewedToId: newId,
+    });
+    // All of it stayed, so nothing is available.
+    expect(await monthOf('2026-07')).toEqual([
+      '1024.66',
+      '1024.66',
+      '-1000.00',
+    ]);
+
+    const renewedError = [409, 'DEPOSIT_RENEWED'];
+    expect(errorOf(await send('post', `/${id}/reopen`))).toEqual(renewedError);
+    expect(errorOf(await send('delete', `/${id}`))).toEqual(renewedError);
+    expect(errorOf(await send('post', `/${id}/renew`, {}))).toEqual([
+      409,
+      'DEPOSIT_WITHDRAWN',
+    ]);
+
+    expect((await send('delete', `/${newId}`)).status).toBe(200);
+    expect(dataOf(await send('get', `/${id}`))).toMatchObject({
+      status: 'matured',
+      renewedToId: null,
+    });
+    expect(await monthOf('2026-07')).toEqual(['0.00', '0.00', '-1000.00']);
+  });
+
+  it('renews with other terms, and only the difference counts', async () => {
+    const id = await add({ term: 365 });
+    const renew = (body: object) => send('post', `/${id}/renew`, body);
+    // It isn't due yet.
+    expect(errorOf(await renew({}))).toEqual([400, 'INVALID_WITHDRAWAL_DATE']);
+    const date = '2026-07-01';
+    expect(errorOf(await renew({ date }))).toEqual([
+      400,
+      'WITHDRAWN_AMOUNT_REQUIRED',
+    ]);
+    const receivedAmount = '1010';
+    expect(
+      errorOf(await renew({ date, receivedAmount, termUnit: 'years' })),
+    ).toEqual([400, 'INVALID_TERM']);
+    const renewed = await renew({
+      date,
+      receivedAmount,
+      amount: '900',
+      interestRate: '6',
+      interestPayment: 'monthly',
+      term: 1,
+      termUnit: 'years',
+    });
+    expect(dataOf(renewed)).toMatchObject({
+      amount: '900.00',
+      interestRate: '6.00',
+      interestPayment: 'monthly',
+      dueDate: '2027-07-01',
+    });
+    expect(await monthOf('2026-07')).toEqual(['900.00', '1010.00', '-890.00']);
+  });
+
   it('after 3 months only lets it be withdrawn', async () => {
     const id = await add();
     expect(errorOf(await send('post', `/${id}/reopen`))).toEqual([
@@ -270,6 +480,7 @@ describe('Term deposits (e2e)', () => {
       await luis('delete', `/${id}`),
       await luis('post', `/${id}/withdraw`, { date }),
       await luis('post', `/${id}/reopen`),
+      await luis('post', `/${id}/renew`, {}),
       await send('get', `/${UNKNOWN}`),
       await send('get', '/x'),
     ]) {
