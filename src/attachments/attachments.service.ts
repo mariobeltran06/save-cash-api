@@ -16,13 +16,15 @@ export type AttachmentOwner =
   | { transactionId: string }
   | { loanMovementId: string }
   | { bankCreditPaymentId: string }
-  | { creditCardPaymentId: string };
+  | { creditCardPaymentId: string }
+  | { pawnPaymentId: string };
 
 const NO_OWNER = {
   transactionId: null,
   loanMovementId: null,
   bankCreditPaymentId: null,
   creditCardPaymentId: null,
+  pawnPaymentId: null,
 };
 const PURGE_LIMIT = 100;
 
@@ -78,7 +80,11 @@ export class AttachmentsService {
 
   /** The attachments of those owners, by the owner's id. */
   async ofOwners(
-    owner: 'loanMovementId' | 'bankCreditPaymentId' | 'creditCardPaymentId',
+    owner:
+      | 'loanMovementId'
+      | 'bankCreditPaymentId'
+      | 'creditCardPaymentId'
+      | 'pawnPaymentId',
     ids: string[],
   ): Promise<Map<string, Attachment>> {
     const found = await this.attachments.findBy({ [owner]: In(ids) });
@@ -108,6 +114,7 @@ export class AttachmentsService {
             loanMovementId: IsNull(),
             bankCreditPaymentId: IsNull(),
             creditCardPaymentId: IsNull(),
+            pawnPaymentId: IsNull(),
           },
           take: PURGE_LIMIT,
           lock: { mode: 'pessimistic_write', onLocked: 'skip_locked' },

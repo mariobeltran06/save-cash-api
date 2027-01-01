@@ -11,21 +11,22 @@ import {
 import { BankCreditPayment } from '../bank-credits/bank-credit-payment.entity.js';
 import { CreditCardPayment } from '../credit-cards/credit-card-payment.entity.js';
 import { LoanMovement } from '../loans/loan-movement.entity.js';
+import { PawnPayment } from '../pawns/pawn-payment.entity.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 
 /**
- * The receipt of a transaction, a loan movement, or a payment of a bank credit
- * or a credit card. When its owner goes away, even by a cascade, the row stays
+ * The receipt of a transaction, a loan movement, or a payment of a bank credit,
+ * a credit card or a pawn. When its owner goes away, even by a cascade, the row stays
  * with no owner: that marks a file to delete.
  */
 @Entity('attachments')
 @Index('IDX_attachments_ownerless', ['key'], {
   where:
-    '"transaction_id" IS NULL AND "loan_movement_id" IS NULL AND "bank_credit_payment_id" IS NULL AND "credit_card_payment_id" IS NULL',
+    '"transaction_id" IS NULL AND "loan_movement_id" IS NULL AND "bank_credit_payment_id" IS NULL AND "credit_card_payment_id" IS NULL AND "pawn_payment_id" IS NULL',
 })
 @Check(
   'CHK_attachments_one_owner',
-  'num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id") <= 1',
+  'num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id", "pawn_payment_id") <= 1',
 )
 export class Attachment {
   /** Where the file is in the storage. Random, never the user's file name. */
@@ -77,6 +78,13 @@ export class Attachment {
   @OneToOne(() => CreditCardPayment, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'credit_card_payment_id' })
   creditCardPayment!: CreditCardPayment | null;
+
+  @Column({ name: 'pawn_payment_id', type: 'uuid', nullable: true })
+  pawnPaymentId!: string | null;
+
+  @OneToOne(() => PawnPayment, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'pawn_payment_id' })
+  pawnPayment!: PawnPayment | null;
 
   @Column({ type: 'varchar', length: 255 })
   name!: string;

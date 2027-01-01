@@ -107,6 +107,11 @@ const AMOUNT_REQUIRED = {
   message: 'Amount is required',
   code: 'AMOUNT_REQUIRED',
 };
+const PAWN_INCOME = {
+  summary: 'Es el ingreso de un empeño no recuperado',
+  message: 'This income changes only with its pawn',
+  code: 'PAWN_INCOME',
+};
 const REWARDS_EXCEEDED = {
   summary: 'Se gasta más cashback, puntos o millas de lo recibido',
   message: 'More rewards were spent than received',
@@ -189,6 +194,7 @@ export class TransactionsController {
 - Corregir un movimiento de un mes pasado cambia también el balance de los siguientes.
 - Los préstamos y los créditos bancarios también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
 - Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
+- Un empeño suma en \`loansIn\` mientras sigue activo y sus pagos restan en \`loansOut\`. Si recuperas el artículo deja de contar; si no, su monto pasa a ser un ingreso del mes en que lo decidiste.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
@@ -240,7 +246,9 @@ export class TransactionsController {
 
 Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.
 
-Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.`,
+Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.
+
+Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la categoría y la descripción.`,
   })
   @ApiTransactionId()
   @ApiOkResponse({
@@ -256,7 +264,10 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
     AMOUNT_REQUIRED,
     REWARDS_EXCEEDED,
   )
-  @ApiRecordLock('Se registró hace más de 3 meses')
+  @ApiRecordLock(
+    'Se registró hace más de 3 meses, o es el ingreso de un empeño',
+    PAWN_INCOME,
+  )
   @ApiTransactionNotFound()
   async update(
     @CurrentUser() user: User,
@@ -272,7 +283,7 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
   @ApiOperation({
     summary: 'Eliminar un gasto o un ingreso',
     description:
-      'Lo borra para siempre, con su comprobante: no se puede recuperar. Solo se puede durante los 3 meses siguientes a registrarlo, sin importar su `date`.',
+      'Lo borra para siempre, con su comprobante: no se puede recuperar. Solo se puede durante los 3 meses siguientes a registrarlo, sin importar su `date`. El ingreso de un empeño no recuperado no se elimina aquí: reabre el empeño en `POST /api/v1/pawns/{id}/reopen`.',
   })
   @ApiTransactionId()
   @ApiOkResponse({ description: 'Movimiento eliminado; `data` es `null`' })
@@ -281,7 +292,10 @@ Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importa
     'Ya se gastó el cashback, los puntos o las millas de ese ingreso',
     [REWARDS_EXCEEDED],
   )
-  @ApiRecordLock('Se registró hace más de 3 meses')
+  @ApiRecordLock(
+    'Se registró hace más de 3 meses, o es el ingreso de un empeño',
+    PAWN_INCOME,
+  )
   @ApiTransactionNotFound()
   async delete(
     @CurrentUser() user: User,
