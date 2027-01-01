@@ -100,6 +100,25 @@ El interés es mensual y opcional. Cada mes que empieza se cobra completo, sobre
 Con \`affectsBalance: false\` el empeño no cuenta nunca en el balance, ni crea el ingreso extra. Pasados 3 meses desde que se recuperó o se dio por perdido, ya no se puede corregir ni eliminar.
 
 Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'savings-accounts': `**Ahorros.** Registra las cuentas que tienes en cada banco, lo que apartas, lo que sacas y los intereses que te pagan. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Ya tenías dinero en la cuenta | \`initialBalance\` | No cambia |
+| Apartaste dinero | Un movimiento \`deposit\` | Resta en \`savingsDeposits\`. No es un gasto |
+| Sacaste dinero | Un movimiento \`withdrawal\` | Suma en \`savingsWithdrawals\`. No es un ingreso |
+| El banco te pagó intereses | Un movimiento \`interest\` | No cambia hasta que los saques |
+| Pasaste dinero a otra de tus cuentas | Un \`withdrawal\` en una y un \`deposit\` en la otra | Uno compensa al otro |
+| El banco te cobró una comisión | Un \`withdrawal\` y un gasto en \`/transactions\` | Cuenta como gasto |
+| Te depositaron el sueldo en la cuenta | Un ingreso en \`/transactions\` y un \`deposit\` | Cuenta como ingreso, y lo apartado resta |
+
+El balance del mes es lo que tienes disponible fuera de los ahorros. Lo ahorrado, en total y por banco, está en \`GET /api/v1/savings-accounts/summary\`.
+
+La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimatedMonthlyInterest\` estima lo que ganas en un mes con el saldo de hoy; la anual se divide entre 12. No se suma sola al saldo: registra lo que el banco te pagó de verdad, para que coincida con el de tu cuenta. También puedes poner una meta en \`goalAmount\`.
+
+Una cuenta nunca queda con menos de cero, ningún día. El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una cuenta, no se pueden cambiar su saldo inicial ni su fecha, ni eliminarla.
+
+Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -181,6 +200,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_PAWN_PAYMENT_DATE\` | Un pago es anterior al empeño o posterior a su fecha límite |
 | 400 | \`PAYMENT_COVERS_PAWN\` | Los pagos cubren todo lo que se debía: eso es recuperar el artículo |
 | 400 | \`INVALID_CLOSING_DATE\` | El empeño no se puede cerrar en esa fecha |
+| 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta de ahorro |
+| 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
@@ -190,6 +211,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`PAWN_CLOSED\` | El artículo ya se recuperó o se dio por perdido |
 | 409 | \`PAWN_NOT_CLOSED\` | El artículo sigue empeñado: no hay nada que reabrir |
 | 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
+| 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

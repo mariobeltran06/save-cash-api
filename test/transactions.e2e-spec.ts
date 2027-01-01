@@ -278,6 +278,8 @@ describe('Transactions (e2e)', () => {
       expense: '150.30',
       loansIn: '0.00',
       loansOut: '0.00',
+      savingsDeposits: '0.00',
+      savingsWithdrawals: '0.00',
       balance: '-54.70',
       expensesByCategory: [
         { category: null, total: '150.00' },

@@ -59,8 +59,22 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. Es negativo (`"-50.00"`) si falta',
-    example: '1479.25',
+      'Lo que apartaste en tus cuentas de ahorro en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
+    example: '100.00',
+  })
+  savingsDeposits!: string;
+
+  @ApiProperty({
+    description:
+      'Lo que sacaste de tus cuentas de ahorro en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible',
+    example: '20.00',
+  })
+  savingsWithdrawals!: string;
+
+  @ApiProperty({
+    description:
+      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income`, `loansIn` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. No incluye lo que tienes ahorrado. Es negativo (`"-50.00"`) si falta',
+    example: '1399.25',
   })
   balance!: string;
 

@@ -195,6 +195,7 @@ export class TransactionsController {
 - Los préstamos y los créditos bancarios también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
 - Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
 - Un empeño suma en \`loansIn\` mientras sigue activo y sus pagos restan en \`loansOut\`. Si recuperas el artículo deja de contar; si no, su monto pasa a ser un ingreso del mes en que lo decidiste.
+- Apartar dinero en una cuenta de ahorro no es un gasto, ni sacarlo un ingreso: van en \`savingsDeposits\`, que resta, y \`savingsWithdrawals\`, que suma. Así \`balance\` es lo disponible fuera de los ahorros; lo ahorrado está en \`GET /api/v1/savings-accounts/summary\`.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.

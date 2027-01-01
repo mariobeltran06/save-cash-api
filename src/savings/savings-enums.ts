@@ -1,0 +1,14 @@
+export enum SavingsAccountStatus {
+  Active = 'active',
+  /** The user doesn't use it any more, so it has no money. */
+  Closed = 'closed',
+}
+
+export enum SavingsMovementType {
+  /** Money that the user puts aside. */
+  Deposit = 'deposit',
+  /** Money that goes back to the user, to spend it or to another account. */
+  Withdrawal = 'withdrawal',
+  /** What the bank pays. It stays in the account. */
+  Interest = 'interest',
+}

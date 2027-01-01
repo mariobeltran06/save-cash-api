@@ -59,6 +59,8 @@ interface SummaryRow {
   expense: string;
   loansIn: string;
   loansOut: string;
+  savingsDeposits: string;
+  savingsWithdrawals: string;
   balance: string;
   categoryId: string | null;
   categoryName: string | null;
@@ -357,6 +359,18 @@ async function summarize(
                   FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) + $5::numeric(20,2) AS "out"
          FROM "loan_flows"
          WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "savings_totals" AS (
+         -- The interest stays in the account, so it counts when it's withdrawn.
+         SELECT COALESCE(SUM(CASE "type" WHEN 'withdrawal' THEN "movement"."amount" ELSE -"movement"."amount" END)
+                  FILTER (WHERE "movement"."date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("movement"."amount")
+                  FILTER (WHERE "type" = 'deposit' AND "movement"."date" >= $2::date), 0.00) AS "deposits",
+                COALESCE(SUM("movement"."amount")
+                  FILTER (WHERE "type" = 'withdrawal' AND "movement"."date" >= $2::date), 0.00) AS "withdrawals"
+         FROM "savings_movements" "movement"
+         JOIN "savings_accounts" "account" ON "account"."id" = "account_id"
+         WHERE "user_id" = $1 AND "type" <> 'interest'
+           AND "movement"."date" < $2::date + INTERVAL '1 month'
        ), "previous" AS (
          SELECT COALESCE(
                   SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
@@ -375,20 +389,26 @@ async function summarize(
            AND ${IS_MONEY}
          GROUP BY "category_id"
        )
-       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
+       SELECT "previous"."balance" + "loan_totals"."previous"
+                + "savings_totals"."previous" AS "previousBalance",
               COALESCE(SUM("received") OVER (), 0.00) AS "income",
               COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
               "loan_totals"."in" AS "loansIn",
               "loan_totals"."out" AS "loansOut",
+              "savings_totals"."deposits" AS "savingsDeposits",
+              "savings_totals"."withdrawals" AS "savingsWithdrawals",
               "previous"."balance" + "loan_totals"."previous"
+                + "savings_totals"."previous"
                 + COALESCE(SUM("received") OVER (), 0.00)
                 - COALESCE(SUM("spent") OVER (), 0.00)
-                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
+                + "loan_totals"."in" - "loan_totals"."out"
+                + "savings_totals"."withdrawals" - "savings_totals"."deposits" AS "balance",
               "category"."id" AS "categoryId",
               "category"."name" AS "categoryName",
               "spent"
        FROM "previous"
        CROSS JOIN "loan_totals"
+       CROSS JOIN "savings_totals"
        LEFT JOIN "groups" ON TRUE
        LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
        ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
@@ -400,8 +420,18 @@ async function summarize(
       fromCents(cards.out),
     ],
   );
-  const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
-    rows;
+  const [
+    {
+      previousBalance,
+      income,
+      expense,
+      loansIn,
+      loansOut,
+      savingsDeposits,
+      savingsWithdrawals,
+      balance,
+    },
+  ] = rows;
   return {
     month,
     previousBalance,
@@ -409,6 +439,8 @@ async function summarize(
     expense,
     loansIn,
     loansOut,
+    savingsDeposits,
+    savingsWithdrawals,
     balance,
     expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
       spent === null
