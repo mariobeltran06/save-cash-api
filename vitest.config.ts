@@ -35,8 +35,11 @@ export default defineConfig({
         'src/credit-cards/credit-cards.service.ts',
         // Transactions and SQL: covered by test/pawns.e2e-spec.ts.
         'src/pawns/pawns.service.ts',
-        // Transactions and SQL: covered by test/savings.e2e-spec.ts.
+        // Transactions and SQL: covered by test/savings.e2e-spec.ts and
+        // test/bank-accounts.e2e-spec.ts.
+        'src/savings/accounts.service.ts',
         'src/savings/savings.service.ts',
+        'src/bank-accounts/bank-accounts.service.ts',
         'src/savings/savings-ledger.ts',
         // The same: covered by test/savings-goals.e2e-spec.ts.
         'src/savings/savings-goals.service.ts',
