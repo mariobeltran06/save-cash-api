@@ -53,6 +53,8 @@ export default defineConfig({
         'src/term-deposits/term-deposits.service.ts',
         // The same: covered by test/investments.e2e-spec.ts.
         'src/investments/investments.service.ts',
+        // The same: covered by test/projections.e2e-spec.ts.
+        'src/projections/projections.service.ts',
         // SQL, files and HTTP: covered by test/attachments.e2e-spec.ts.
         'src/attachments/attachments.service.ts',
         'src/attachments/attachments.http.ts',
