@@ -23,6 +23,22 @@ Cada movimiento dice en \`paymentMethod\` si fue en efectivo (\`cash\`), con tar
 El balance del mes y el gasto por categoría están en \`GET /api/v1/transactions/summary\`, ya sumados.
 
 Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'recurring-transactions': `**Gastos e ingresos fijos.** Guarda lo que se repite, como el salario, el alquiler o una suscripción, y se registra solo en cada fecha. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+| Qué pasó | Qué hacer | Qué cambia |
+| --- | --- | --- |
+| Llegó la fecha | Nada | Aparece en \`/transactions\` con esa fecha y cuenta en el balance como cualquier movimiento |
+| Te subieron el sueldo o el alquiler | \`PATCH\` con el nuevo \`amount\` | Solo los siguientes. Lo ya registrado queda igual |
+| Un mes fue distinto | Corrige o elimina ese movimiento en \`/transactions\` | Solo ese mes |
+| No aplica por un tiempo | \`PATCH\` con \`"isPaused": true\` | Las fechas que pasan en pausa no se registran |
+| Ya se sabe cuándo termina | \`endDate\` | Después de ese día no se registra más |
+| Ya no existe | \`DELETE\` | Lo ya registrado se queda |
+
+Si un gasto sale de una cuenta y ese día no alcanza el saldo (o la cuenta está cerrada), el gasto se registra y cuenta en el balance, pero no se descuenta de la cuenta, para que su saldo no quede mal. El movimiento dice por qué en \`accountIssue\`. Corrígelo cuando sepas qué pasó: con otra cuenta, con \`"bankAccountId": null\` si pagaste en efectivo, o elimínalo si no se pagó. Los ingresos de un día se registran antes que sus gastos, así que el sueldo puede pagar el alquiler del mismo día.
+
+Un gasto con tarjeta de crédito se registra siempre, aunque pase del límite: la tarjeta muestra el sobregiro, igual que con cualquier compra.
+
+Las cuotas de préstamos, créditos y tarjetas no van aquí, porque ya están en su módulo. El día de hoy es el de El Salvador.`,
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
@@ -259,7 +275,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`USER_NOT_FOUND\` | Nadie tiene una cuenta con ese correo |
 | 400 | \`INVALID_PRINCIPAL_AMOUNT\` | Lo que va a capital pasa del pago, o no es un pago |
 | 400 | \`LOAN_ALREADY_PAID\` | No se debía nada en esa fecha |
-| 400 | \`INVALID_PAYMENT_METHOD\` | Todo \`paymentMethod\` necesita \`creditCardId\`, menos \`cash\`, que no lo lleva |
+| 400 | \`INVALID_PAYMENT_METHOD\` | Todo \`paymentMethod\` necesita \`creditCardId\`, menos \`cash\`, que no lo lleva. Un ingreso fijo nunca lo lleva |
 | 400 | \`INVALID_POINTS\` | Con \`points\` o \`miles\` hay que indicar cuántos en \`points\`, y con lo demás no se envía |
 | 400 | \`AMOUNT_REQUIRED\` | El movimiento pasa de puntos o millas a dinero y no tiene \`amount\` |
 | 400 | \`CREDIT_CARD_NOT_FOUND\` | La tarjeta indicada no existe o es de otro usuario |
@@ -277,6 +293,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`PAYMENT_BEFORE_CREDIT\` | Hay un pago anterior a la fecha del crédito o de la deuda con Hacienda |
 | 400 | \`CREDIT_BELOW_PAID\` | El crédito o la deuda con Hacienda quedaría en menos de lo ya pagado |
 | 400 | \`CREDIT_ALREADY_PAID\` | No se debía nada en esa fecha |
+| 400 | \`INVALID_END_DATE\` | El gasto o ingreso fijo termina antes de empezar |
 | 400 | \`INVALID_DUE_DATE\` | La fecha límite es anterior al empeño |
 | 400 | \`DUE_DATE_PASSED\` | Para reabrir ese empeño hace falta una \`dueDate\` de hoy en adelante |
 | 400 | \`INVALID_PAWN_PAYMENT_DATE\` | Un pago es anterior al empeño o posterior a su fecha límite |

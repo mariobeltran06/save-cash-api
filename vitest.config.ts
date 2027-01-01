@@ -22,6 +22,10 @@ export default defineConfig({
         'src/auth/refresh-token.store.ts',
         // Only SQL: covered by test/transactions.e2e-spec.ts.
         'src/transactions/transactions.service.ts',
+        // The same: covered by test/recurring-transactions.e2e-spec.ts.
+        'src/recurring-transactions/recurring-transactions.service.ts',
+        'src/recurring-transactions/record-due.ts',
+        'src/recurring-transactions/record-due.interceptor.ts',
         // Only SQL: covered by test/categories.e2e-spec.ts.
         'src/categories/categories.service.ts',
         // Transactions and SQL: covered by test/loans.e2e-spec.ts.

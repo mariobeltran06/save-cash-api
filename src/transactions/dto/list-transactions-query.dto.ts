@@ -43,6 +43,14 @@ export class ListTransactionsQueryDto extends PageQueryDto {
   creditCardId?: string;
 
   @ApiPropertyOptional({
+    description: 'Solo los que registró ese gasto o ingreso fijo: su `id`',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  recurringTransactionId?: string;
+
+  @ApiPropertyOptional({
     description: 'Primer día que se incluye (`YYYY-MM-DD`)',
     format: 'date',
   })
