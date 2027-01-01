@@ -4,6 +4,13 @@ export enum SavingsAccountStatus {
   Closed = 'closed',
 }
 
+export enum SavingsGoalStatus {
+  /** The user still saves for it. */
+  Active = 'active',
+  /** The user did it, and may have spent the money. */
+  Completed = 'completed',
+}
+
 export enum SavingsMovementType {
   /** Money that the user puts aside. */
   Deposit = 'deposit',

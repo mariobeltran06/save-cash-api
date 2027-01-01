@@ -110,7 +110,7 @@ export class SavingsController {
 - El banco se elige en \`GET /api/v1/banks\`. Puedes tener varias cuentas en el mismo.
 - Si ya tenías dinero en ella, envíalo en \`initialBalance\`. No cambia el balance del mes.
 - La tasa de interés es opcional: \`interestPeriod\` dice si es mensual o anual. Sirve para estimar lo que ganas.
-- También es opcional \`goalAmount\`, tu meta de ahorro.
+- Tus metas de ahorro se crean después, en \`POST /api/v1/savings-accounts/{id}/goals\`.
 - No envíes el número completo: solo se guardan los últimos 4 dígitos, y son opcionales.
 - Repetir la petición crea otra cuenta.`,
   })
@@ -163,7 +163,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Ver una cuenta de ahorro',
     description:
-      'Devuelve una cuenta de quien inició sesión, con lo que hay hoy, los intereses ganados, lo que ganaría en un mes y lo que falta para la meta.',
+      'Devuelve una cuenta de quien inició sesión, con lo que hay hoy, los intereses ganados y lo que ganaría en un mes.',
   })
   @ApiAccountId()
   @ApiOkResponse({ description: 'La cuenta', type: SavingsAccountResponseDto })
@@ -212,7 +212,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Eliminar una cuenta de ahorro',
     description:
-      'La borra para siempre, junto con sus movimientos, que dejan de contar en el balance de todos los meses. Lo que se pagó desde ella se conserva, como pagado con dinero disponible. Solo se puede durante los 3 meses siguientes a registrarla; después, ciérrala con `"status": "closed"`.',
+      'La borra para siempre, junto con sus metas y sus movimientos, que dejan de contar en el balance de todos los meses. Lo que se pagó desde ella se conserva, como pagado con dinero disponible. Solo se puede durante los 3 meses siguientes a registrarla; después, ciérrala con `"status": "closed"`.',
   })
   @ApiAccountId()
   @ApiOkResponse({ description: 'Cuenta eliminada; `data` es `null`' })

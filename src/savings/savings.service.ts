@@ -227,7 +227,6 @@ const columnsOf = (body: UpdateSavingsAccountDto) => ({
   initialBalance: body.initialBalance,
   interestRate: body.interestRate,
   interestPeriod: body.interestRate === null ? null : body.interestPeriod,
-  goalAmount: body.goalAmount,
   date: body.date,
   status: body.status,
   description: body.description,

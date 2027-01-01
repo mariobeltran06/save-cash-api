@@ -7,9 +7,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
-  AMOUNT,
   AMOUNT_OR_ZERO,
-  IsAmount,
   IsAmountOrZero,
 } from '../../common/validation/is-amount.decorator.js';
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
@@ -91,18 +89,6 @@ export class CreateSavingsAccountDto {
   @IsOptional()
   @IsEnum(InterestPeriod)
   interestPeriod?: InterestPeriod | null;
-
-  @ApiPropertyOptional({
-    description:
-      'Tu meta: cuánto quieres llegar a tener en la cuenta, en dólares (USD), como texto. `null` la quita',
-    type: String,
-    nullable: true,
-    example: '1000.00',
-    pattern: AMOUNT.source,
-  })
-  @IsOptional()
-  @IsAmount()
-  goalAmount?: string | null;
 
   @ApiProperty({
     description:

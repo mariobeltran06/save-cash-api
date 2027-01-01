@@ -13,17 +13,11 @@ const accountOf = (change: Partial<SavingsAccount>): SavingsAccount =>
     bank: { id: 'banco-agricola', name: 'Banco Agrícola' },
     interestRate: null,
     interestPeriod: null,
-    goalAmount: null,
     ...change,
   });
 
-it.each([
-  [null, null],
-  ['1000.00', '396.50'],
-  ['600.00', '0.00'],
-])('says what is left for a goal of %s: %s', (goalAmount, goalRemaining) => {
+it('says what the account has and what it earns', () => {
   const account = accountOf({
-    goalAmount,
     interestRate: '3.00',
     interestPeriod: InterestPeriod.Yearly,
   });
@@ -32,7 +26,6 @@ it.each([
     ...sums,
     bank: { id: 'banco-agricola', name: 'Banco Agrícola' },
     estimatedMonthlyInterest: '1.51',
-    goalRemaining,
   });
 });
 

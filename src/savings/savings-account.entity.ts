@@ -24,7 +24,6 @@ export const SAVINGS_INTEREST_CHECK = 'CHK_savings_accounts_interest_period';
 @Entity('savings_accounts')
 @Index(['userId', 'date', 'id'])
 @Check('CHK_savings_accounts_initial_balance', '"initial_balance" >= 0')
-@Check('CHK_savings_accounts_goal_positive', '"goal_amount" > 0')
 @Check(
   SAVINGS_INTEREST_CHECK,
   '"interest_rate" IS NULL OR "interest_period" IS NOT NULL',
@@ -90,16 +89,6 @@ export class SavingsAccount {
     nullable: true,
   })
   interestPeriod!: InterestPeriod | null;
-
-  /** What the user wants to have in the account. */
-  @Column({
-    name: 'goal_amount',
-    type: 'numeric',
-    precision: 12,
-    scale: 2,
-    nullable: true,
-  })
-  goalAmount!: string | null;
 
   /** The user's calendar day (`YYYY-MM-DD`) since the account is tracked. */
   @Column({ type: 'date' })

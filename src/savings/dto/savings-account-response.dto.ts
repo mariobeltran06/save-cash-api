@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BankSummaryDto } from '../../banks/dto/bank-response.dto.js';
-import { fromCents, toCents } from '../../common/money.js';
 import { InterestPeriod } from '../../loans/loan-enums.js';
 import { estimateMonthlyInterest } from '../savings-interest.js';
 import { SavingsAccount } from '../savings-account.entity.js';
@@ -84,23 +83,6 @@ export class SavingsAccountResponseDto {
   estimatedMonthlyInterest!: string | null;
 
   @ApiProperty({
-    description: 'Tu meta para esta cuenta, en dólares (USD); `null` si no hay',
-    type: String,
-    nullable: true,
-    example: '1000.00',
-  })
-  goalAmount!: string | null;
-
-  @ApiProperty({
-    description:
-      'Lo que falta para la meta, en dólares (USD): `"0.00"` si ya llegaste, `null` si no hay meta',
-    type: String,
-    nullable: true,
-    example: '396.50',
-  })
-  goalRemaining!: string | null;
-
-  @ApiProperty({
     description: 'Desde qué día se lleva la cuenta (`YYYY-MM-DD`)',
     format: 'date',
     example: '2026-01-05',
@@ -139,10 +121,6 @@ export class SavingsAccountResponseDto {
     account: SavingsAccount,
     { balance, interestEarned }: SavingsSums,
   ): SavingsAccountResponseDto {
-    const missing =
-      account.goalAmount === null
-        ? null
-        : toCents(account.goalAmount) - toCents(balance);
     return {
       id: account.id,
       bank: { id: account.bank.id, name: account.bank.name },
@@ -154,9 +132,6 @@ export class SavingsAccountResponseDto {
       interestRate: account.interestRate,
       interestPeriod: account.interestPeriod,
       estimatedMonthlyInterest: estimateMonthlyInterest(account, balance),
-      goalAmount: account.goalAmount,
-      goalRemaining:
-        missing === null ? null : fromCents(missing > 0n ? missing : 0n),
       date: account.date,
       status: account.status,
       description: account.description,
