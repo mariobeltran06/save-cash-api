@@ -41,4 +41,6 @@ export enum SavingsPaidFor {
   Pawn = 'pawn',
   /** The money went into one. */
   TermDeposit = 'term_deposit',
+  /** The money went into one, or came out of it in a deposit. */
+  Investment = 'investment',
 }

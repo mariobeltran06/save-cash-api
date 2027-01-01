@@ -87,7 +87,7 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
 - `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó, también a Hacienda).
 - `initialBalances` es lo que ya había en las cuentas corrientes y simplificadas que empiezan ese mes, sin las que tienen `countsInitialBalance: false`.
-- `savingsDeposits` es lo que se apartó en cuentas de ahorro y depósitos a plazo y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
+- `savingsDeposits` es lo que se apartó en cuentas de ahorro, depósitos a plazo e inversiones y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
 - `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
@@ -365,7 +365,7 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - Son filas de `savings_accounts` con otro `type`, así que comparten con los ahorros los movimientos, los pagos, los comprobantes y el bloqueo a los 3 meses. Lo común está en `src/savings/accounts.service.ts` y `src/savings/savings-ledger.ts`. Ninguna aparece en las rutas del otro tipo: toda consulta de cuentas filtra con `ofKind()`.
 - Su dinero está disponible, así que sigue dentro del `balance` del mes. Un depósito o un retiro no lo cambia. Solo cuentan el saldo inicial (`initialBalances`) y lo que se registra en otros módulos: ingresos, gastos y pagos.
 - Con `"countsInitialBalance": false` el saldo inicial no suma. Sirve si ese dinero viene de ingresos ya registrados, para que no cuente dos veces.
-- Un ingreso o un gasto en efectivo, un pago de una deuda, y abrir o retirar un depósito a plazo pueden llevar `bankAccountId`, en vez de `savingsAccountId`. `setMovement()` registra el depósito o el retiro en la misma transacción.
+- Un ingreso o un gasto en efectivo, un pago de una deuda, abrir o retirar un depósito a plazo, e invertir o retirar una inversión pueden llevar `bankAccountId`, en vez de `savingsAccountId`. `setMovement()` registra el depósito o el retiro en la misma transacción.
 - Un ingreso cuyo dinero ya se gastó desde la cuenta no se puede bajar ni eliminar (`INSUFFICIENT_FUNDS`).
 - Una cuenta corriente puede tener `overdraftLimit`, si el banco permite sobregiro: su saldo puede bajar de cero hasta ese límite. `overdraftUsed` es lo que se debe y `available`, lo que se puede usar. Solo las corrientes lo aceptan (`OVERDRAFT_NOT_ALLOWED`), y el límite no puede ser menor que lo más que se llegó a usar. Para cerrarla debe estar en cero.
 - No manejan tasa de interés: lo que pague el banco es un ingreso con `bankAccountId`. Tampoco se revisan los límites de las simplificadas, que fija el Banco Central de Reserva.
@@ -457,6 +457,34 @@ Cada cuenta puede tener varias metas.
 - `withdraw` también acepta `savingsAccountId`: `payIntoSavings()` registra lo recibido como un `deposit` en la cuenta, con `term_deposit_payout_id`. Se quita con `reopen` o al eliminar el depósito, salvo que ese dinero ya se haya sacado (`400 INSUFFICIENT_SAVINGS`).
 - `renew` retira el depósito y abre otro en la misma transacción, con `renewed_from_id`. Lo que no se envía queda igual, y sin `amount` queda todo lo recibido. Eliminar la renovación reabre el anterior; mientras exista, el anterior no se puede reabrir ni eliminar (`409 DEPOSIT_RENEWED`).
 - Pasados 3 meses desde que se registró, no se puede corregir ni eliminar, pero sí retirar. El retiro se puede deshacer durante 3 meses (`withdrawn_at`).
+
+## Inversiones
+
+| Ruta (`/api/v1`)                                | Qué hace                                               |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| `POST /investments`                             | Registra una, con su nombre y lo invertido al empezar  |
+| `GET /investments`                              | Lista las del usuario; filtro `status`, con paginación |
+| `GET /investments/:id`                          | Muestra una, con lo invertido, lo retirado y lo ganado |
+| `PATCH /investments/:id`                        | Cambia los campos enviados                             |
+| `DELETE /investments/:id`                       | La elimina para siempre, con sus movimientos           |
+| `POST /investments/:id/contributions`           | Agrega dinero                                          |
+| `POST /investments/:id/withdrawals`             | Retira una parte o todo, y calcula la ganancia         |
+| `GET /investments/:id/movements`                | Lista lo puesto y lo retirado; filtro `type`           |
+| `DELETE /investments/:id/movements/:movementId` | Elimina uno y recalcula las ganancias                  |
+
+Un retiro lleva todo lo que había (`totalValue`) y cuánto se saca (`amount`, o todo si no se envía):
+
+```json
+{ "totalValue": "1800.00", "amount": "600.00", "date": "2026-06-10" }
+```
+
+- La ganancia es `totalValue` menos lo que seguía invertido, y el porcentaje es sobre lo mismo; no es anual. Un retiro parcial se lleva de lo invertido la misma proporción que saca del valor total. Con $1500.00 invertidos que valen $1800.00 (20 %), retirar $600.00 saca $500.00 propios y $100.00 de ganancia, y quedan $1000.00 invertidos.
+- `replay()`, en `src/investments/investment-ledger.ts`, recorre los movimientos por `date` e `id`. Nada de eso se guarda, así que un aporte con fecha anterior cambia las ganancias posteriores.
+- `totalValue: "0"` registra una pérdida total. Retirar todo cierra la inversión (`closed`), y no admite movimientos posteriores (`409 INVESTMENT_CLOSED`).
+- Lo invertido al empezar es un movimiento con `is_opening`: cambia con `PATCH` y solo se elimina con la inversión.
+- En el balance, poner dinero resta en `savingsDeposits` y retirarlo suma en `savingsWithdrawals`, con la ganancia. Con `isPreexisting: true` no resta lo invertido al empezar.
+- Invertir y retirar aceptan `savingsAccountId` o `bankAccountId`. `setMovement()` registra el retiro o el depósito en la cuenta, con `investment_movement_id`, y ese movimiento muestra en `investment` de qué inversión es. Lo que pueda eliminarlo en cascada usa `changeAccountsOf()`.
+- Pasados 3 meses desde que se registraron, no se pueden eliminar los movimientos, ni eliminar la inversión o cambiar su monto inicial o fecha. Agregar dinero, retirar y cambiar nombre o descripción se puede siempre.
 
 ## Comprobantes
 

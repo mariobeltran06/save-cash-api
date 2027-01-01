@@ -12,6 +12,7 @@ import {
 } from 'typeorm';
 import { BankCreditPayment } from '../bank-credits/bank-credit-payment.entity.js';
 import { CreditCardPayment } from '../credit-cards/credit-card-payment.entity.js';
+import { InvestmentMovement } from '../investments/investment-movement.entity.js';
 import { LoanMovement } from '../loans/loan-movement.entity.js';
 import { PawnPayment } from '../pawns/pawn-payment.entity.js';
 import { TermDeposit } from '../term-deposits/term-deposit.entity.js';
@@ -22,14 +23,15 @@ import { SavingsMovementType } from './savings-enums.js';
 /**
  * Money in or out of an account. The user never edits one, only deletes it. A
  * withdrawal that paid for something has its id, and changes only with it. So
- * do the deposits of an income, and of what a term deposit gave back.
+ * do the deposits of an income, and of what a term deposit or an investment gave
+ * back.
  */
 @Entity('savings_movements')
 @Index(['accountId', 'date', 'id'])
 @Check('CHK_savings_movements_amount_positive', '"amount" > 0')
 @Check(
   'CHK_savings_movements_paid',
-  `num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id", "pawn_payment_id", "term_deposit_id") <= CASE "type" WHEN 'withdrawal' THEN 1 WHEN 'deposit' THEN num_nonnulls("transaction_id") ELSE 0 END`,
+  `num_nonnulls("transaction_id", "loan_movement_id", "bank_credit_payment_id", "credit_card_payment_id", "pawn_payment_id", "term_deposit_id", "investment_movement_id") <= CASE "type" WHEN 'withdrawal' THEN 1 WHEN 'deposit' THEN LEAST(1, num_nonnulls("transaction_id", "investment_movement_id")) ELSE 0 END`,
 )
 @Check(
   'CHK_savings_movements_payout',
@@ -140,6 +142,16 @@ export class SavingsMovement {
   })
   @JoinColumn({ name: 'term_deposit_payout_id' })
   termDepositPayout!: Relation<TermDeposit> | null;
+
+  /** Money put in an investment, or in a deposit, taken out of it. */
+  @Column({ name: 'investment_movement_id', type: 'uuid', nullable: true })
+  investmentMovementId!: string | null;
+
+  @OneToOne(() => InvestmentMovement, (movement) => movement.savingsMovement, {
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({ name: 'investment_movement_id' })
+  investmentMovement!: Relation<InvestmentMovement> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

@@ -224,6 +224,8 @@ export abstract class AccountsService {
     await this.get(userId, accountId);
     const query = this.movements
       .createQueryBuilder('movement')
+      .leftJoinAndSelect('movement.investmentMovement', 'invested')
+      .leftJoinAndSelect('invested.investment', 'investment')
       .where('movement.accountId = :accountId', { accountId });
     if (type) query.andWhere('movement.type = :type', { type });
     return paginate(query, page, 'date');

@@ -130,6 +130,7 @@ A diferencia de los ahorros, este dinero sigue disponible: está dentro del bala
 | Te llegó dinero de un préstamo o de alguien que te debía | El préstamo, el crédito o el pago en su módulo, y un \`deposit\` | Cuenta en \`loansIn\`; el depósito no cambia nada |
 | Pasaste dinero a una cuenta de ahorro | Un \`withdrawal\` en esta y un \`deposit\` en la de ahorro | Resta en \`savingsDeposits\` |
 | Abriste o retiraste un depósito a plazo | El depósito a plazo, con \`bankAccountId\` | Resta al abrirlo y suma al retirarlo |
+| Invertiste o retiraste una inversión | La inversión, con \`bankAccountId\` | Resta al invertir y suma al retirar |
 
 El saldo no puede quedar en menos de cero ningún día, salvo en una cuenta corriente con sobregiro: si tu banco te lo permite, envía el límite en \`overdraftLimit\`. Lo que uses deja el saldo en negativo (\`overdraftUsed\`) y el siguiente ingreso o depósito lo paga. En el balance no cuenta aparte: cada gasto ya restó una vez. Los intereses y comisiones que te cobre el banco se registran como un gasto con \`bankAccountId\`. Si ya estabas en sobregiro al registrar la cuenta, empieza con saldo cero y registra lo que debías como un gasto con \`bankAccountId\`.
 
@@ -144,6 +145,7 @@ El número completo de la cuenta no se guarda nunca. Cada movimiento puede lleva
 | Apartaste dinero | Un movimiento \`deposit\` | Resta en \`savingsDeposits\`. No es un gasto |
 | Sacaste dinero | Un movimiento \`withdrawal\` | Suma en \`savingsWithdrawals\`. No es un ingreso |
 | Abriste un depósito a plazo con dinero de la cuenta | El depósito, en \`/term-deposits\`, con \`savingsAccountId\` | El retiro se registra solo y no cambia |
+| Invertiste desde la cuenta, o retiraste una inversión hacia ella | La inversión, en \`/investments\`, con \`savingsAccountId\` | El movimiento se registra solo, dice de qué inversión es y no cambia |
 | Pagaste un gasto o una deuda desde la cuenta | El gasto o el pago, con \`savingsAccountId\` | El retiro se registra solo: suma lo mismo que resta el pago, así que cada dólar cuenta una vez |
 | El banco te pagó intereses | Un movimiento \`interest\` | No cambia hasta que los saques |
 | Pasaste dinero a otra de tus cuentas | Un \`withdrawal\` en una y un \`deposit\` en la otra | Uno compensa al otro |
@@ -178,6 +180,22 @@ Al llegar \`dueDate\` pasa a \`matured\`, pero sigue contando como dinero en el 
 El interés es simple, por día y con años de 365 días, sin impuestos ni comisiones. Es una estimación: cada banco puede calcular distinto, así que al retirarlo puedes enviar lo que recibiste de verdad. El día de hoy es el de El Salvador.
 
 Pasados 3 meses desde que se registró, un depósito no se puede corregir ni eliminar, pero sí retirar. Un retiro se puede deshacer durante los 3 meses siguientes a registrarlo.`,
+  investments: `**Inversiones.** Registra en qué inviertes, el dinero que agregas y lo que retiras, y calcula cuánto ganaste o perdiste. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Empezaste una inversión | \`POST /investments\` | Resta en \`savingsDeposits\`. No es un gasto |
+| Ya la tenías antes de usar la app | Lo mismo, con \`isPreexisting: true\` | No cambia |
+| Agregaste más dinero | \`POST /investments/{id}/contributions\` | Resta en \`savingsDeposits\` |
+| Retiraste una parte o todo | \`POST /investments/{id}/withdrawals\`, con todo lo que tenías en \`totalValue\` | Lo retirado, con su ganancia, suma en \`savingsWithdrawals\`. No es un ingreso |
+| La perdiste toda | Lo mismo, con \`totalValue: "0"\` | No cambia: ya se había restado |
+| El dinero salió de una cuenta de ahorro, o llegó a ella | Lo mismo, con \`savingsAccountId\` | No cambia: el movimiento de la cuenta se registra solo |
+
+La ganancia solo se sabe al retirar, cuando dices cuánto tenías: es \`totalValue\` menos lo que seguía invertido, y su porcentaje es sobre eso mismo. No es una tasa anual.
+
+En un retiro parcial, tu dinero y la ganancia se reparten en proporción entre lo que sale y lo que queda. Con $1500.00 invertidos que ya valen $1800.00 ganaste 20 %. Si retiras $600.00, $500.00 son tu dinero y $100.00, ganancia; siguen invertidos $1000.00. Así la ganancia del siguiente retiro no repite la de este.
+
+El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una inversión, no se pueden cambiar su monto inicial ni su fecha, ni eliminarla. Agregar dinero y retirar se puede siempre.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -278,6 +296,9 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`WITHDRAWN_AMOUNT_REQUIRED\` | El depósito a plazo se retiró antes de vencer: hay que indicar cuánto entregó el banco |
 | 400 | \`INVALID_DEPOSIT_SOURCE\` | El depósito a plazo ya lo tenías o es una renovación: no sale de una cuenta |
 | 400 | \`RENEWAL_TOO_LARGE\` | El depósito a plazo renovado, con sus intereses, pasa de 10 dígitos |
+| 400 | \`INVALID_INVESTMENT_DATE\` | Un movimiento es anterior a la inversión o posterior a hoy |
+| 400 | \`WITHDRAWAL_EXCEEDS_VALUE\` | Se retira más de lo que había en la inversión |
+| 400 | \`INVALID_INVESTMENT_SOURCE\` | Ya tenías la inversión antes de usar la app: no sale de una cuenta |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
@@ -289,10 +310,12 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
 | 409 | \`CLOSED_SAVINGS_ACCOUNT\` | No se puede crear una meta en una cuenta de ahorro cerrada |
 | 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
-| 409 | \`PAYMENT_WITHDRAWAL\` | El movimiento de una cuenta de ahorro que viene de un gasto, un pago o un depósito a plazo solo cambia con él |
+| 409 | \`PAYMENT_WITHDRAWAL\` | El movimiento de una cuenta de ahorro que viene de un gasto, un pago, un depósito a plazo o una inversión solo cambia con él |
 | 409 | \`DEPOSIT_WITHDRAWN\` | El depósito a plazo ya se retiró |
 | 409 | \`DEPOSIT_RENEWED\` | El depósito a plazo se renovó: primero hay que eliminar la renovación |
 | 409 | \`DEPOSIT_NOT_WITHDRAWN\` | El depósito a plazo sigue en el banco: no hay retiro que deshacer |
+| 409 | \`INVESTMENT_CLOSED\` | Ya se retiró toda la inversión en esa fecha |
+| 409 | \`OPENING_CONTRIBUTION\` | Lo invertido al empezar se corrige en la inversión, no se elimina |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

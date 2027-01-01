@@ -429,6 +429,13 @@ async function summarize(
          -- With its interest, as the savings.
          SELECT "withdrawn_on", "withdrawn_amount", TRUE FROM "term_deposits"
          WHERE "user_id" = $1 AND "withdrawn_on" IS NOT NULL
+         UNION ALL
+         -- A withdrawal has its gain too. One of nothing is a total loss.
+         SELECT "movement"."date", "movement"."amount",
+                "movement"."type" = 'withdrawal'
+         FROM "investment_movements" "movement"
+         JOIN "investments" "investment" ON "investment"."id" = "investment_id"
+         WHERE "user_id" = $1 AND NOT ("is_opening" AND "is_preexisting")
        ), "savings_totals" AS (
          SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
                   FILTER (WHERE "date" < $2::date), 0.00) AS "previous",

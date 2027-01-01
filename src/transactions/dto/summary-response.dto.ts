@@ -66,21 +66,21 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que apartaste en tus cuentas de ahorro y depósitos a plazo en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
+      'Lo que apartaste en tus cuentas de ahorro, depósitos a plazo e inversiones en el mes, en dólares (USD). No es un gasto, pero resta del balance porque ya no está disponible',
     example: '100.00',
   })
   savingsDeposits!: string;
 
   @ApiProperty({
     description:
-      'Lo que sacaste de tus cuentas de ahorro y depósitos a plazo en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible. Incluye lo que pagaste directamente desde ellas, que resta en `expense` o en `loansOut`',
+      'Lo que sacaste de tus cuentas de ahorro, depósitos a plazo e inversiones en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible. Incluye lo que pagaste directamente desde ellas, que resta en `expense` o en `loansOut`',
     example: '20.00',
   })
   savingsWithdrawals!: string;
 
   @ApiProperty({
     description:
-      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. Incluye lo que tienes en cuentas corrientes y simplificadas, pero no lo ahorrado. Es negativo (`"-50.00"`) si falta',
+      'Lo que queda al terminar el mes, en dólares (USD): `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. Incluye lo que tienes en cuentas corrientes y simplificadas, pero no lo ahorrado ni lo invertido. Es negativo (`"-50.00"`) si falta',
     example: '1399.25',
   })
   balance!: string;
