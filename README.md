@@ -133,6 +133,23 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - No supone aportes nuevos a ahorros o inversiones, ni cuenta las deudas con `affectsBalance: false`. Los pagos de un préstamo siguen restando después de terminarlo, aunque el resumen del mes deje de contarlo.
 - Un módulo nuevo con pagos futuros se agrega en `findDebtPayments()`, en `src/projections/projections.service.ts`.
 
+## Ahorros e inversiones futuros
+
+Dos consultas más, que tampoco guardan nada. Usan los mismos `months` y páginas que el balance futuro.
+
+| Ruta (`/api/v1`)               | Qué calcula                                                      |
+| ------------------------------ | ---------------------------------------------------------------- |
+| `GET /projections/savings`     | Lo que habría en cuentas de ahorro y depósitos a plazo           |
+| `GET /projections/investments` | Lo que habría en inversiones, en tres casos: bajo, normal y alto |
+
+- Cada cuenta parte del saldo de hoy, con su ritmo mensual y su tasa. Es el mismo cálculo que `projectedBalance` en las metas: los dos usan `growOver()`, en `src/savings/savings-growth.ts`.
+- El ritmo son los depósitos menos los retiros de los últimos 3 meses. `findRecentlySaved()` deja fuera los intereses y lo que se mueve una sola vez: depósitos a plazo, el inicio de una inversión y sus retiros.
+- Un depósito a plazo suma su interés en la fecha de vencimiento y después se queda igual. Si paga los intereses cada mes, no se suman.
+- En las inversiones, `annualReturn` es obligatorio y `margin` (5 por defecto) da los casos bajo y alto. `returns=<id>:12`, que se puede repetir, da a una inversión su propio rendimiento. Con `investmentId` se calcula una sola.
+- Las dos traen el total por mes y el detalle de cada cuenta, depósito o inversión al final del periodo. El detalle no se pagina: llega completo en cada página.
+- Una inversión parte de lo que quedó en su último retiro más lo agregado después; si no hay retiros, de lo invertido. Su ritmo son los aportes de los últimos 3 meses, sin el inicial.
+- El balance futuro no resta estos aportes, así que los tres resultados no se suman.
+
 ## Categorías
 
 | Ruta (`/api/v1`)         | Qué hace                                                  |

@@ -3,7 +3,6 @@ import { EntityManager } from 'typeorm';
 import { BankCredit } from '../bank-credits/bank-credit.entity.js';
 import { fromCents, toCents } from '../common/money.js';
 import { PageWithTotals } from '../common/pagination/page.js';
-import { paginateList } from '../common/pagination/paginate-list.js';
 import { today } from '../common/today.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LoanDirection } from '../loans/loan-enums.js';
@@ -21,7 +20,7 @@ import {
   findCardEvents,
   summarize,
 } from '../transactions/transactions.service.js';
-import { BalanceProjectionQueryDto } from './dto/balance-projection-query.dto.js';
+import { ProjectionQueryDto } from './dto/projection-query.dto.js';
 import {
   BalanceProjectionDto,
   ProjectedMonthDto,
@@ -34,7 +33,14 @@ import {
   loanPayments,
   pawnPayments,
 } from './expected-payments.js';
-import { addMonths, firstDayOf, lastDayOf, monthOf } from './months.js';
+import {
+  addMonths,
+  firstDayOf,
+  lastDayOf,
+  monthOf,
+  monthsFrom,
+  pageOfMonths,
+} from './months.js';
 import {
   AVERAGE_MONTHS,
   averageOf,
@@ -59,7 +65,7 @@ export class ProjectionsService {
   /** From one snapshot, so that nothing is missing or counts twice. */
   async projectBalance(
     userId: string,
-    query: BalanceProjectionQueryDto,
+    query: ProjectionQueryDto,
   ): Promise<PageWithTotals<BalanceProjectionDto>> {
     await forfeitLapsed(this.manager, userId);
     return this.manager.transaction('REPEATABLE READ', (manager) =>
@@ -76,13 +82,11 @@ export class ProjectionsService {
 async function projectBalance(
   manager: EntityManager,
   userId: string,
-  { months: count, ...page }: BalanceProjectionQueryDto,
+  { months: count, ...page }: ProjectionQueryDto,
   day: string,
 ): Promise<PageWithTotals<BalanceProjectionDto>> {
   const current = monthOf(day);
-  const months = Array.from({ length: count + 1 }, (_, index) =>
-    addMonths(current, index),
-  );
+  const months = monthsFrom(current, count);
   const lastMonth = addMonths(current, count);
   const until = lastDayOf(lastMonth);
 
@@ -178,13 +182,7 @@ async function projectBalance(
     previous = balance;
   }
 
-  const { items, meta } = paginateList(
-    projected,
-    page,
-    `projection ${current} ${String(count)}`,
-    ({ month }) => ({ value: month.replace('-', ''), id: '' }),
-    'ASC',
-  );
+  const { items, meta } = pageOfMonths(projected, page, 'projection');
   const data = {
     currentBalance: fromCents(currentBalance),
     finalBalance: fromCents(previous),

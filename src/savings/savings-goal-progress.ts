@@ -1,16 +1,19 @@
 import { fromCents, toCents } from '../common/money.js';
-import { InterestPeriod } from '../loans/loan-enums.js';
 import type { SavingsAccount } from './savings-account.entity.js';
 import type { SavingsGoal } from './savings-goal.entity.js';
-
-/** How many months back the pace of saving is measured. */
-export const PACE_MONTHS = 3;
+import {
+  growOver,
+  monthlyPace,
+  monthlyRateOf,
+  monthsBetween,
+  startedMonths,
+} from './savings-growth.js';
 
 /** What an account has and how it grows, at the end of one day. */
 export interface AccountMoney {
   account: Pick<SavingsAccount, 'date' | 'interestRate' | 'interestPeriod'>;
   balance: string;
-  /** Deposits less withdrawals of the last `PACE_MONTHS`. Can be negative. */
+  /** From `findRecentlySaved()`. Can be negative. */
   recentlySaved: string;
   /** For each active goal, by its id, what the goals before it take. */
   takenBefore: Map<string, string>;
@@ -61,7 +64,7 @@ export function progressOf(
     monthlyAmount:
       months === null || remaining === 0n
         ? null
-        : fromCents(divideUp(remaining, startedMonths(months))),
+        : fromCents(divideUp(remaining, BigInt(startedMonths(months)))),
     projectedBalance: projected === null ? null : fromCents(projected),
     isOnTrack: projected === null ? null : projected >= before + amount,
   };
@@ -77,35 +80,14 @@ function project(
   day: string,
   months: number,
 ): bigint | null {
-  // A new account has less history than that.
-  const measured = Math.min(
-    Number(startedMonths(monthsBetween(account.date, day))),
-    PACE_MONTHS,
+  const [growth] = growOver(
+    Number(toCents(balance)),
+    monthlyPace(recentlySaved, account.date, day),
+    monthlyRateOf(account),
+    [months],
   );
-  const pace = Number(toCents(recentlySaved)) / measured;
-  const rate =
-    Number(account.interestRate ?? 0) /
-    (account.interestPeriod === InterestPeriod.Yearly ? 1200 : 100);
-  const growth = (1 + rate) ** months;
-  const deposits = pace * (rate === 0 ? months : (growth - 1) / rate);
-  const cents = Math.round(Number(toCents(balance)) * growth + deposits);
-  if (cents <= 0) return 0n;
+  const cents = Math.round(growth?.balance ?? 0);
   return Number.isSafeInteger(cents) ? BigInt(cents) : null;
 }
-
-/** Whole calendar months, and the days that are left as thirtieths. */
-function monthsBetween(from: string, to: string): number {
-  const [fromYear = 0, fromMonth = 0, fromDay = 0] = from
-    .split('-')
-    .map(Number);
-  const [toYear = 0, toMonth = 0, toDay = 0] = to.split('-').map(Number);
-  return (
-    (toYear - fromYear) * 12 + toMonth - fromMonth + (toDay - fromDay) / 30
-  );
-}
-
-/** A month that has started counts whole, so there is always one at least. */
-const startedMonths = (months: number): bigint =>
-  BigInt(Math.max(Math.ceil(months), 1));
 
 const divideUp = (cents: bigint, by: bigint): bigint => (cents + by - 1n) / by;

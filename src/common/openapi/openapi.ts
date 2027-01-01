@@ -174,7 +174,7 @@ El balance del mes es lo que tienes disponible fuera de los ahorros. Lo ahorrado
 
 La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimatedMonthlyInterest\` estima lo que ganas en un mes con el saldo de hoy; la anual se divide entre 12. No se suma sola al saldo: registra lo que el banco te pagó de verdad, para que coincida con el de tu cuenta.
 
-Cada cuenta puede tener varias metas en \`/savings-accounts/{id}/goals\`, con su monto y, si quieres, su fecha. El avance sale del saldo de hoy, sin registrar nada más: llena primero la meta con la fecha más próxima, y al final las que no tienen fecha. Con fecha, \`projectedBalance\` es un aproximado de lo que tendrías en la cuenta ese día, al ritmo de los últimos 3 meses y con su tasa de interés. Cuando cumplas una, márcala como \`completed\` para que el saldo pase a las demás.
+Cada cuenta puede tener varias metas en \`/savings-accounts/{id}/goals\`, con su monto y, si quieres, su fecha. El avance sale del saldo de hoy, sin registrar nada más: llena primero la meta con la fecha más próxima, y al final las que no tienen fecha. Con fecha, \`projectedBalance\` es un aproximado de lo que tendrías en la cuenta ese día, al ritmo de los últimos 3 meses y con su tasa de interés; el ritmo no incluye el dinero que se mueve una sola vez, como el de un depósito a plazo. Cuando cumplas una, márcala como \`completed\` para que el saldo pase a las demás.
 
 Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un crédito bancario, un extrafinanciamiento, una tarjeta de crédito, un empeño o una deuda con Hacienda. Si corriges ese gasto, el retiro cambia con él; si eliminas el gasto o el pago, el dinero vuelve a la cuenta. Si la deuda tiene \`affectsBalance: false\`, ni el pago ni su retiro cuentan en el balance.
 
@@ -216,7 +216,15 @@ En un retiro parcial, tu dinero y la ganancia se reparten en proporción entre l
 El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una inversión, no se pueden cambiar su monto inicial ni su fecha, ni eliminarla. Agregar dinero y retirar se puede siempre.`,
   projections: `**Proyecciones.** Calcula cómo te iría en los próximos meses con lo que ya registraste. Son solo consultas: no guardan, registran ni cambian nada, y se calculan de nuevo cada vez. Todas las rutas piden \`accessToken\`, y cada usuario ve solo lo suyo.
 
-Son un aproximado: suponen que tus gastos e ingresos fijos siguen igual, que gastas como en los últimos meses y que pagas tus deudas a tiempo. El día de hoy es el de El Salvador.`,
+| Qué quieres saber | Ruta |
+| --- | --- |
+| Cuánto tendrías disponible | \`GET /projections/balance\` |
+| Cuánto tendrías en cuentas de ahorro y depósitos a plazo | \`GET /projections/savings\` |
+| Cuánto tendrían tus inversiones, en un caso bajo, uno normal y uno alto | \`GET /projections/investments\` |
+
+No sumes las tres: el balance no resta los aportes que las otras dos suponen.
+
+Son un aproximado: suponen que tus gastos e ingresos fijos siguen igual, que gastas, ahorras e inviertes como en los últimos meses y que pagas tus deudas a tiempo. El día de hoy es el de El Salvador.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };

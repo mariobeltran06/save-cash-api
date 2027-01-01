@@ -78,7 +78,7 @@ export class SavingsGoalResponseDto {
 
   @ApiProperty({
     description:
-      'Un aproximado de lo que tendrías en toda la cuenta al llegar a `targetDate`, en dólares (USD). Parte del saldo de hoy, supone que sigues ahorrando como en los últimos 3 meses (depósitos menos retiros) y suma el interés si la cuenta tiene tasa. `null` si no tiene fecha, ya pasó o es muy lejana para estimarlo, o si la meta está cumplida',
+      'Un aproximado de lo que tendrías en toda la cuenta al llegar a `targetDate`, en dólares (USD). Parte del saldo de hoy, supone que sigues ahorrando como en los últimos 3 meses (depósitos menos retiros, sin contar lo que se mueve una sola vez, como el dinero de un depósito a plazo) y suma el interés si la cuenta tiene tasa. `null` si no tiene fecha, ya pasó o es muy lejana para estimarlo, o si la meta está cumplida',
     type: String,
     nullable: true,
     example: '720.00',
