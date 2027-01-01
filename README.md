@@ -667,12 +667,16 @@ Swagger UI (`/docs`) se genera del código. Cada endpoint nuevo necesita:
 | Comando                 | Qué hace                                                      |
 | ----------------------- | ------------------------------------------------------------- |
 | `npm test`              | Tests unitarios                                               |
-| `npm run test:cov`      | Tests unitarios con cobertura mínima de 80 %                  |
+| `npm run test:cov`      | Tests unitarios y e2e juntos, con cobertura del 100 %         |
 | `npm run test:e2e`      | Tests e2e contra PostgreSQL (`TEST_DATABASE_URL` es opcional) |
 | `npm run lint`          | ESLint con reglas estrictas de tipos                          |
 | `npm run format`        | Prettier                                                      |
 | `npm run check`         | Formato, lint, tipos y tests unitarios                        |
 | `npm run migration:run` | Aplica las migraciones pendientes                             |
+
+`npm run test:cov` también necesita PostgreSQL, y el CI falla si la cobertura baja del 100 % en líneas, sentencias, funciones o ramas. Ningún archivo de `src/` queda fuera. Solo no cuentan las ramas que el compilador agrega por cada tipo de los decoradores (`vitest.config.cov.ts`), porque no están en nuestro código.
+
+`test/migrations.e2e-spec.ts` crea y borra su propia base, `savecash_migrations_test`. Aplica todas las migraciones, comprueba que coincidan con las entidades y las revierte.
 
 ## Migraciones
 

@@ -53,6 +53,7 @@ describe('CreateLoanDto', () => {
     ['person', { firstName: ' ', lastName: 'Pérez' }],
     ['person', [{ firstName: 'Rosa', lastName: 'Pérez' }]],
     ['email', 'rosa'],
+    ['email', 5],
     ['affectsBalance', 'no'],
     ['affectsBalance', null],
     ['amount', '0'],

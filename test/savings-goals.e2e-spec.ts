@@ -195,6 +195,12 @@ describe('Savings goals (e2e)', () => {
     expect(await saved()).toMatchObject({ Antes: '150.00', Después: '0.00' });
   });
 
+  it('changes nothing with an empty change', async () => {
+    const id = await add('Viaje', '600');
+    const before = dataOf(await send('get', `/${id}`));
+    expect(dataOf(await send('patch', `/${id}`, {}))).toEqual(before);
+  });
+
   it('pages them from the oldest one', async () => {
     for (const name of ['a', 'b', 'c']) await add(name, '10');
     const first = await send('get', '?limit=2');

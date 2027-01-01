@@ -31,12 +31,7 @@ export async function recordDue(
       lock: { mode: 'pessimistic_write' },
     });
     const pending = plans.flatMap((plan) =>
-      plan.nextDate === null
-        ? []
-        : datesBetween(plan, plan.nextDate, day).map((date) => ({
-            plan,
-            date,
-          })),
+      datesBetween(plan, plan.nextDate, day).map((date) => ({ plan, date })),
     );
     // By date, and the incomes of a day first: they can pay its expenses.
     const order = ({ plan, date }: (typeof pending)[number]) =>

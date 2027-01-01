@@ -91,21 +91,12 @@ export class CreditCardsService {
     return sumCards(this.cards.manager, cards, day);
   }
 
-  /** The ones that aren't paid in full, by the id of the card. */
-  async extraFinancingsOf(
-    cards: CreditCard[],
-  ): Promise<Map<string, BankCredit[]>> {
+  /** The ones that aren't paid in full, of all those cards. */
+  async extraFinancingsOf(cards: CreditCard[]): Promise<BankCredit[]> {
     const financings = await this.cards.manager.findBy(BankCredit, {
       creditCardId: In(cards.map(({ id }) => id)),
     });
-    return new Map(
-      cards.map(({ id }) => [
-        id,
-        financings.filter(
-          (financing) => financing.creditCardId === id && !isPaid(financing),
-        ),
-      ]),
-    );
+    return financings.filter((financing) => !isPaid(financing));
   }
 
   async update(

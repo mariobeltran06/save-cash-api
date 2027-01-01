@@ -89,6 +89,13 @@ describe('investmentNow', () => {
     ).toEqual({ value: 133_000n, pace: 1000 });
   });
 
+  it('is closed by a withdrawal that does not say what it was worth', () => {
+    expect(now(move(Withdrawal, '200.00', '2026-01-01'))).toEqual({
+      value: 0n,
+      pace: 0,
+    });
+  });
+
   it('is nothing once it is closed, whatever was put in', () => {
     expect(
       now(
@@ -100,6 +107,10 @@ describe('investmentNow', () => {
 });
 
 describe('projectInvestments', () => {
+  it('never expects to lose more than everything', () => {
+    expect(returnsOf(500n, 20_000n).low).toBe(-10_000n);
+  });
+
   it('can lose money, but never more than all of it', () => {
     expect(returnsOf(300n, 500n)).toEqual({
       low: -200n,

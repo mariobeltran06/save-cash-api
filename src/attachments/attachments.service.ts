@@ -91,7 +91,7 @@ export class AttachmentsService {
     ids: string[],
   ): Promise<Map<string, Attachment>> {
     const found = await this.attachments.findBy({ [owner]: In(ids) });
-    return new Map(found.map((item) => [item[owner] ?? '', item]));
+    return new Map(found.map((item) => [String(item[owner]), item]));
   }
 
   async detach(owner: AttachmentOwner, lockOwner: LockOwner): Promise<void> {

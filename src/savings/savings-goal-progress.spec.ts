@@ -120,3 +120,8 @@ it('asks for nothing more once it is completed', () => {
     isOnTrack: null,
   });
 });
+
+it('fills first a goal that no other one comes before', () => {
+  const money = { ...moneyOf(), takenBefore: new Map<string, string>() };
+  expect(progressOf(goalOf(null), money, DAY).savedAmount).toBe('300.00');
+});

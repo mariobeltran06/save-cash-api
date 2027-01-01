@@ -50,5 +50,6 @@ describe('datesBetween', () => {
       '2026-02-28',
     ]);
     expect(datesBetween(salary, '2026-02-15', '2026-02-14')).toEqual([]);
+    expect(datesBetween(salary, null, '2026-12-31')).toEqual([]);
   });
 });

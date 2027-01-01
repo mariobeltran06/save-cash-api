@@ -210,6 +210,12 @@ describe('Tax debts (e2e)', () => {
         (await send('post', '', { ...noRate, ...rate })).body,
       ).toMatchObject({ error: { code: 'INTEREST_RATE_REQUIRED' } });
     }
+    // Without saying it, there's no amnesty.
+    const { hasTaxAmnesty, ...unsaid } = WITH_INTEREST;
+    expect(dataOf(await send('post', '', unsaid))).toMatchObject({
+      hasTaxAmnesty,
+      interestRate: '7.30',
+    });
     expect(
       (await send('post', '', { ...AMNESTY, interestRate })).body,
     ).toMatchObject({ error: { code: 'INTEREST_WITH_AMNESTY' } });

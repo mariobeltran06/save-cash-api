@@ -1,5 +1,5 @@
 import { TokenService } from '@nestjs/authentication';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { StorageDisk } from '@nestjs/storage';
 import { Test } from '@nestjs/testing';
 import request, { Response } from 'supertest';
@@ -309,6 +309,18 @@ describe('Attachments (e2e)', () => {
     expect(await storedFiles()).toBe(1);
     await send('delete', second);
     expect(await storedFiles()).toBe(0);
+  });
+
+  it('says what was wrong even if the unused file stays', async () => {
+    vi.spyOn(disk, 'delete').mockRejectedValueOnce(new Error('storage down'));
+    const log = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
+
+    const unknown = '/transactions/019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
+    expect((await upload(unknown, PDF)).status).toBe(404);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('Could not delete the unused file'),
+      new Error('storage down'),
+    );
   });
 
   it('accepts 5 MB and rejects more, other types and no file', async () => {

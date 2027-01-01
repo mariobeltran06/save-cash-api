@@ -320,6 +320,26 @@ describe('Investments (e2e)', () => {
     expect(await savedIn(from)).toBe('1000.00');
   });
 
+  it('adds to one from an account, and leaves it as it was with no changes', async () => {
+    const savingsAccountId = await openSavings('1000');
+    const id = await add();
+    const contribution = { amount: '300', date: '2026-02-10' };
+    const path = `/${id}/contributions`;
+    const added = await send('post', path, {
+      ...contribution,
+      savingsAccountId,
+    });
+    expect(added.status).toBe(201);
+    expect(await savedIn(savingsAccountId)).toBe('700.00');
+
+    const before = dataOf(await send('get', `/${id}`));
+    expect(dataOf(await send('patch', `/${id}`, {}))).toEqual(before);
+    const described = await send('patch', `/${id}`, { description: 'Retiro' });
+    expect(dataOf(described).description).toBe('Retiro');
+    const unknown = `/${id}/movements/${id}`;
+    expect(errorOf(await send('delete', unknown))).toEqual([404, 'NOT_FOUND']);
+  });
+
   it('uses a bank account, which is available money', async () => {
     const { id: bankAccountId } = await app
       .get(BankAccountsService)

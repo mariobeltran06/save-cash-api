@@ -32,6 +32,13 @@ describe('validateEnv', () => {
     ]);
   });
 
+  it('keeps what already comes as a number or a list', () => {
+    const CORS_ORIGINS = ['https://a.example'];
+    const env = validateEnv({ ...REQUIRED, PORT: 8080, CORS_ORIGINS });
+
+    expect(env).toMatchObject({ PORT: 8080, CORS_ORIGINS });
+  });
+
   it.each([
     ['DATABASE_URL', { JWT_SECRET }],
     ['DATABASE_URL', { DATABASE_URL: 'mysql://localhost/db' }],

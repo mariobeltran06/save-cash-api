@@ -10,6 +10,7 @@ import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import { PawnPaymentResponseDto } from '../src/pawns/dto/pawn-payment-response.dto.js';
 import { PawnResponseDto } from '../src/pawns/dto/pawn-response.dto.js';
+import { PawnPayment } from '../src/pawns/pawn-payment.entity.js';
 import { PawnsService } from '../src/pawns/pawns.service.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
@@ -335,6 +336,60 @@ describe('Pawns (e2e)', () => {
       dataOf(await send('post', `/${renewed}/reopen`, body)),
     ).toMatchObject({ status: 'active', ...body, paidAmount: '40.00' });
     expect(await incomes()).toEqual([]);
+  });
+
+  it('changes only what is sent', async () => {
+    const id = await add();
+    const before = dataOf(await send('get', `/${id}`));
+    expect(dataOf(await send('patch', `/${id}`, {}))).toEqual(before);
+    const named = await send('patch', `/${id}`, { item: 'Tablet' });
+    expect(dataOf(named)).toMatchObject({
+      item: 'Tablet',
+      interestRate: '10.00',
+    });
+    const free = await send('patch', `/${id}`, { interestRate: null });
+    expect(dataOf(free)).toMatchObject({
+      interestRate: '0.00',
+      remainingAmount: '200.00',
+    });
+  });
+
+  it('keeps the payments and the closing of one that is closed', async () => {
+    const closed = { status: 409, body: { error: { code: 'PAWN_CLOSED' } } };
+    const id = await add();
+    const payments = `/${id}/payments`;
+    expect((await send('delete', `${payments}/${UNKNOWN}`)).status).toBe(404);
+    const { id: payment } = await service.addPayment(ana.id, id, {
+      amount: '20',
+      date: '2026-02-01',
+    });
+    const date = { date: '2026-02-15' };
+    await service.redeem(ana.id, id, date);
+    expect(await send('delete', `${payments}/${payment}`)).toMatchObject(
+      closed,
+    );
+
+    const lost = await add();
+    await service.forfeit(ana.id, lost, date);
+    expect(await send('post', `/${lost}/forfeit`, date)).toMatchObject(closed);
+  });
+
+  it('owes nothing if the stored payments cover it', async () => {
+    const id = await add();
+    await app.get(DataSource).getRepository(PawnPayment).insert({
+      id: UNKNOWN,
+      pawnId: id,
+      amount: '5000',
+      date: '2026-02-01',
+    });
+    expect(dataOf(await send('get', `/${id}`)).remainingAmount).toBe('0.00');
+    const redeemed = await send('post', `/${id}/redeem`, {
+      date: '2026-02-15',
+    });
+    expect(redeemed).toMatchObject({
+      status: 400,
+      body: { error: { code: 'PAYMENT_COVERS_PAWN' } },
+    });
   });
 
   it('never counts with affectsBalance: false', async () => {

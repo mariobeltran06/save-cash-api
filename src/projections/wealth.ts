@@ -5,6 +5,7 @@ import type { Investment } from '../investments/investment.entity.js';
 import { dayOfMonth } from '../loans/loan-schedule.js';
 import type { SavingsAccount } from '../savings/savings-account.entity.js';
 import {
+  grow,
   growOver,
   monthlyPace,
   monthlyRateOf,
@@ -135,14 +136,13 @@ export function projectInvestments(
   day: string,
   month: string,
 ): ProjectedInvestmentsDto {
-  const times = timesOf(day, [month]);
-  const [time = 0] = times;
+  const time = monthsBetween(day, lastDayOf(month));
   const contributed = toWhole(pace * time);
   const scenario = (yearly: bigint): InvestmentScenarioDto => {
     // A yearly return of 8 % gives exactly 8 % after 12 months.
     const rate = (1 + Number(yearly) / 10_000) ** (1 / 12) - 1;
-    const [growth] = growOver(Number(value), pace, rate, times);
-    const total = toWhole(growth?.balance ?? 0);
+    const start = { balance: Number(value), earned: 0 };
+    const total = toWhole(grow(start, pace, rate, time).balance);
     return {
       value: fromCents(total),
       gain: fromCents(total - value - contributed),

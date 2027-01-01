@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -134,6 +135,26 @@ describe('Auth (e2e)', () => {
       'MISSING_CREDENTIALS',
     );
     expect(invalid.status).toBe(401);
+  });
+
+  it('rejects a token that is well signed but names nobody', async () => {
+    const { accessToken } = await register();
+    const [header = '', payload = ''] = accessToken.split('.');
+    const claims = JSON.parse(
+      Buffer.from(payload, 'base64url').toString(),
+    ) as object;
+    const sign = (body: object): string => {
+      const data = Buffer.from(JSON.stringify(body)).toString('base64url');
+      const signature = createHmac('sha256', process.env.JWT_SECRET ?? '')
+        .update(`${header}.${data}`)
+        .digest('base64url');
+      return `${header}.${data}.${signature}`;
+    };
+
+    // The same claims signed here are valid, so only the name is missing.
+    expect((await me(sign(claims))).status).toBe(200);
+    const nobody = await me(sign({ ...claims, sub: undefined }));
+    expect(nobody.status).toBe(401);
   });
 
   it('rejects the token of a deleted user', async () => {

@@ -49,6 +49,16 @@ class ProbeController {
     throw new Error('secret detail');
   }
 
+  @Get('teapot')
+  teapot(): never {
+    // As the libraries for Express do it, without an HttpException.
+    throw Object.assign(new Error('No coffee here'), {
+      expose: true,
+      status: 418,
+      statusCode: 418,
+    });
+  }
+
   @Post('body')
   body(): void {
     return;
@@ -119,6 +129,17 @@ describe('envelope over HTTP', () => {
     log.mockRestore();
   });
 
+  it('keeps the status and the message of an Express error', async () => {
+    const response = await request(app.getHttpServer()).get('/teapot');
+
+    expect(response.status).toBe(418);
+    expect(response.body).toMatchObject({
+      statusCode: 418,
+      message: 'No coffee here',
+      error: { code: 'I_AM_A_TEAPOT' },
+    });
+  });
+
   it('reports a body over the size limit', async () => {
     const response = await request(app.getHttpServer())
       .post('/body')
@@ -128,6 +149,17 @@ describe('envelope over HTTP', () => {
     expect(response.body).toMatchObject({
       error: { code: 'PAYLOAD_TOO_LARGE' },
     });
+  });
+
+  it('leaves a response that is only a reference as it is', () => {
+    const reference = { $ref: '#/components/responses/Gone' };
+    const document = documentEnvelope({
+      openapi: '3.0.0',
+      info: { title: '', version: '1' },
+      paths: { '/old': { get: { responses: { 410: reference } } } },
+    });
+
+    expect(document.paths['/old']?.get?.responses['410']).toBe(reference);
   });
 
   it('documents the envelope of each response', () => {

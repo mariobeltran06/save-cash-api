@@ -462,6 +462,24 @@ describe('Term deposits (e2e)', () => {
     expect(await monthOf('2026-07')).toEqual(['900.00', '1010.00', '-890.00']);
   });
 
+  it('changes only what is sent', async () => {
+    const id = await add({ term: 30, description: 'Casa' });
+    const before = dataOf(await send('get', `/${id}`));
+    expect(dataOf(await send('patch', `/${id}`, {}))).toEqual(before);
+    const renewed = await send('post', `/${id}/renew`, { description: null });
+    expect(dataOf(renewed).description).toBeNull();
+  });
+
+  it('does not renew more money than fits', async () => {
+    const id = await add({ amount: '9999999999.99', interestRate: '100' });
+    expect(errorOf(await send('post', `/${id}/renew`, {}))).toEqual([
+      400,
+      'RENEWAL_TOO_LARGE',
+    ]);
+    // It's still in the bank, to renew it for less.
+    expect(dataOf(await send('get', `/${id}`)).status).toBe('matured');
+  });
+
   it('after 3 months only lets it be withdrawn', async () => {
     const id = await add();
     expect(errorOf(await send('post', `/${id}/reopen`))).toEqual([
