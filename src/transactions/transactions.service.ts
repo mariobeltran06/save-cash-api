@@ -366,14 +366,13 @@ const lockTransaction =
     }));
   };
 
-async function summarize(
+/** What happened to the user's cards until the end of the month of `firstDay`. */
+export const findCardEvents = (
   manager: EntityManager,
   userId: string,
-  month: string,
-  page: PageQueryDto,
-): Promise<PageWithTotals<SummaryResponseDto>> {
-  const firstDay = `${month}-01`;
-  const events = await manager.query<CardEvent[]>(
+  firstDay: string,
+): Promise<CardEvent[]> =>
+  manager.query<CardEvent[]>(
     `SELECT "card"."id" AS "cardId", "initial_balance" AS "initialBalance",
             "event"."date"::text AS "date", "kind", SUM("amount") AS "amount"
      FROM (
@@ -391,6 +390,16 @@ async function summarize(
      ORDER BY "card"."id", "event"."date", "kind"`,
     [userId, firstDay],
   );
+
+/** Call `forfeitLapsed()` before the transaction of the manager. */
+export async function summarize(
+  manager: EntityManager,
+  userId: string,
+  month: string,
+  page: PageQueryDto,
+): Promise<PageWithTotals<SummaryResponseDto>> {
+  const firstDay = `${month}-01`;
+  const events = await findCardEvents(manager, userId, firstDay);
   const cards = cardTotals(events, firstDay);
   const rows = await manager.query<[SummaryRow, ...SummaryRow[]]>(
     `WITH "counted_loans" AS (

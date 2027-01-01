@@ -214,6 +214,9 @@ La ganancia solo se sabe al retirar, cuando dices cuánto tenías: es \`totalVal
 En un retiro parcial, tu dinero y la ganancia se reparten en proporción entre lo que sale y lo que queda. Con $1500.00 invertidos que ya valen $1800.00 ganaste 20 %. Si retiras $600.00, $500.00 son tu dinero y $100.00, ganancia; siguen invertidos $1000.00. Así la ganancia del siguiente retiro no repite la de este.
 
 El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una inversión, no se pueden cambiar su monto inicial ni su fecha, ni eliminarla. Agregar dinero y retirar se puede siempre.`,
+  projections: `**Proyecciones.** Calcula cómo te iría en los próximos meses con lo que ya registraste. Son solo consultas: no guardan, registran ni cambian nada, y se calculan de nuevo cada vez. Todas las rutas piden \`accessToken\`, y cada usuario ve solo lo suyo.
+
+Son un aproximado: suponen que tus gastos e ingresos fijos siguen igual, que gastas como en los últimos meses y que pagas tus deudas a tiempo. El día de hoy es el de El Salvador.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };

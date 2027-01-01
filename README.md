@@ -121,6 +121,18 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - Las fechas salen de `firstDateFrom()` y `datesBetween()`, en `src/recurring-transactions/recurring-dates.ts`.
 - El bloqueo a los 3 meses es de cada movimiento registrado, no del fijo.
 
+## Balance futuro
+
+`GET /projections/balance?months=12` calcula cuánto tendría disponible el usuario al terminar cada mes, desde el actual. Es solo una consulta: no guarda nada. `months` es 12 por defecto y 60 como máximo, y los meses llegan por páginas.
+
+- Cada mes tiene las mismas sumas que `GET /transactions/summary`: lo ya registrado, también con fecha futura, más lo que falta.
+- Los fijos activos se suman en cada fecha que falta. Lo demás sale del promedio de los últimos 3 meses completos (o de los que haya; `averageMonths` dice cuántos), y en cada mes solo se agrega lo que falta para llegar a él (`estimatedIncome` y `estimatedExpense`).
+- El promedio no incluye lo que registró un fijo ni lo que se anotaba a mano antes de crearlo. La regla está en `withoutPlanned()`, en `src/projections/usual-amounts.ts`.
+- De las deudas se restan las cuotas que faltan, y lo atrasado, este mes. Un empeño se recupera en su fecha límite. De una tarjeta solo resta lo que ya se debía al registrarla, porque sus compras ya son gastos.
+- Un gasto fijo pagado con una cuenta de ahorro no cambia lo disponible mientras a la cuenta le alcance.
+- No supone aportes nuevos a ahorros o inversiones, ni cuenta las deudas con `affectsBalance: false`. Los pagos de un préstamo siguen restando después de terminarlo, aunque el resumen del mes deje de contarlo.
+- Un módulo nuevo con pagos futuros se agrega en `findDebtPayments()`, en `src/projections/projections.service.ts`.
+
 ## Categorías
 
 | Ruta (`/api/v1`)         | Qué hace                                                  |

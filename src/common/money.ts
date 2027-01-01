@@ -2,12 +2,13 @@
 export const toCents = (amount: string): bigint =>
   BigInt(amount.replace('.', ''));
 
-/** Only for amounts that can't be negative. */
 export const fromCents = (cents: bigint): string =>
-  cents
-    .toString()
-    .padStart(3, '0')
-    .replace(/(\d{2})$/, '.$1');
+  cents < 0n
+    ? `-${fromCents(-cents)}`
+    : cents
+        .toString()
+        .padStart(3, '0')
+        .replace(/(\d{2})$/, '.$1');
 
 /** An amount of the user, "5" or "5.1", with the 2 decimals: "5.00", "5.10". */
 export function withCents(amount: string): string {
