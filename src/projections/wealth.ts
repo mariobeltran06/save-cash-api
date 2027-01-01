@@ -157,6 +157,29 @@ export function projectInvestments(
   };
 }
 
+/** All the investments together, each one with its own return. */
+export function addInvestments(
+  month: string,
+  rows: ProjectedInvestmentsDto[],
+): ProjectedInvestmentsDto {
+  const total = (amountOf: (row: ProjectedInvestmentsDto) => string): string =>
+    fromCents(sum(rows, (row) => toCents(amountOf(row))));
+  const scenario = (name: keyof Returns): InvestmentScenarioDto => ({
+    value: total((row) => row[name].value),
+    gain: total((row) => row[name].gain),
+  });
+  return {
+    month,
+    contributed: total((row) => row.contributed),
+    low: scenario('low'),
+    expected: scenario('expected'),
+    high: scenario('high'),
+  };
+}
+
+export const sum = <T>(items: T[], amountOf: (item: T) => bigint): bigint =>
+  items.reduce((total, item) => total + amountOf(item), 0n);
+
 /** From `day` to the end of each month, in months. */
 const timesOf = (day: string, months: string[]): number[] =>
   months.map((month) => monthsBetween(day, lastDayOf(month)));

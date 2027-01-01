@@ -69,6 +69,44 @@ export class ProjectedInvestmentsDto {
   high!: InvestmentScenarioDto;
 }
 
+/** One of the investments, from today to the last month. */
+export class ProjectedInvestmentDto {
+  @ApiProperty({
+    description: 'El `id` de la inversión',
+    format: 'uuid',
+    example: '019c6a10-2b40-7d31-8a5e-4f7c9b1d3e52',
+  })
+  id!: string;
+
+  @ApiProperty({ description: 'Su nombre', example: 'Fondo de inversión' })
+  name!: string;
+
+  @ApiProperty({
+    description: 'De cuánto parte su cálculo, en dólares (USD)',
+    example: '1000.00',
+  })
+  currentValue!: string;
+
+  @ApiProperty({
+    description: 'Cuánto le agregas al mes, en dólares (USD)',
+    example: '0.00',
+  })
+  monthlyContribution!: string;
+
+  @ApiProperty({
+    description:
+      'Su rendimiento al año en cada caso: el suyo de `returns`, o `annualReturn`',
+    type: AnnualReturnsDto,
+  })
+  annualReturns!: AnnualReturnsDto;
+
+  @ApiProperty({
+    description: 'Cómo terminaría el último mes',
+    type: ProjectedInvestmentsDto,
+  })
+  final!: ProjectedInvestmentsDto;
+}
+
 export class InvestmentsProjectionDto {
   @ApiProperty({
     description:
@@ -85,7 +123,8 @@ export class InvestmentsProjectionDto {
   monthlyContribution!: string;
 
   @ApiProperty({
-    description: 'El rendimiento al año de cada caso',
+    description:
+      'El rendimiento al año de cada caso, para las inversiones que no están en `returns`',
     type: AnnualReturnsDto,
   })
   annualReturns!: AnnualReturnsDto;
@@ -96,6 +135,13 @@ export class InvestmentsProjectionDto {
     type: ProjectedInvestmentsDto,
   })
   final!: ProjectedInvestmentsDto;
+
+  @ApiProperty({
+    description:
+      'El detalle de cada inversión abierta, de la más antigua a la más nueva. Juntas suman los totales. Llegan todas en cada página',
+    type: [ProjectedInvestmentDto],
+  })
+  investments!: ProjectedInvestmentDto[];
 
   @ApiProperty({
     description: 'Una página de meses, desde el actual',

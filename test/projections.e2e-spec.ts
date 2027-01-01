@@ -372,6 +372,26 @@ describe('Projections (e2e)', () => {
     expect(last?.savingsAccounts).toBe(
       progressOf(goal, money, '2026-02-03').projectedBalance,
     );
+    expect(data?.accounts).toEqual([
+      {
+        id,
+        name: 'Ahorro',
+        bank: { id: 'banco-agricola', name: 'Banco Agrícola' },
+        currentBalance: '800.00',
+        monthlySaving: '100.00',
+        saved: '290.00',
+        interest: expect.any(String) as string,
+        finalBalance: last?.savingsAccounts,
+      },
+    ]);
+    expect(data?.deposits).toMatchObject([
+      {
+        dueDate: '2026-04-11',
+        currentAmount: '365.00',
+        interest: '10.00',
+        finalAmount: '375.00',
+      },
+    ]);
   });
 
   it('projects the investments in three cases, all or only one', async () => {
@@ -379,10 +399,10 @@ describe('Projections (e2e)', () => {
     // The one of `beforeEach` has expired by then.
     anaToken = (await app.get(TokenService).issue(ana.id)).accessToken;
     const investments = app.get(InvestmentsService);
-    const add = (name: string, amount: string) =>
-      investments.create(ana.id, { name, amount, date: '2025-01-01' });
+    const add = (name: string, amount: string, date = '2025-01-01') =>
+      investments.create(ana.id, { name, amount, date });
     const fund = await add('Fondo', '1000');
-    const shares = await add('Acciones', '500');
+    const shares = await add('Acciones', '500', '2025-01-02');
     await investments.contribute(ana.id, shares.id, {
       amount: '300',
       date: '2026-01-15',
@@ -398,6 +418,28 @@ describe('Projections (e2e)', () => {
     expect(all.body).toMatchObject({
       data: { currentValue: '1800.00', monthlyContribution: '100.00' },
     });
+    const mixed = await get(
+      `investments?annualReturn=8&returns=${fund.id}:0&returns=${shares.id}:20.5&margin=0`,
+    );
+    const { data: both } =
+      mixed.body as SuccessEnvelope<InvestmentsProjectionDto>;
+    expect(both?.investments).toMatchObject([
+      {
+        name: 'Fondo',
+        currentValue: '1000.00',
+        final: { expected: { value: '1000.00', gain: '0.00' } },
+      },
+      {
+        name: 'Acciones',
+        monthlyContribution: '100.00',
+        annualReturns: { expected: '20.50' },
+        final: { contributed: '1200.00' },
+      },
+    ]);
+    const shareGain = both?.investments[1]?.final.expected.gain;
+    expect(Number(shareGain)).toBeGreaterThan(164);
+    expect(both?.final.expected.gain).toBe(shareGain);
+
     const query = `investments?annualReturn=8&investmentId=${fund.id}`;
     const one = await get(query);
     const { data } = one.body as SuccessEnvelope<InvestmentsProjectionDto>;
@@ -418,6 +460,17 @@ describe('Projections (e2e)', () => {
 
     const [, luisToken] = await signUp('luis');
     expect((await get(query, luisToken)).status).toBe(404);
-    expect((await get('investments')).status).toBe(400);
+  });
+
+  it('rejects a return that is not valid or has no investment', async () => {
+    const id = '019c6a10-2b40-7d31-8a5e-4f7c9b1d3e52';
+    const status = async (query: string) =>
+      (await get(`investments${query}`)).status;
+    expect(await status('')).toBe(400);
+    expect(await status(`?annualReturn=8&returns=${id}:101`)).toBe(400);
+    expect(
+      await status(`?annualReturn=8&returns=${id}:1&returns=${id}:2`),
+    ).toBe(400);
+    expect(await status(`?annualReturn=8&returns=${id}:12`)).toBe(404);
   });
 });

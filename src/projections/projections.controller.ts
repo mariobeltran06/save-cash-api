@@ -89,6 +89,7 @@ Los meses llegan por páginas, del más próximo al más lejano. Al pasar de pá
 | Lo que ahorras al mes | El promedio de depósitos menos retiros de los últimos 3 meses de cada cuenta, o desde su \`date\` si es más nueva |
 | Depósitos a plazo | Su monto, y desde la fecha de vencimiento, también el interés que paga el banco |
 
+- \`accounts\` y \`deposits\` traen el detalle de cada cuenta y de cada depósito: lo que tiene hoy y lo que tendría al terminar el último mes. Llegan completos en cada página.
 - En cada cuenta es el mismo cálculo que \`projectedBalance\` en sus metas.
 - El promedio no incluye los intereses ni el dinero que se mueve una sola vez: abrir o retirar un depósito a plazo, empezar una inversión o retirar de ella.
 - Si sacas más de lo que apartas, la cuenta baja hasta cero, nunca menos.
@@ -128,7 +129,9 @@ Tú indicas el rendimiento que esperas al año en \`annualReturn\`. Como no es s
 - Lo que aportas al mes es el promedio de los últimos 3 meses, o desde que empezó la inversión si es más nueva. No incluye el monto con el que empezó.
 - La ganancia se reinvierte: con 8 % al año, $1000.00 son $1080.00 en 12 meses y $1166.40 en 24.
 - No supone retiros ni cuenta las inversiones que ya cerraste.
-- Si tus inversiones rinden distinto, envía \`investmentId\` para calcular una sola.
+- \`investments\` trae el detalle de cada inversión, completo en cada página, y juntas suman los totales.
+- Si una rinde distinto, envía su rendimiento en \`returns\`, como \`returns=<id>:12\`, y repítelo para cada una: \`?annualReturn=8&returns=<id>:12&returns=<otro id>:4\`. Las demás usan \`annualReturn\`, y \`margin\` es igual para todas.
+- Para ver mes a mes una sola, envía \`investmentId\`.
 
 Los meses llegan por páginas, del más próximo al más lejano. Al pasar de página, repite los mismos parámetros.`,
   })
@@ -147,7 +150,7 @@ Los meses llegan por páginas, del más próximo al más lejano. Al pasar de pá
   )
   @ApiError(
     HttpStatus.NOT_FOUND,
-    'No existe una inversión con ese `investmentId`, o es de otro usuario',
+    'No existe una inversión con el `id` de `investmentId` o de `returns`, o es de otro usuario. Con `investmentId`, `returns` solo puede tener esa',
     [{ summary: 'Inversión no encontrada', message: 'Investment not found' }],
   )
   projectInvestments(

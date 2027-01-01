@@ -11,10 +11,19 @@ import { AccountType, SavingsAccountStatus } from '../savings/savings-enums.js';
 import { monthlyPace } from '../savings/savings-growth.js';
 import { findRecentlySaved, SIGNED } from '../savings/savings-ledger.js';
 import { TermDeposit } from '../term-deposits/term-deposit.entity.js';
-import { InvestmentsProjectionQueryDto } from './dto/investments-projection-query.dto.js';
-import { InvestmentsProjectionDto } from './dto/investments-projection.dto.js';
+import {
+  InvestmentsProjectionQueryDto,
+  returnsById,
+} from './dto/investments-projection-query.dto.js';
+import {
+  AnnualReturnsDto,
+  InvestmentsProjectionDto,
+  ProjectedInvestmentDto,
+} from './dto/investments-projection.dto.js';
 import { ProjectionQueryDto } from './dto/projection-query.dto.js';
 import {
+  ProjectedAccountDto,
+  ProjectedDepositDto,
   ProjectedSavingsDto,
   SavingsProjectionDto,
 } from './dto/savings-projection.dto.js';
@@ -29,8 +38,11 @@ import {
   depositOn,
   investmentNow,
   projectAccount,
+  addInvestments,
   projectInvestments,
+  type Returns,
   returnsOf,
+  sum,
   toWhole,
 } from './wealth.js';
 
@@ -66,10 +78,14 @@ async function projectSavings(
   day: string,
 ): Promise<PageWithTotals<SavingsProjectionDto>> {
   const months = monthsFrom(monthOf(day), count);
-  const accounts = await manager.findBy(SavingsAccount, {
-    userId,
-    type: AccountType.Savings,
-    status: SavingsAccountStatus.Active,
+  const accounts = await manager.find(SavingsAccount, {
+    where: {
+      userId,
+      type: AccountType.Savings,
+      status: SavingsAccountStatus.Active,
+    },
+    relations: { bank: true },
+    order: OLDEST_FIRST,
   });
   const ids = accounts.map(({ id }) => id);
   const balances = await findBalances(manager, ids, day);
@@ -82,10 +98,10 @@ async function projectSavings(
   const projected = accounts.map((account) =>
     projectAccount(moneyOf(account), day, months),
   );
-  const deposits = await manager.findBy(TermDeposit, {
-    userId,
-    withdrawnOn: IsNull(),
-    date: LessThanOrEqual(day),
+  const deposits = await manager.find(TermDeposit, {
+    where: { userId, withdrawnOn: IsNull(), date: LessThanOrEqual(day) },
+    relations: { bank: true },
+    order: OLDEST_FIRST,
   });
 
   const deposited = sum(deposits, (deposit) => depositOn(deposit, day));
@@ -108,17 +124,45 @@ async function projectSavings(
       total: fromCents(total),
     };
   });
-  const pace = accounts.reduce(
-    (total, account) =>
-      total + monthlyPace(moneyOf(account).recentlySaved, account.date, day),
-    0,
-  );
+  const accountDetails = accounts.map((account, index): ProjectedAccountDto => {
+    const { balance, recentlySaved: saved } = moneyOf(account);
+    const now = toCents(balance);
+    const final = projected[index]?.at(-1) ?? { balance: now, interest: 0n };
+    return {
+      id: account.id,
+      name: account.name,
+      bank: { id: account.bank.id, name: account.bank.name },
+      currentBalance: balance,
+      monthlySaving: fromCents(toWhole(monthlyPace(saved, account.date, day))),
+      saved: fromCents(final.balance - now - final.interest),
+      interest: fromCents(final.interest),
+      finalBalance: fromCents(final.balance),
+    };
+  });
+  const end = lastDayOf(addMonths(monthOf(day), count));
+  const depositDetails = deposits.map((deposit): ProjectedDepositDto => {
+    const now = depositOn(deposit, day);
+    const final = depositOn(deposit, end);
+    return {
+      id: deposit.id,
+      bank: { id: deposit.bank.id, name: deposit.bank.name },
+      dueDate: deposit.dueDate,
+      currentAmount: fromCents(now),
+      interest: fromCents(final - now),
+      finalAmount: fromCents(final),
+    };
+  });
 
   const { items, meta } = pageOfMonths(rows, page, 'savings');
   const data = {
     currentTotal: fromCents(current),
     finalTotal: rows.at(-1)?.total ?? fromCents(current),
-    monthlySaving: fromCents(toWhole(pace)),
+    // Of the rounded ones, so that the detail adds up to it.
+    monthlySaving: fromCents(
+      sum(accountDetails, (account) => toCents(account.monthlySaving)),
+    ),
+    accounts: accountDetails,
+    deposits: depositDetails,
     months: items,
   };
   return new PageWithTotals(data, meta);
@@ -131,58 +175,85 @@ async function projectAllInvestments(
     months: count,
     annualReturn,
     margin,
+    returns: ownReturns,
     investmentId,
     ...page
   }: InvestmentsProjectionQueryDto,
   day: string,
 ): Promise<PageWithTotals<InvestmentsProjectionDto>> {
-  const investments = await manager.findBy(Investment, {
-    userId,
-    ...(investmentId && { id: investmentId }),
+  const investments = await manager.find(Investment, {
+    where: { userId, ...(investmentId && { id: investmentId }) },
+    order: OLDEST_FIRST,
   });
-  if (investmentId && investments.length === 0) throw investmentNotFound();
+  const own = returnsById(ownReturns);
+  const found = new Set(investments.map(({ id }) => id));
+  const asked = investmentId ? [investmentId, ...own.keys()] : [...own.keys()];
+  if (asked.some((id) => !found.has(id.toLowerCase()))) {
+    throw investmentNotFound();
+  }
   const movements = await manager.find(InvestmentMovement, {
     where: { investmentId: In(investments.map(({ id }) => id)) },
     order: { date: 'ASC', id: 'ASC' },
   });
-  // They all have the same return, so together they grow as only one.
-  const now = investments
-    .map((investment) =>
-      investmentNow(
+  const current = monthOf(day);
+  const lastMonth = addMonths(current, count);
+  const casesOf = (expected: string) =>
+    returnsOf(toCents(withCents(expected)), toCents(withCents(margin)));
+  const projected = investments
+    .map((investment) => ({
+      investment,
+      returns: casesOf(own.get(investment.id) ?? annualReturn),
+      now: investmentNow(
         investment,
         movements.filter((one) => one.investmentId === investment.id),
         day,
       ),
-    )
-    .reduce(
-      (all, one) => ({
-        value: all.value + one.value,
-        pace: all.pace + one.pace,
-      }),
-      { value: 0n, pace: 0 },
+    }))
+    // The closed ones have nothing left.
+    .filter(({ now }) => now.value > 0n);
+  const rowOf = (month: string) =>
+    addInvestments(
+      month,
+      projected.map(({ now, returns }) =>
+        projectInvestments(now, returns, day, month),
+      ),
     );
-  const returns = returnsOf(
-    toCents(withCents(annualReturn)),
-    toCents(withCents(margin)),
-  );
-  const current = monthOf(day);
-  const rowOf = (month: string) => projectInvestments(now, returns, day, month);
-  const rows = monthsFrom(current, count).map(rowOf);
 
-  const { items, meta } = pageOfMonths(rows, page, 'investments');
+  const { items, meta } = pageOfMonths(
+    monthsFrom(current, count).map(rowOf),
+    page,
+    'investments',
+  );
+  const details = projected.map(
+    ({ investment, returns, now }): ProjectedInvestmentDto => ({
+      id: investment.id,
+      name: investment.name,
+      currentValue: fromCents(now.value),
+      monthlyContribution: fromCents(toWhole(now.pace)),
+      annualReturns: toResponse(returns),
+      final: projectInvestments(now, returns, day, lastMonth),
+    }),
+  );
   const data = {
-    currentValue: fromCents(now.value),
-    monthlyContribution: fromCents(toWhole(now.pace)),
-    annualReturns: {
-      low: fromCents(returns.low),
-      expected: fromCents(returns.expected),
-      high: fromCents(returns.high),
-    },
-    final: rowOf(addMonths(current, count)),
+    currentValue: fromCents(sum(projected, ({ now }) => now.value)),
+    monthlyContribution: fromCents(
+      sum(details, (one) => toCents(one.monthlyContribution)),
+    ),
+    annualReturns: toResponse(casesOf(annualReturn)),
+    final: rowOf(lastMonth),
+    investments: details,
     months: items,
   };
   return new PageWithTotals(data, meta);
 }
+
+const OLDEST_FIRST = { date: 'ASC', id: 'ASC' } as const;
+
+const toResponse = ({ low, expected, high }: Returns): AnnualReturnsDto => ({
+  low: fromCents(low),
+  expected: fromCents(expected),
+  high: fromCents(high),
+});
 
 /** What each account has at the end of `day`, by its id. */
 async function findBalances(
@@ -201,6 +272,3 @@ async function findBalances(
   );
   return new Map(rows.map(({ id, balance }) => [id, balance]));
 }
-
-const sum = <T>(items: T[], amountOf: (item: T) => bigint): bigint =>
-  items.reduce((total, item) => total + amountOf(item), 0n);

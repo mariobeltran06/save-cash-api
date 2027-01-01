@@ -145,7 +145,8 @@ Dos consultas más, que tampoco guardan nada. Usan los mismos `months` y página
 - Cada cuenta parte del saldo de hoy, con su ritmo mensual y su tasa. Es el mismo cálculo que `projectedBalance` en las metas: los dos usan `growOver()`, en `src/savings/savings-growth.ts`.
 - El ritmo son los depósitos menos los retiros de los últimos 3 meses. `findRecentlySaved()` deja fuera los intereses y lo que se mueve una sola vez: depósitos a plazo, el inicio de una inversión y sus retiros.
 - Un depósito a plazo suma su interés en la fecha de vencimiento y después se queda igual. Si paga los intereses cada mes, no se suman.
-- En las inversiones, `annualReturn` es obligatorio y `margin` (5 por defecto) da los casos bajo y alto. Con `investmentId` se calcula una sola.
+- En las inversiones, `annualReturn` es obligatorio y `margin` (5 por defecto) da los casos bajo y alto. `returns=<id>:12`, que se puede repetir, da a una inversión su propio rendimiento. Con `investmentId` se calcula una sola.
+- Las dos traen el total por mes y el detalle de cada cuenta, depósito o inversión al final del periodo. El detalle no se pagina: llega completo en cada página.
 - Una inversión parte de lo que quedó en su último retiro más lo agregado después; si no hay retiros, de lo invertido. Su ritmo son los aportes de los últimos 3 meses, sin el inicial.
 - El balance futuro no resta estos aportes, así que los tres resultados no se suman.
 
