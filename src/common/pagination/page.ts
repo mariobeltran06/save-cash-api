@@ -40,3 +40,11 @@ export class Page<T> {
     );
   }
 }
+
+/** One page of a list that goes inside `data`, next to the totals of it all. */
+export class PageWithTotals<Data> {
+  constructor(
+    readonly data: Data,
+    readonly meta: PageMeta,
+  ) {}
+}

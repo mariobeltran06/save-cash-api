@@ -25,8 +25,12 @@ import {
   ApiRateLimited,
   ApiSession,
 } from '../common/openapi/api-error.decorator.js';
-import { ApiPage } from '../common/pagination/api-page.decorator.js';
-import { Page } from '../common/pagination/page.js';
+import {
+  ApiPage,
+  ApiPageWithTotals,
+} from '../common/pagination/api-page.decorator.js';
+import { PageQueryDto } from '../common/pagination/page-query.dto.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import {
@@ -181,15 +185,19 @@ export class TermDepositsController {
   @ApiOperation({
     summary: 'Ver cuánto tengo en depósitos a plazo en cada banco',
     description:
-      'Suma los depósitos de quien inició sesión que siguen hoy en el banco, también los vencidos sin retirar: el total, lo que ganarían y lo de cada banco. Lo que tienes en cuentas de ahorro está aparte, en `GET /api/v1/savings-accounts/summary`.',
+      'Suma los depósitos de quien inició sesión que siguen hoy en el banco, también los vencidos sin retirar: el total, lo que ganarían y lo de cada banco. Lo que tienes en cuentas de ahorro está aparte, en `GET /api/v1/savings-accounts/summary`. Los bancos llegan por páginas, de mayor a menor; los totales suman todos, no solo los de la página.',
   })
-  @ApiOkResponse({
-    description: 'Lo depositado, en total y por banco',
-    type: TermDepositsSummaryDto,
-  })
-  async summarize(@CurrentUser() user: User): Promise<TermDepositsSummaryDto> {
+  @ApiPageWithTotals(
+    TermDepositsSummaryDto,
+    'Lo depositado, en total y por banco',
+  )
+  async summarize(
+    @CurrentUser() user: User,
+    @Query() query: PageQueryDto,
+  ): Promise<PageWithTotals<TermDepositsSummaryDto>> {
     return TermDepositsSummaryDto.from(
       await this.deposits.findHeld(user.id, today()),
+      query,
     );
   }
 

@@ -39,9 +39,12 @@ import {
   ApiSession,
   ErrorExample,
 } from '../common/openapi/api-error.decorator.js';
-import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import {
+  ApiPage,
+  ApiPageWithTotals,
+} from '../common/pagination/api-page.decorator.js';
 import { ApiRecordLock } from '../common/record-lock.js';
-import { Page } from '../common/pagination/page.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import {
   CLOSED_ACCOUNT_WITH_MONEY,
   INSUFFICIENT_FUNDS,
@@ -215,25 +218,24 @@ export class TransactionsController {
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
+- Las categorías llegan por páginas, de la de mayor gasto a la de menor. Los totales son siempre los del mes completo. Al pasar de página, repite el mismo \`month\`.
 - Para ver los movimientos de una categoría, usa \`GET /api/v1/transactions\` con \`categoryId\`, \`from\` y \`to\`.`,
   })
-  @ApiOkResponse({
-    description: 'Los totales del mes',
-    type: SummaryResponseDto,
-  })
-  @ApiError(HttpStatus.BAD_REQUEST, 'Falta el mes o no es válido', [
+  @ApiPageWithTotals(
+    SummaryResponseDto,
+    'Los totales del mes y una página de categorías',
     {
       summary: 'Mes no válido',
       message: 'Validation failed',
       code: 'VALIDATION_ERROR',
       details: ['month must be a valid month (YYYY-MM)'],
     },
-  ])
+  )
   summarize(
     @CurrentUser() user: User,
-    @Query() { month }: SummaryQueryDto,
-  ): Promise<SummaryResponseDto> {
-    return this.transactions.summarize(user.id, month);
+    @Query() query: SummaryQueryDto,
+  ): Promise<PageWithTotals<SummaryResponseDto>> {
+    return this.transactions.summarize(user.id, query);
   }
 
   @Get(':id')

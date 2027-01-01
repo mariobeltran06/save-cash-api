@@ -19,8 +19,8 @@ import {
 import { CreateTermDepositDto } from '../src/term-deposits/dto/create-term-deposit.dto.js';
 import { TermDepositResponseDto } from '../src/term-deposits/dto/term-deposit-response.dto.js';
 import { TermDepositsService } from '../src/term-deposits/term-deposits.service.js';
-import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const UNKNOWN = '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
 const DEPOSIT = {
@@ -83,9 +83,11 @@ describe('Term deposits (e2e)', () => {
       );
   /** What the month saves, gets back and has left. */
   const monthOf = async (month: string) => {
-    const { savingsDeposits, savingsWithdrawals, balance } = await app
-      .get(TransactionsService)
-      .summarize(ana.id, month);
+    const { savingsDeposits, savingsWithdrawals, balance } = await monthTotals(
+      app,
+      ana.id,
+      month,
+    );
     return [savingsDeposits, savingsWithdrawals, balance];
   };
 
@@ -166,6 +168,18 @@ describe('Term deposits (e2e)', () => {
         { bank: { id: 'banco-agricola' }, amount: '1000.00' },
         { bank: { id: 'banco-cuscatlan' }, amount: '1000.00' },
       ],
+    });
+
+    const top = await send('get', '/summary?limit=1');
+    const { meta } = top.body as SuccessEnvelope<unknown>;
+    expect(top.body).toMatchObject({
+      data: { total: '2000.00', banks: [{ bank: { id: 'banco-agricola' } }] },
+      meta: { limit: 1, hasMore: true },
+    });
+    const rest = await send('get', `/summary?cursor=${meta?.nextCursor ?? ''}`);
+    expect(rest.body).toMatchObject({
+      data: { total: '2000.00', banks: [{ bank: { id: 'banco-cuscatlan' } }] },
+      meta: { nextCursor: null, hasMore: false },
     });
   });
 

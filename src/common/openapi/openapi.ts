@@ -216,6 +216,8 @@ Las listas llegan por páginas. Con \`limit\` eliges cuántos elementos traer (2
 | \`nextCursor\` | Envíalo en \`cursor\` para pedir la página siguiente; \`null\` en la última |
 | \`hasMore\` | \`true\` si hay más elementos |
 
+En los resúmenes y las tablas de amortización, la lista va dentro de \`data\`, junto a los totales. Solo la lista se divide en páginas: los totales siempre suman todo.
+
 Mantén los mismos filtros al pasar de página. El cursor no se arma ni se modifica a mano.
 
 ## Errores

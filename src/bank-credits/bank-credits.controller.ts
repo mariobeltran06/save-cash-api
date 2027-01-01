@@ -25,9 +25,12 @@ import {
   ApiRateLimited,
   ApiSession,
 } from '../common/openapi/api-error.decorator.js';
-import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import {
+  ApiPage,
+  ApiPageWithTotals,
+} from '../common/pagination/api-page.decorator.js';
 import { PageQueryDto } from '../common/pagination/page-query.dto.js';
-import { Page } from '../common/pagination/page.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
@@ -192,14 +195,13 @@ export class BankCreditsController {
 - Por defecto trae las cuotas que faltan, recalculadas con lo que ya se pagó, los pagos a capital y la mora hasta hoy. Con \`?view=original\` trae la tabla completa del contrato.
 - El interés se cobra por día sobre el capital que falta, en años de 365 días, así que cambia un poco entre meses de 28 y 31 días.
 - La última cuota se ajusta para dejar la deuda en cero. Si la cuota que enviaste no alcanza para el plazo, la última es más grande.
-- Llega completa, sin páginas: son 480 cuotas como máximo.`,
+- Las cuotas llegan por páginas, en orden: son 480 como máximo. \`totalPayment\` y \`totalInterest\` suman la tabla completa, no solo la página.
+- Al pasar de página, repite el mismo \`view\`. Si registras un pago mientras tanto, vuelve a pedir la primera: las cuotas que faltan se recalculan.`,
   })
   @ApiCreditId()
-  @ApiOkResponse({
-    description: 'La tabla de amortización',
-    type: AmortizationResponseDto,
-  })
-  @ApiError(HttpStatus.BAD_REQUEST, 'La vista no es válida', [
+  @ApiPageWithTotals(
+    AmortizationResponseDto,
+    'Una página de las cuotas, con los totales de todas',
     {
       summary: 'Vista no válida',
       message: 'Validation failed',
@@ -208,15 +210,15 @@ export class BankCreditsController {
         'view must be one of the following values: remaining, original',
       ],
     },
-  ])
+  )
   @ApiCreditNotFound()
   async getAmortization(
     @CurrentUser() user: User,
     @CreditId() id: string,
-    @Query() { view }: AmortizationQueryDto,
-  ): Promise<AmortizationResponseDto> {
+    @Query() query: AmortizationQueryDto,
+  ): Promise<PageWithTotals<AmortizationResponseDto>> {
     const credit = await this.credits.get(user.id, id);
-    return AmortizationResponseDto.from(credit, view, today());
+    return AmortizationResponseDto.from(credit, query, today());
   }
 
   @Patch(':id')

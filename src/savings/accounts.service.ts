@@ -6,8 +6,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { violates } from '../common/database-error.js';
-import { Page } from '../common/pagination/page.js';
+import { PageQueryDto } from '../common/pagination/page-query.dto.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { byAmount, paginateList } from '../common/pagination/paginate-list.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import type { AccountType } from './savings-enums.js';
@@ -120,7 +122,11 @@ export abstract class AccountsService {
   }
 
   /** What the user has in each bank at the end of `day`. */
-  async summarize(userId: string, day: string): Promise<SavingsSummaryDto> {
+  async summarize(
+    userId: string,
+    day: string,
+    page: PageQueryDto,
+  ): Promise<PageWithTotals<SavingsSummaryDto>> {
     const rows = await this.accounts.manager.query<
       { id: string; name: string; balance: string; total: string }[]
     >(
@@ -135,17 +141,20 @@ export abstract class AccountsService {
        ) "sums"
        WHERE "user_id" = $1 AND ("account"."type" <> 'savings') = $3
          AND ("status" = 'active' OR "has" <> 0)
-       GROUP BY "bank"."id"
-       ORDER BY "balance" DESC, "bank"."name"`,
+       GROUP BY "bank"."id"`,
       [userId, day, this.isBank],
     );
-    return {
+    const { items, meta } = paginateList(rows, page, 'banks', (row) =>
+      byAmount(row.balance, row),
+    );
+    const data = {
       total: rows[0]?.total ?? '0.00',
-      banks: rows.map(({ id, name, balance }) => ({
+      banks: items.map(({ id, name, balance }) => ({
         bank: { id, name },
         balance,
       })),
     };
+    return new PageWithTotals(data, meta);
   }
 
   async update(

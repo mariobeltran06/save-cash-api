@@ -18,8 +18,8 @@ import { CreditPaymentResponseDto } from '../src/bank-credits/dto/credit-payment
 import { BankResponseDto } from '../src/banks/dto/bank-response.dto.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
-import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/bank-credits';
 const UNKNOWN = '/019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
@@ -246,7 +246,7 @@ describe('Bank credits (e2e)', () => {
         await send('get', `/${id}/amortization${query}`),
       );
 
-    const original = await table('?view=original');
+    const original = await table('?view=original&limit=100');
     expect(original).toMatchObject({
       totalPayment: '6085.47',
       totalInterest: '977.47',
@@ -262,9 +262,44 @@ describe('Bank credits (e2e)', () => {
       lateInterest: '0.00',
       balance: '4884.91',
     });
-    expect((await table()).installments).toEqual(
+    expect((await table('?limit=100')).installments).toEqual(
       original.installments.slice(1),
     );
+  });
+
+  it('pages the amortization table, with the totals of it all', async () => {
+    const { id } = await service.create(ana.id, HOUSE);
+    const read = (query: string) =>
+      send('get', `/${id}/amortization?view=original${query}`);
+
+    const first = await read('');
+    const { meta } = first.body as SuccessEnvelope<AmortizationResponseDto>;
+    expect(meta).toMatchObject({ limit: 20, hasMore: true });
+    const cursor = `&cursor=${meta?.nextCursor ?? ''}`;
+    const second = await read(cursor);
+
+    expect(second.body).toMatchObject({ meta: { hasMore: false } });
+    const pages = [first, second].map((page) =>
+      dataOf<AmortizationResponseDto>(page),
+    );
+    expect(
+      pages.flatMap(({ installments }) =>
+        installments.map((row) => row.number),
+      ),
+    ).toEqual(Array.from({ length: 36 }, (_, index) => index + 1));
+    expect(pages.map(({ totalPayment }) => totalPayment)).toEqual([
+      '6085.47',
+      '6085.47',
+    ]);
+    // The cursor is only for its view.
+    expect(
+      (
+        await send(
+          'get',
+          `/${id}/amortization?cursor=${meta?.nextCursor ?? ''}`,
+        )
+      ).body,
+    ).toMatchObject({ error: { code: 'INVALID_CURSOR' } });
   });
 
   it('takes extra payments only on the allowed days', async () => {
@@ -365,8 +400,7 @@ describe('Bank credits (e2e)', () => {
     const { id } = await service.create(ana.id, HOUSE);
     await service.create(ana.id, { ...HOUSE, affectsBalance: false });
     await service.addPayment(ana.id, id, PAYMENT);
-    const february = () =>
-      app.get(TransactionsService).summarize(ana.id, '2026-02');
+    const february = () => monthTotals(app, ana.id, '2026-02');
 
     expect(await february()).toMatchObject({
       previousBalance: '5000.00',

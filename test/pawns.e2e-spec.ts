@@ -14,6 +14,7 @@ import { PawnsService } from '../src/pawns/pawns.service.js';
 import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/pawns';
 const UNKNOWN = '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
@@ -76,7 +77,7 @@ describe('Pawns (e2e)', () => {
     (await transactions.list(ana.id, { limit: 20 })).items;
   /** income, loansIn, loansOut and balance. */
   const totals = async (month: string) => {
-    const summary = await transactions.summarize(ana.id, month);
+    const summary = await monthTotals(app, ana.id, month);
     const { income, loansIn, loansOut, balance } = summary;
     return [income, loansIn, loansOut, balance];
   };

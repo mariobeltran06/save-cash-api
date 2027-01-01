@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum } from 'class-validator';
 import { fromCents } from '../../common/money.js';
+import { PageQueryDto } from '../../common/pagination/page-query.dto.js';
+import { PageWithTotals } from '../../common/pagination/page.js';
+import { paginateList } from '../../common/pagination/paginate-list.js';
 import { BankCredit } from '../bank-credit.entity.js';
 import { Installment, planOf, remainingTable } from '../credit-ledger.js';
 
@@ -9,7 +12,7 @@ export enum AmortizationView {
   Original = 'original',
 }
 
-export class AmortizationQueryDto {
+export class AmortizationQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description:
       '`remaining`: las cuotas que faltan, recalculadas con lo ya pagado, los pagos a capital y la mora. `original`: la tabla completa del contrato, sin contar los pagos',
@@ -77,40 +80,49 @@ export class InstallmentDto {
 
 export class AmortizationResponseDto {
   @ApiProperty({
-    description: 'La suma de todas las cuotas de la tabla, en dólares (USD)',
+    description:
+      'La suma de todas las cuotas de la tabla, no solo las de esta página, en dólares (USD)',
     example: '6085.47',
   })
   totalPayment!: string;
 
   @ApiProperty({
-    description: 'La suma del interés de la tabla, sin la mora',
+    description: 'La suma del interés de toda la tabla, sin la mora',
     example: '977.47',
   })
   totalInterest!: string;
 
   @ApiProperty({
     description:
-      'Las cuotas, de la primera a la última. Vacía si ya no se debe nada',
+      'Las cuotas de esta página, de la primera a la última. Vacía si ya no se debe nada',
     type: [InstallmentDto],
   })
   installments!: InstallmentDto[];
 
   static from(
     credit: BankCredit,
-    view: AmortizationView,
+    { view, ...page }: AmortizationQueryDto,
     day: string,
-  ): AmortizationResponseDto {
+  ): PageWithTotals<AmortizationResponseDto> {
     const table =
       view === AmortizationView.Original
         ? planOf(credit).table
         : remainingTable(credit, credit, day);
     const total = (column: 'payment' | 'interest') =>
       fromCents(table.reduce((sum, row) => sum + row[column], 0n));
-    return {
+    const { items, meta } = paginateList(
+      table,
+      page,
+      `installments ${view}`,
+      ({ number }) => ({ value: String(number), id: '' }),
+      'ASC',
+    );
+    const data = {
       totalPayment: total('payment'),
       totalInterest: total('interest'),
-      installments: table.map(toDto),
+      installments: items.map(toDto),
     };
+    return new PageWithTotals(data, meta);
   }
 }
 

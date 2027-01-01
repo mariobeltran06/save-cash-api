@@ -114,11 +114,14 @@ it('says what is left and what it earns', () => {
 it('adds up each bank, from the most to the least', () => {
   const cuscatlan = { id: 'banco-cuscatlan', name: 'Banco Cuscatlán' };
   expect(
-    TermDepositsSummaryDto.from([
-      depositOf({}),
-      depositOf({ bankId: cuscatlan.id, bank: cuscatlan as never }),
-      depositOf({ bankId: cuscatlan.id, bank: cuscatlan as never }),
-    ]),
+    TermDepositsSummaryDto.from(
+      [
+        depositOf({}),
+        depositOf({ bankId: cuscatlan.id, bank: cuscatlan as never }),
+        depositOf({ bankId: cuscatlan.id, bank: cuscatlan as never }),
+      ],
+      { limit: 20 },
+    ).data,
   ).toEqual({
     total: '3000.00',
     estimatedInterest: '73.98',
@@ -131,7 +134,7 @@ it('adds up each bank, from the most to the least', () => {
       },
     ],
   });
-  expect(TermDepositsSummaryDto.from([])).toEqual({
+  expect(TermDepositsSummaryDto.from([], { limit: 20 }).data).toEqual({
     total: '0.00',
     estimatedInterest: '0.00',
     banks: [],

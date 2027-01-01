@@ -14,8 +14,8 @@ import { CreditCardsService } from '../src/credit-cards/credit-cards.service.js'
 import { CreditCardResponseDto } from '../src/credit-cards/dto/credit-card-response.dto.js';
 import { ExtraFinancingResponseDto } from '../src/extra-financings/dto/extra-financing-response.dto.js';
 import { ExtraFinancingsService } from '../src/extra-financings/extra-financings.service.js';
-import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/extra-financings';
 const CARDS = '/api/v1/credit-cards';
@@ -161,8 +161,11 @@ describe('Extra financings (e2e)', () => {
     expect(dataOf(await send('get', path))).toMatchObject({
       remainingAmount: '1100.00',
     });
-    const table = await send('get', `${path}/amortization`);
-    expect(table.body).toMatchObject({ data: { totalPayment: '1100.00' } });
+    const table = await send('get', `${path}/amortization?limit=1`);
+    expect(table.body).toMatchObject({
+      data: { totalPayment: '1100.00' },
+      meta: { limit: 1, hasMore: true },
+    });
     expect((await send('delete', `${path}/payments/${paymentId}`)).status).toBe(
       200,
     );
@@ -241,7 +244,6 @@ describe('Extra financings (e2e)', () => {
     const { id } = await add();
     await add({ affectsBalance: false });
     // 140.00 to the bank: 100.00 of the installment and 40.00 of a purchase.
-    const transactions = app.get(TransactionsService);
     await call('post', '/api/v1/transactions', {
       type: 'expense',
       amount: '40',
@@ -255,7 +257,7 @@ describe('Extra financings (e2e)', () => {
     });
     await service.addPayment(ana.id, id, PAYMENT);
 
-    const february = () => transactions.summarize(ana.id, '2026-02');
+    const february = () => monthTotals(app, ana.id, '2026-02');
     expect(await february()).toMatchObject({
       previousBalance: '1200.00',
       expense: '40.00',

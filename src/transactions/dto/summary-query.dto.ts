@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Matches } from 'class-validator';
+import { PageQueryDto } from '../../common/pagination/page-query.dto.js';
 
-export class SummaryQueryDto {
+export class SummaryQueryDto extends PageQueryDto {
   @ApiProperty({
     description:
       'Mes del resumen (`YYYY-MM`). Envía el que ve el usuario en su dispositivo: la API no conoce su zona horaria',

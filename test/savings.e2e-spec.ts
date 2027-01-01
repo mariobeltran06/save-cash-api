@@ -30,6 +30,7 @@ import { SavingsService } from '../src/savings/savings.service.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { TransactionType } from '../src/transactions/transaction-type.js';
 import { User } from '../src/users/user.entity.js';
+import { monthTotals } from './month-totals.js';
 
 const PATH = '/api/v1/savings-accounts';
 const UNKNOWN = '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47';
@@ -95,7 +96,7 @@ describe('Savings (e2e)', () => {
   };
   /** previousBalance, savingsDeposits, savingsWithdrawals and balance. */
   const totals = async (month: string) => {
-    const summary = await app.get(TransactionsService).summarize(ana.id, month);
+    const summary = await monthTotals(app, ana.id, month);
     const { previousBalance, savingsDeposits, savingsWithdrawals } = summary;
     return [
       previousBalance,
@@ -235,6 +236,18 @@ describe('Savings (e2e)', () => {
         { bank: { id: 'banco-cuscatlan' }, balance: '600.00' },
       ],
     });
+
+    const top = await send('get', '/summary?limit=1');
+    const { meta } = top.body as SuccessEnvelope<unknown>;
+    expect(top.body).toMatchObject({
+      data: { total: '1250.00', banks: [{ bank: { id: 'banco-agricola' } }] },
+      meta: { limit: 1, hasMore: true },
+    });
+    const rest = await send('get', `/summary?cursor=${meta?.nextCursor ?? ''}`);
+    expect(rest.body).toMatchObject({
+      data: { total: '1250.00', banks: [{ bank: { id: 'banco-cuscatlan' } }] },
+      meta: { nextCursor: null, hasMore: false },
+    });
     const list = async (query: string) =>
       dataOf<object[]>(await send('get', query)).length;
     expect(await list('?bankId=banco-cuscatlan')).toBe(2);
@@ -268,9 +281,7 @@ describe('Savings (e2e)', () => {
       '0.00',
       '-60.00',
     ]);
-    const summary = await app
-      .get(TransactionsService)
-      .summarize(ana.id, '2026-02');
+    const summary = await monthTotals(app, ana.id, '2026-02');
     expect(summary).toMatchObject({ income: '0.00', expense: '0.00' });
   });
 

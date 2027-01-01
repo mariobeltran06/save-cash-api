@@ -25,9 +25,12 @@ import {
   ApiRateLimited,
   ApiSession,
 } from '../common/openapi/api-error.decorator.js';
-import { ApiPage } from '../common/pagination/api-page.decorator.js';
+import {
+  ApiPage,
+  ApiPageWithTotals,
+} from '../common/pagination/api-page.decorator.js';
 import { PageQueryDto } from '../common/pagination/page-query.dto.js';
-import { Page } from '../common/pagination/page.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
 import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
@@ -198,14 +201,13 @@ export class TaxDebtsController {
 - El interés se cobra por día sobre lo que falta, en años de 365 días. Con amnistía fiscal es cero.
 - La última cuota se ajusta para dejar la deuda en cero.
 - \`insurance\` y \`lateInterest\` son siempre \`"0.00"\`: solo los cobran los bancos.
-- Llega completa, sin páginas: son 120 cuotas como máximo.`,
+- Las cuotas llegan por páginas, en orden: son 120 como máximo. \`totalPayment\` y \`totalInterest\` suman la tabla completa, no solo la página.
+- Al pasar de página, repite el mismo \`view\`. Si registras un pago mientras tanto, vuelve a pedir la primera: las cuotas que faltan se recalculan.`,
   })
   @ApiDebtId()
-  @ApiOkResponse({
-    description: 'Las cuotas',
-    type: AmortizationResponseDto,
-  })
-  @ApiError(HttpStatus.BAD_REQUEST, 'La vista no es válida', [
+  @ApiPageWithTotals(
+    AmortizationResponseDto,
+    'Una página de las cuotas, con los totales de todas',
     {
       summary: 'Vista no válida',
       message: 'Validation failed',
@@ -214,15 +216,15 @@ export class TaxDebtsController {
         'view must be one of the following values: remaining, original',
       ],
     },
-  ])
+  )
   @ApiDebtNotFound()
   async getAmortization(
     @CurrentUser() user: User,
     @DebtId() id: string,
-    @Query() { view }: AmortizationQueryDto,
-  ): Promise<AmortizationResponseDto> {
+    @Query() query: AmortizationQueryDto,
+  ): Promise<PageWithTotals<AmortizationResponseDto>> {
     const debt = await this.debts.get(user.id, id);
-    return AmortizationResponseDto.from(debt, view, today());
+    return AmortizationResponseDto.from(debt, query, today());
   }
 
   @Patch(':id')

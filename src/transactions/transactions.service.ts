@@ -17,7 +17,9 @@ import { CREDIT_BALANCE } from '../bank-credits/bank-credit.entity.js';
 import { violates } from '../common/database-error.js';
 import { fromCents } from '../common/money.js';
 import { recordLocked, isRecent } from '../common/record-lock.js';
-import { Page } from '../common/pagination/page.js';
+import { PageQueryDto } from '../common/pagination/page-query.dto.js';
+import { Page, PageWithTotals } from '../common/pagination/page.js';
+import { byAmount, paginateList } from '../common/pagination/paginate-list.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
 import {
@@ -38,6 +40,7 @@ import {
 } from '../savings/savings-ledger.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
+import { SummaryQueryDto } from './dto/summary-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import {
@@ -171,10 +174,13 @@ export class TransactionsService {
   }
 
   /** From one snapshot, so the totals and the categories always add up. */
-  async summarize(userId: string, month: string): Promise<SummaryResponseDto> {
+  async summarize(
+    userId: string,
+    { month, ...page }: SummaryQueryDto,
+  ): Promise<PageWithTotals<SummaryResponseDto>> {
     await forfeitLapsed(this.transactions.manager, userId);
     return this.transactions.manager.transaction('REPEATABLE READ', (manager) =>
-      summarize(manager, userId, month),
+      summarize(manager, userId, month, page),
     );
   }
 
@@ -323,7 +329,8 @@ async function summarize(
   manager: EntityManager,
   userId: string,
   month: string,
-): Promise<SummaryResponseDto> {
+  page: PageQueryDto,
+): Promise<PageWithTotals<SummaryResponseDto>> {
   const firstDay = `${month}-01`;
   const events = await manager.query<CardEvent[]>(
     `SELECT "card"."id" AS "cardId", "initial_balance" AS "initialBalance",
@@ -481,8 +488,7 @@ async function summarize(
        CROSS JOIN "savings_totals"
        CROSS JOIN "initial_totals"
        LEFT JOIN "groups" ON TRUE
-       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
-       ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
+       LEFT JOIN "categories" "category" ON "category"."id" = "category_id"`,
     [
       userId,
       firstDay,
@@ -504,7 +510,26 @@ async function summarize(
       balance,
     },
   ] = rows;
-  return {
+  const expenses = rows.flatMap(({ categoryId, categoryName, spent }) =>
+    spent === null
+      ? []
+      : [
+          {
+            category:
+              categoryId !== null && categoryName !== null
+                ? { id: categoryId, name: categoryName }
+                : null,
+            total: spent,
+          },
+        ],
+  );
+  const { items, meta } = paginateList(
+    expenses,
+    page,
+    `expenses ${month}`,
+    ({ category, total }) => byAmount(total, category),
+  );
+  const data = {
     month,
     previousBalance,
     income,
@@ -515,20 +540,9 @@ async function summarize(
     savingsDeposits,
     savingsWithdrawals,
     balance,
-    expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
-      spent === null
-        ? []
-        : [
-            {
-              category:
-                categoryId !== null && categoryName !== null
-                  ? { id: categoryId, name: categoryName }
-                  : null,
-              total: spent,
-            },
-          ],
-    ),
+    expensesByCategory: items,
   };
+  return new PageWithTotals(data, meta);
 }
 
 /**
