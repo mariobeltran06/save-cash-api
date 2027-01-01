@@ -331,7 +331,7 @@ El resumen del mes suma en SQL y responde así:
 ```
 
 - Sin `installments` se paga de un solo, en `firstPaymentDate`.
-- Sin amnistía fiscal son obligatorias dos tasas anuales (`INTEREST_RATE_REQUIRED`): `interestRate`, para los primeros 60 días desde `date`, el día en que venció el impuesto, y `overdueInterestRate`, desde el día 61. Ninguna está en el código: las ingresa el usuario.
+- Sin amnistía fiscal son obligatorias dos tasas anuales (`INTEREST_RATE_REQUIRED`): `interestRate`, para los primeros 60 días desde `date`, el día en que venció el impuesto, y `overdueInterestRate`, desde el día 61. Los 60 días son el valor por defecto de `overdueAfterDays`, que se puede cambiar en cada deuda. Ninguna tasa está en el código: las ingresa el usuario.
 - Hacienda cambia las tasas cada seis meses. Las nuevas se guardan con su día de inicio en `rate_changes`, así que no alteran el interés anterior, ni la cuota: la diferencia va en la última. `rateDays()`, en `credit-ledger.ts`, aplica a cada día la que le toca.
 - Con `hasTaxAmnesty: true` no se envían (`INTEREST_WITH_AMNESTY`) y se paga solo el monto.
 - Son filas de `bank_credits` con `has_tax_amnesty` en vez de `bank_id`, así que comparten con los créditos bancarios los cálculos, los pagos, los comprobantes y el bloqueo a los 3 meses. Toda consulta de créditos filtra con `ofKind()`.

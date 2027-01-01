@@ -111,6 +111,7 @@ describe('Tax debts (e2e)', () => {
       hasTaxAmnesty: true,
       interestRate: null,
       overdueInterestRate: null,
+      overdueAfterDays: 60,
       rateChanges: [],
       currentInterestRate: null,
       installments: 9,
@@ -285,6 +286,32 @@ describe('Tax debts (e2e)', () => {
     }
     const theirs = await send('post', `/${id}/rates`, rates, luisToken);
     expect(theirs.status).toBe(404);
+  });
+
+  it('raises the rate after the days that the user says', async () => {
+    const terms = { ...WITH_INTEREST, date: '2025-11-11' };
+    const debt = dataOf(
+      await send('post', '', { ...terms, overdueAfterDays: 100 }),
+    );
+    // 100 days of 0.20 and 10 of 0.40.
+    expect(debt).toMatchObject({
+      overdueAfterDays: 100,
+      interestAmount: '24.00',
+    });
+    for (const [overdueAfterDays, interestAmount, currentInterestRate] of [
+      [110, '22.00', '7.30'],
+      [0, '44.00', '14.60'],
+    ]) {
+      const changed = await send('patch', `/${debt.id}`, { overdueAfterDays });
+      expect(dataOf(changed)).toMatchObject({
+        overdueAfterDays,
+        interestAmount,
+        currentInterestRate,
+      });
+    }
+    // The other changes keep them.
+    const other = await send('patch', `/${debt.id}`, { description: 'Renta' });
+    expect(dataOf(other)).toMatchObject({ overdueAfterDays: 0 });
   });
 
   it('only subtracts its payments, even when it is paid', async () => {

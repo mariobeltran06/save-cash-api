@@ -8,6 +8,9 @@ export class AddTaxDebts1798779034242 implements MigrationInterface {
       `ALTER TABLE "bank_credits" ADD "has_tax_amnesty" boolean`,
     );
     await queryRunner.query(
+      `ALTER TABLE "bank_credits" ADD "overdue_after_days" smallint NOT NULL DEFAULT '60'`,
+    );
+    await queryRunner.query(
       `ALTER TABLE "bank_credits" ADD "overdue_interest_rate" numeric(5,2)`,
     );
     await queryRunner.query(
@@ -44,6 +47,9 @@ export class AddTaxDebts1798779034242 implements MigrationInterface {
     );
     await queryRunner.query(
       `ALTER TABLE "bank_credits" DROP COLUMN "overdue_interest_rate"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "bank_credits" DROP COLUMN "overdue_after_days"`,
     );
     await queryRunner.query(
       `ALTER TABLE "bank_credits" DROP COLUMN "has_tax_amnesty"`,

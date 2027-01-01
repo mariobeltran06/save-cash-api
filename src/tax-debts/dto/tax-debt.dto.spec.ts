@@ -21,6 +21,7 @@ const invalid = (
 
 it.each([
   {},
+  { overdueAfterDays: 0 },
   { installments: 9, installmentAmount: '112.50' },
   { hasTaxAmnesty: true, interestRate: null, overdueInterestRate: null },
 ])('accepts %o', (change) => {
@@ -34,6 +35,9 @@ it.each([
   ['overdueInterestRate', '-1'],
   ['hasTaxAmnesty', null],
   ['hasTaxAmnesty', 'true'],
+  ['overdueAfterDays', -1],
+  ['overdueAfterDays', null],
+  ['overdueAfterDays', 1.5],
   ['installments', 0],
   ['installments', 121],
   ['installments', null],

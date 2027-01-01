@@ -67,6 +67,7 @@ const paymentBeforeCredit = () =>
 export type CreditChanges = UpdateBankCreditDto & {
   creditCardId?: string;
   hasTaxAmnesty?: boolean;
+  overdueAfterDays?: number;
   overdueInterestRate?: string | null;
   rateChanges?: RateChange[];
 };
@@ -313,6 +314,7 @@ const columnsOf = (body: CreditChanges) => ({
   bankId: body.bankId,
   creditCardId: body.creditCardId,
   hasTaxAmnesty: body.hasTaxAmnesty,
+  overdueAfterDays: body.overdueAfterDays,
   overdueInterestRate: body.overdueInterestRate,
   rateChanges: body.rateChanges,
   amount: body.amount,

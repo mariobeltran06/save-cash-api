@@ -12,7 +12,11 @@ import {
 import { Bank } from '../banks/bank.entity.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { User } from '../users/user.entity.js';
-import { ExtraPaymentEffect, TermUnit } from './credit-enums.js';
+import {
+  ExtraPaymentEffect,
+  TAX_OVERDUE_DAYS,
+  TermUnit,
+} from './credit-enums.js';
 import type { Prepayment, RateChange } from './credit-ledger.js';
 
 export const CREDIT_BANK_KEY = 'FK_bank_credits_bank';
@@ -97,7 +101,15 @@ export class BankCredit {
   @Column({ name: 'has_tax_amnesty', type: 'boolean', nullable: true })
   hasTaxAmnesty!: boolean | null;
 
-  /** The yearly rate of a tax debt from its day 61. Null with an amnesty. */
+  /** How many days a tax debt has its first rate. The others don't use it. */
+  @Column({
+    name: 'overdue_after_days',
+    type: 'smallint',
+    default: TAX_OVERDUE_DAYS,
+  })
+  overdueAfterDays!: number;
+
+  /** The yearly rate of a tax debt after those days. Null with an amnesty. */
   @Column({
     name: 'overdue_interest_rate',
     type: 'numeric',

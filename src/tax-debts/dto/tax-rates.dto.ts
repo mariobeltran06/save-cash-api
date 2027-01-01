@@ -17,7 +17,7 @@ export class CreateTaxRatesDto {
 
   @ApiProperty({
     description:
-      'La tasa **anual** de los primeros 60 días de atraso, como texto (`"7.90"` es 7.90 %)',
+      'La tasa **anual** de los primeros `overdueAfterDays` días de atraso, como texto (`"7.90"` es 7.90 %)',
     example: '7.90',
     pattern: PERCENTAGE.source,
   })
@@ -25,7 +25,8 @@ export class CreateTaxRatesDto {
   interestRate!: string;
 
   @ApiProperty({
-    description: 'La tasa **anual** después de 60 días de atraso, como texto',
+    description:
+      'La tasa **anual** después de `overdueAfterDays` días de atraso, como texto',
     example: '11.90',
     pattern: PERCENTAGE.source,
   })
@@ -42,13 +43,14 @@ export class TaxRatesDto {
   from!: string;
 
   @ApiProperty({
-    description: 'La tasa anual de los primeros 60 días de atraso',
+    description:
+      'La tasa anual de los primeros `overdueAfterDays` días de atraso',
     example: '7.90',
   })
   interestRate!: string;
 
   @ApiProperty({
-    description: 'La tasa anual después de 60 días de atraso',
+    description: 'La tasa anual después de `overdueAfterDays` días de atraso',
     example: '11.90',
   })
   overdueInterestRate!: string;

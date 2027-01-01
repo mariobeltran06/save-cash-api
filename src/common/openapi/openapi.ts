@@ -108,7 +108,7 @@ Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB c
 | En cuotas | Cuántas, en \`installments\`. Vencen cada mes, el mismo día que la primera |
 | En cuotas, y luego de un solo lo que falta | \`POST /tax-debts/{id}/payoff\`, cualquier día |
 
-Sin amnistía fiscal hay que indicar las dos tasas anuales de Hacienda: \`interestRate\`, para los primeros 60 días desde que venció el impuesto, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Cuando Hacienda las cambie, registra las nuevas en \`POST /tax-debts/{id}/rates\` con el día desde el que rigen: el interés de los días anteriores no cambia. La app no trae ninguna tasa puesta.
+Sin amnistía fiscal hay que indicar las dos tasas anuales de Hacienda: \`interestRate\`, para los primeros 60 días desde que venció el impuesto, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Esos 60 días se pueden cambiar en cada deuda con \`overdueAfterDays\`. Cuando Hacienda las cambie, registra las nuevas en \`POST /tax-debts/{id}/rates\` con el día desde el que rigen: el interés de los días anteriores no cambia. La app no trae ninguna tasa puesta.
 
 El interés se cobra por día sobre lo que falta, con años de 365 días, y el interés sin pagar no genera más interés. Con \`hasTaxAmnesty: true\` se paga solo el monto. Son cálculos para llevar la cuenta: lo que vale es lo que diga Hacienda. La app no revisa si tu deuda puede entrar en una amnistía ni cuántas cuotas permite la ley. El día de hoy es el de El Salvador.
 

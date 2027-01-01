@@ -29,7 +29,7 @@ export class TaxDebtResponseDto {
 
   @ApiProperty({
     description:
-      'La tasa anual de los primeros 60 días de atraso, en porcentaje, desde el inicio de la deuda; `null` si hay amnistía fiscal',
+      'La tasa anual de los primeros `overdueAfterDays` días de atraso, en porcentaje, desde el inicio de la deuda; `null` si hay amnistía fiscal',
     type: String,
     nullable: true,
     example: '7.90',
@@ -38,12 +38,20 @@ export class TaxDebtResponseDto {
 
   @ApiProperty({
     description:
-      'La tasa anual después de 60 días de atraso, desde el inicio de la deuda; `null` si hay amnistía fiscal',
+      'La tasa anual después de `overdueAfterDays` días de atraso, desde el inicio de la deuda; `null` si hay amnistía fiscal',
     type: String,
     nullable: true,
     example: '11.90',
   })
   overdueInterestRate!: string | null;
+
+  @ApiProperty({
+    description:
+      'Cuántos días de atraso se cobra la primera tasa antes de pasar a la segunda',
+    type: 'integer',
+    example: 60,
+  })
+  overdueAfterDays!: number;
 
   @ApiProperty({
     description:
@@ -203,6 +211,7 @@ export class TaxDebtResponseDto {
       hasTaxAmnesty,
       interestRate: hasTaxAmnesty ? null : credit.interestRate,
       overdueInterestRate: debt.overdueInterestRate,
+      overdueAfterDays: debt.overdueAfterDays,
       rateChanges: debt.rateChanges,
       currentInterestRate: hasTaxAmnesty ? null : fromCents(rateOn(debt, day)),
       installments: credit.term,

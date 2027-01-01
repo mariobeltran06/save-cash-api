@@ -3,7 +3,11 @@ import { LoanFrequency } from '../loans/loan-enums.js';
 import { installmentDate } from '../loans/loan-schedule.js';
 import type { BankCreditPayment } from './bank-credit-payment.entity.js';
 import type { BankCredit } from './bank-credit.entity.js';
-import { ExtraPaymentEffect, TermUnit } from './credit-enums.js';
+import {
+  ExtraPaymentEffect,
+  TermUnit,
+  TAX_OVERDUE_DAYS,
+} from './credit-enums.js';
 
 export type CreditTerms = Pick<
   BankCredit,
@@ -19,7 +23,13 @@ export type CreditTerms = Pick<
   | 'firstPaymentDate'
 > &
   Partial<
-    Pick<BankCredit, 'hasTaxAmnesty' | 'overdueInterestRate' | 'rateChanges'>
+    Pick<
+      BankCredit,
+      | 'hasTaxAmnesty'
+      | 'overdueInterestRate'
+      | 'overdueAfterDays'
+      | 'rateChanges'
+    >
   >;
 export type CreditSums = Pick<
   BankCredit,
@@ -37,7 +47,7 @@ export type CreditSums = Pick<
 export interface RateChange {
   from: string;
   interestRate: string;
-  /** From the day 61 of the debt. */
+  /** From the day after `overdueAfterDays`. */
   overdueInterestRate: string;
 }
 /** Money that went straight to the principal. */
@@ -70,8 +80,6 @@ export interface Installment {
 
 const DAY = 86_400_000;
 const DAYS_IN_YEAR = 365;
-/** How long a tax debt has its first rate, by law. */
-const DAYS_BEFORE_OVERDUE = 60;
 /** A year of interest, in hundredths of a percent. */
 const YEAR = BigInt(DAYS_IN_YEAR) * 10_000n;
 
@@ -386,6 +394,7 @@ function rateDays(
     date,
     interestRate,
     overdueInterestRate,
+    overdueAfterDays = TAX_OVERDUE_DAYS,
     rateChanges = [],
     hasTaxAmnesty,
   }: CreditTerms,
@@ -415,7 +424,7 @@ function rateDays(
     if (last <= first) continue;
     const overdueDays = Math.min(
       last - first,
-      Math.max(0, last - DAYS_BEFORE_OVERDUE),
+      Math.max(0, last - overdueAfterDays),
     );
     sum +=
       toCents(usual) * BigInt(last - first - overdueDays) +

@@ -7,6 +7,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { TAX_OVERDUE_DAYS } from '../../bank-credits/credit-enums.js';
 import {
   AMOUNT,
   IsAmount,
@@ -19,6 +20,8 @@ import {
 } from '../../common/validation/is-percentage.decorator.js';
 
 const MAX_INSTALLMENTS = 120;
+/** 10 years. */
+const MAX_OVERDUE_DAYS = 3650;
 
 export class CreateTaxDebtDto {
   @ApiProperty({
@@ -43,7 +46,7 @@ export class CreateTaxDebtDto {
 
   @ApiPropertyOptional({
     description:
-      'La tasa de interés **anual** de Hacienda para los primeros 60 días de atraso, como texto (`"7.90"` es 7.90 %): la que regía en `date`. Obligatoria si no hay amnistía fiscal. Si luego cambia, regístrala en `POST /api/v1/tax-debts/{id}/rates`',
+      'La tasa de interés **anual** de Hacienda para los primeros días de atraso (60, si no cambias `overdueAfterDays`), como texto (`"7.90"` es 7.90 %): la que regía en `date`. Obligatoria si no hay amnistía fiscal. Si luego cambia, regístrala en `POST /api/v1/tax-debts/{id}/rates`',
     type: String,
     nullable: true,
     example: '7.90',
@@ -55,7 +58,7 @@ export class CreateTaxDebtDto {
 
   @ApiPropertyOptional({
     description:
-      'La tasa de interés **anual** de Hacienda después de 60 días de atraso, como texto: la que regía en `date`. Se aplica sola desde el día 61. Obligatoria si no hay amnistía fiscal',
+      'La tasa de interés **anual** de Hacienda cuando pasan los `overdueAfterDays` días de atraso, como texto: la que regía en `date`. Se aplica sola desde el día siguiente. Obligatoria si no hay amnistía fiscal',
     type: String,
     nullable: true,
     example: '11.90',
@@ -64,6 +67,21 @@ export class CreateTaxDebtDto {
   @IsOptional()
   @IsPercentage()
   overdueInterestRate?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Cuántos días de atraso, contados desde `date`, se cobra `interestRate` antes de pasar a `overdueInterestRate`. Con `0` se cobra la segunda desde el primer día. Con amnistía fiscal no se usa',
+    type: 'integer',
+    minimum: 0,
+    maximum: MAX_OVERDUE_DAYS,
+    default: TAX_OVERDUE_DAYS,
+    example: TAX_OVERDUE_DAYS,
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_OVERDUE_DAYS)
+  overdueAfterDays?: number;
 
   @ApiPropertyOptional({
     description:
@@ -94,7 +112,7 @@ export class CreateTaxDebtDto {
 
   @ApiProperty({
     description:
-      'Día en que venció el impuesto, en el calendario del usuario (`YYYY-MM-DD`). Desde ahí corre el interés y se cuentan los 60 días, aunque Hacienda te haya dado cuotas después. Ningún pago puede ser anterior',
+      'Día en que venció el impuesto, en el calendario del usuario (`YYYY-MM-DD`). Desde ahí corre el interés y se cuentan los `overdueAfterDays` días, aunque Hacienda te haya dado cuotas después. Ningún pago puede ser anterior',
     format: 'date',
     example: '2026-01-10',
   })

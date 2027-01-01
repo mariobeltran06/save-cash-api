@@ -17,3 +17,6 @@ export enum ExtraPaymentEffect {
   /** The same last day, so each installment is less. */
   LowerInstallment = 'lower_installment',
 }
+
+/** When the tax office raises its rate, unless the user says another day. */
+export const TAX_OVERDUE_DAYS = 60;

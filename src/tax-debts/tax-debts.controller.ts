@@ -131,7 +131,7 @@ export class TaxDebtsController {
 
 - Envía el monto, el día en que venció el impuesto y el día en que vence el primer pago.
 - Se paga de un solo si no envías \`installments\`, o en las cuotas mensuales que indiques ahí.
-- Sin amnistía fiscal son obligatorias las dos tasas: \`interestRate\`, para los primeros 60 días de atraso, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Envía las que regían en \`date\`; las que Hacienda haya publicado después van en \`POST /api/v1/tax-debts/{id}/rates\`. Con \`hasTaxAmnesty: true\` se paga solo el monto, sin intereses.
+- Sin amnistía fiscal son obligatorias las dos tasas: \`interestRate\`, para los primeros 60 días de atraso, y \`overdueInterestRate\`, que se aplica sola desde el día 61. Si son otros días, envíalos en \`overdueAfterDays\`. Envía las que regían en \`date\`; las que Hacienda haya publicado después van en \`POST /api/v1/tax-debts/{id}/rates\`. Con \`hasTaxAmnesty: true\` se paga solo el monto, sin intereses.
 - Si no envías \`installmentAmount\`, la API calcula una cuota fija.
 - Si diste una prima, regístrala como un gasto y envía en \`amount\` y en \`installments\` solo lo que quedó.
 - Registrarla no cambia el balance, porque no recibiste dinero. Solo restan sus pagos.
@@ -232,6 +232,7 @@ export class TaxDebtsController {
 
 - Si entró en una amnistía fiscal, envía \`hasTaxAmnesty: true\`: se quita todo el interés, y lo que ya habías pagado de él baja la deuda. Si Hacienda no te lo reconoció, corrige también \`amount\`.
 - Si perdió la amnistía, envía \`hasTaxAmnesty: false\` con las dos tasas.
+- Si cambias \`overdueAfterDays\`, el interés se vuelve a calcular desde el inicio con esos días.
 - Si Hacienda cambió las tasas no las corrijas aquí, porque cambiaría el interés de los días anteriores: usa \`POST /api/v1/tax-debts/{id}/rates\`.
 - Una deuda ya pagada no se puede corregir si tiene algún pago registrado hace más de 3 meses.
 
