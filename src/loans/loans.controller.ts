@@ -30,6 +30,10 @@ import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
 import { today } from '../common/today.js';
+import {
+  INVALID_SAVINGS_PAYMENT,
+  SAVINGS_PAYMENT_ERRORS,
+} from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import { CreateLoanMovementDto } from './dto/create-loan-movement.dto.js';
 import { CreateLoanDto } from './dto/create-loan.dto.js';
@@ -223,6 +227,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       summary: 'La deuda quedaría en menos de lo ya pagado',
       ...LOAN_BELOW_PAID,
     },
+    INVALID_SAVINGS_PAYMENT,
   )
   @ApiRecordLock(
     'El préstamo está cancelado y tiene pagos registrados hace más de 3 meses',
@@ -266,6 +271,7 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
 - Para cancelar toda la deuda, usa \`POST /api/v1/loans/{id}/payoff\`.
 - El interés del mes se cobra antes que los movimientos de ese mismo día.
 - Si se presta más en un préstamo ya pagado, vuelve a \`pending\`.
+- Si pagas lo que debes desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro movimiento.`,
   })
   @ApiLoanId()
@@ -290,6 +296,8 @@ El total no puede quedar por debajo de lo ya pagado. Para registrar un pago, o q
       message: 'Principal amount must be part of a payment',
       code: 'INVALID_PRINCIPAL_AMOUNT',
     },
+    INVALID_SAVINGS_PAYMENT,
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiLoanNotFound()
   async addMovement(
@@ -327,6 +335,8 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/loans/{id}/movements/{move
       message: 'Payment is more than what is left to pay',
       code: 'PAYMENT_EXCEEDS_LOAN',
     },
+    INVALID_SAVINGS_PAYMENT,
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiLoanNotFound()
   async payOff(

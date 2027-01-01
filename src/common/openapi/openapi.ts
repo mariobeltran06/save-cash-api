@@ -107,14 +107,17 @@ Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB c
 | Ya tenías dinero en la cuenta | \`initialBalance\` | No cambia |
 | Apartaste dinero | Un movimiento \`deposit\` | Resta en \`savingsDeposits\`. No es un gasto |
 | Sacaste dinero | Un movimiento \`withdrawal\` | Suma en \`savingsWithdrawals\`. No es un ingreso |
+| Pagaste un gasto o una deuda desde la cuenta | El gasto o el pago, con \`savingsAccountId\` | El retiro se registra solo: suma lo mismo que resta el pago, así que cada dólar cuenta una vez |
 | El banco te pagó intereses | Un movimiento \`interest\` | No cambia hasta que los saques |
 | Pasaste dinero a otra de tus cuentas | Un \`withdrawal\` en una y un \`deposit\` en la otra | Uno compensa al otro |
-| El banco te cobró una comisión | Un \`withdrawal\` y un gasto en \`/transactions\` | Cuenta como gasto |
+| El banco te cobró una comisión | Un gasto en \`/transactions\` con \`savingsAccountId\` | Cuenta como gasto |
 | Te depositaron el sueldo en la cuenta | Un ingreso en \`/transactions\` y un \`deposit\` | Cuenta como ingreso, y lo apartado resta |
 
 El balance del mes es lo que tienes disponible fuera de los ahorros. Lo ahorrado, en total y por banco, está en \`GET /api/v1/savings-accounts/summary\`.
 
 La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimatedMonthlyInterest\` estima lo que ganas en un mes con el saldo de hoy; la anual se divide entre 12. No se suma sola al saldo: registra lo que el banco te pagó de verdad, para que coincida con el de tu cuenta. También puedes poner una meta en \`goalAmount\`.
+
+Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un crédito bancario, un extrafinanciamiento, una tarjeta de crédito o un empeño. Si corriges ese gasto, el retiro cambia con él; si eliminas el gasto o el pago, el dinero vuelve a la cuenta. Si la deuda tiene \`affectsBalance: false\`, ni el pago ni su retiro cuentan en el balance.
 
 Una cuenta nunca queda con menos de cero, ningún día. El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una cuenta, no se pueden cambiar su saldo inicial ni su fecha, ni eliminarla.
 
@@ -202,6 +205,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INVALID_CLOSING_DATE\` | El empeño no se puede cerrar en esa fecha |
 | 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta de ahorro |
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
+| 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro con la que se paga no existe, está cerrada o es de otro usuario |
+| 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
@@ -212,6 +217,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`PAWN_NOT_CLOSED\` | El artículo sigue empeñado: no hay nada que reabrir |
 | 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
 | 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
+| 409 | \`PAYMENT_WITHDRAWAL\` | El retiro con el que se pagó algo solo cambia con ese gasto o pago |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

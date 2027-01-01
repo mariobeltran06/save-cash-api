@@ -12,3 +12,13 @@ export enum SavingsMovementType {
   /** What the bank pays. It stays in the account. */
   Interest = 'interest',
 }
+
+/** What a withdrawal paid, when it isn't only money that the user took out. */
+export enum SavingsPaidFor {
+  Expense = 'expense',
+  Loan = 'loan',
+  /** Or an extra financing. */
+  BankCredit = 'bank_credit',
+  CreditCard = 'credit_card',
+  Pawn = 'pawn',
+}

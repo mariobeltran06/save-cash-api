@@ -103,6 +103,7 @@ describe('Transactions (e2e)', () => {
       creditCard: null,
       pawnId: null,
       description: 'Supermercado',
+      savingsAccount: null,
       attachment: null,
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,

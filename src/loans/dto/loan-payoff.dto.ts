@@ -5,4 +5,5 @@ import { CreateLoanMovementDto } from './create-loan-movement.dto.js';
 export class LoanPayoffDto extends PickType(CreateLoanMovementDto, [
   'date',
   'description',
+  'savingsAccountId',
 ]) {}

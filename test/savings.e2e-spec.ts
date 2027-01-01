@@ -8,7 +8,18 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
-import { InterestPeriod } from '../src/loans/loan-enums.js';
+import {
+  InterestPeriod,
+  LoanDirection,
+  LoanFrequency,
+  LoanMovementType,
+} from '../src/loans/loan-enums.js';
+import { BankCreditsService } from '../src/bank-credits/bank-credits.service.js';
+import { CreditCardsService } from '../src/credit-cards/credit-cards.service.js';
+import { CardPaymentType } from '../src/credit-cards/card-enums.js';
+import { LoansService } from '../src/loans/loans.service.js';
+import { PawnsService } from '../src/pawns/pawns.service.js';
+import { TransactionResponseDto } from '../src/transactions/dto/transaction-response.dto.js';
 import { SavingsAccountResponseDto } from '../src/savings/dto/savings-account-response.dto.js';
 import { SavingsMovementResponseDto } from '../src/savings/dto/savings-movement-response.dto.js';
 import {
@@ -17,6 +28,7 @@ import {
 } from '../src/savings/savings-enums.js';
 import { SavingsService } from '../src/savings/savings.service.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
+import { TransactionType } from '../src/transactions/transaction-type.js';
 import { User } from '../src/users/user.entity.js';
 
 const PATH = '/api/v1/savings-accounts';
@@ -48,16 +60,18 @@ describe('Savings (e2e)', () => {
   let anaToken: string;
   let luisToken: string;
 
-  const send = (
+  const call = (
     method: Method,
-    path = '',
+    path: string,
     body?: object,
     token = anaToken,
   ): Promise<Response> =>
     request(app.getHttpServer())
-      [method](PATH + path)
+      [method](`/api/v1${path}`)
       .set('Authorization', `Bearer ${token}`)
       .send(body);
+  const send = (method: Method, path = '', body?: object, token = anaToken) =>
+    call(method, `/savings-accounts${path}`, body, token);
 
   const signUp = async (name: string): Promise<[User, string]> => {
     const user = await app
@@ -176,6 +190,7 @@ describe('Savings (e2e)', () => {
       amount: '100.00',
       date: '2026-01-31',
       description: null,
+      paidFor: null,
       attachment: null,
       createdAt: expect.any(String) as string,
     });
@@ -262,6 +277,265 @@ describe('Savings (e2e)', () => {
       .get(TransactionsService)
       .summarize(ana.id, '2026-02');
     expect(summary).toMatchObject({ income: '0.00', expense: '0.00' });
+  });
+
+  it('pays an expense, which changes its withdrawal', async () => {
+    const [id, other] = [await add(), await add({ name: 'Otra' })];
+    await move(id, Deposit, '100', '2026-02-01');
+    const before = await totals('2026-02');
+    const balances = async () => {
+      const { items } = await service.list(ana.id, { limit: 20 });
+      const sums = await service.sumsOf(items, '2026-02-15');
+      return [sums.get(id)?.balance, sums.get(other)?.balance];
+    };
+    const created = await call('post', '/transactions', {
+      type: 'expense',
+      amount: '40',
+      date: '2026-02-10',
+      savingsAccountId: id,
+    });
+    const expense = dataOf<TransactionResponseDto>(created);
+    expect(expense.savingsAccount).toEqual({ id, name: 'Emergencias' });
+    expect(await balances()).toEqual(['560.00', '500.00']);
+    // What was available was already without it.
+    const after = await totals('2026-02');
+    expect([after[2], after[3]]).toEqual(['40.00', before[3]]);
+
+    const page = await service.listMovements(ana.id, id, {
+      limit: 20,
+      type: Withdrawal,
+    });
+    const withdrawal = page.items[0]?.id ?? '';
+    const direct = await send('delete', `/${id}/movements/${withdrawal}`);
+    expect(direct).toMatchObject({
+      status: 409,
+      body: { error: { code: 'PAYMENT_WITHDRAWAL' } },
+    });
+
+    const path = `/transactions/${expense.id}`;
+    await call('patch', path, { amount: '50' });
+    expect(await balances()).toEqual(['550.00', '500.00']);
+    await call('patch', path, { savingsAccountId: other });
+    expect(await balances()).toEqual(['600.00', '450.00']);
+    const asIncome = await call('patch', path, { type: 'income' });
+    expect(dataOf<TransactionResponseDto>(asIncome).savingsAccount).toBeNull();
+    expect(await balances()).toEqual(['600.00', '500.00']);
+
+    const expenses = app.get(TransactionsService);
+    await expenses.update(ana.id, expense.id, {
+      type: TransactionType.Expense,
+      savingsAccountId: id,
+    });
+    expect(await balances()).toEqual(['550.00', '500.00']);
+    await expenses.delete(ana.id, expense.id);
+    expect(await balances()).toEqual(['600.00', '500.00']);
+  });
+
+  /** One of each debt, of $300.00, and how to pay it from an account. */
+  const debts = async (affectsBalance: boolean) => {
+    const loans = app.get(LoansService);
+    const credits = app.get(BankCreditsService);
+    const pawns = app.get(PawnsService);
+    const common = { amount: '300', date: '2026-01-10', affectsBalance };
+    const loan = await loans.create(ana.id, {
+      ...common,
+      direction: LoanDirection.Borrowed,
+      person: { firstName: 'Rosa', lastName: 'Paz' },
+      installmentAmount: '50',
+      frequency: LoanFrequency.Monthly,
+      firstPaymentDate: '2026-02-10',
+    });
+    const credit = await credits.create(ana.id, {
+      ...common,
+      bankId: 'banco-agricola',
+      interestRate: '0',
+      term: 12,
+      firstPaymentDate: '2026-02-10',
+    });
+    const { pawn } = await pawns.create(ana.id, {
+      ...common,
+      item: 'Laptop',
+      dueDate: '2026-04-10',
+    });
+    return {
+      loan: `/loans/${loan.id}/movements`,
+      bank_credit: `/bank-credits/${credit.id}/payments`,
+      pawn: `/pawns/${pawn.id}/payments`,
+    };
+  };
+
+  it.each([
+    [true, '90.00'],
+    // Neither the payments nor the withdrawals count.
+    [false, '0.00'],
+  ])('pays debts with affectsBalance: %s', async (affects, withdrawn) => {
+    const id = await add();
+    const paths = await debts(affects);
+    const before = await totals('2026-02');
+    const payments: string[] = [];
+    for (const path of Object.values(paths)) {
+      const paid = await call('post', path, {
+        ...(path.startsWith('/loans') && { type: LoanMovementType.Payment }),
+        amount: '30',
+        date: '2026-02-10',
+        savingsAccountId: id,
+      });
+      expect(paid.status).toBe(201);
+      const payment = dataOf<TransactionResponseDto>(paid);
+      expect(payment.savingsAccount).toEqual({ id, name: 'Emergencias' });
+      expect(dataOf<object[]>(await call('get', path))).toEqual([payment]);
+      payments.push(`${path}/${payment.id}`);
+    }
+    expect(dataOf(await send('get', `/${id}`)).balance).toBe('410.00');
+    const after = await totals('2026-02');
+    expect([after[2], after[3]]).toEqual([withdrawn, before[3]]);
+    const list = await send('get', `/${id}/movements`);
+    expect(
+      dataOf<SavingsMovementResponseDto[]>(list)
+        .map(({ paidFor }) => paidFor)
+        .sort(),
+    ).toEqual(Object.keys(paths).sort());
+
+    for (const path of payments) {
+      expect((await call('delete', path)).status).toBe(200);
+    }
+    expect(dataOf(await send('get', `/${id}`)).balance).toBe('500.00');
+  });
+
+  it('pays off a loan, a credit and a pawn', async () => {
+    const id = await add({ initialBalance: '1000' });
+    const paths = await debts(true);
+    const body = { date: '2026-02-10', savingsAccountId: id };
+    for (const path of [
+      paths.loan.replace('movements', 'payoff'),
+      paths.bank_credit.replace('payments', 'payoff'),
+      paths.pawn.replace('payments', 'redeem'),
+    ]) {
+      expect((await call('post', path, body)).status).toBeLessThan(300);
+    }
+    expect(dataOf(await send('get', `/${id}`)).balance).toBe('100.00');
+    // Undoing it gives the money back.
+    const reopen = paths.pawn.replace('payments', 'reopen');
+    expect((await call('post', reopen, {})).status).toBe(200);
+    expect(dataOf(await send('get', `/${id}`)).balance).toBe('400.00');
+  });
+
+  it('pays a credit card, and what was bought counts only once', async () => {
+    const id = await add();
+    const cards = app.get(CreditCardsService);
+    const card = await cards.create(ana.id, {
+      bankId: 'banco-agricola',
+      name: 'Visa',
+      creditLimit: '500',
+      interestRate: '36',
+      closingDay: 5,
+      paymentDay: 25,
+      initialBalance: '20',
+      date: '2026-01-05',
+    });
+    await app.get(TransactionsService).create(ana.id, {
+      type: TransactionType.Expense,
+      amount: '80',
+      date: '2026-02-02',
+      creditCardId: card.id,
+    });
+    const path = `/credit-cards/${card.id}/payments`;
+    const body = { date: '2026-02-10', savingsAccountId: id };
+    const paid = await call('post', path, { ...body, type: 'total' });
+    expect(dataOf<TransactionResponseDto>(paid)).toMatchObject({
+      amount: '100.00',
+      savingsAccount: { id },
+    });
+    expect(dataOf(await send('get', `/${id}`)).balance).toBe('400.00');
+    expect(await totals('2026-02')).toEqual(['0.00', '0.00', '100.00', '0.00']);
+    const cashback = await call('post', path, {
+      ...body,
+      type: CardPaymentType.Other,
+      amount: '1',
+      paymentMethod: 'cashback',
+    });
+    expect(cashback.body).toMatchObject({
+      error: { code: 'INVALID_SAVINGS_PAYMENT' },
+    });
+  });
+
+  it('gives the money back even to a closed account', async () => {
+    const id = await add({ initialBalance: '40' });
+    const expenses = app.get(TransactionsService);
+    const { id: expense } = await expenses.create(ana.id, {
+      type: TransactionType.Expense,
+      amount: '40',
+      date: '2026-02-10',
+      savingsAccountId: id,
+    });
+    await service.update(ana.id, id, { status: SavingsAccountStatus.Closed });
+    await expenses.delete(ana.id, expense);
+    expect(dataOf(await send('get', '/summary'))).toMatchObject({
+      total: '40.00',
+    });
+  });
+
+  it('rejects what savings cannot pay, and saves nothing', async () => {
+    const id = await add();
+    const closed = await add({ initialBalance: '0' });
+    await service.update(ana.id, closed, {
+      status: SavingsAccountStatus.Closed,
+    });
+    const expense = {
+      type: 'expense',
+      amount: '40',
+      date: '2026-02-10',
+      savingsAccountId: id,
+    };
+    const answers: [string, Response][] = [
+      [
+        'INSUFFICIENT_SAVINGS',
+        await call('post', '/transactions', { ...expense, amount: '501' }),
+      ],
+      [
+        'INVALID_SAVINGS_PAYMENT',
+        await call('post', '/transactions', { ...expense, type: 'income' }),
+      ],
+      [
+        'SAVINGS_ACCOUNT_NOT_FOUND',
+        await call('post', '/transactions', {
+          ...expense,
+          savingsAccountId: closed,
+        }),
+      ],
+      [
+        'SAVINGS_ACCOUNT_NOT_FOUND',
+        await call('post', '/transactions', expense, luisToken),
+      ],
+    ];
+    const docs = (await request(app.getHttpServer()).get('/docs-json'))
+      .body as OpenAPIObject;
+    const documented = JSON.stringify(
+      docs.paths['/api/v1/transactions']?.post?.responses,
+    );
+    for (const [code, { status, body }] of answers) {
+      expect([status, body]).toMatchObject([400, { error: { code } }]);
+      expect(documented).toContain(JSON.stringify(body));
+    }
+    const { items } = await app
+      .get(TransactionsService)
+      .list(ana.id, { limit: 20 });
+    expect(items).toEqual([]);
+
+    const { loan } = await debts(true);
+    const payment = { type: 'payment', amount: '5', date: '2026-02-10' };
+    await call('post', loan, { ...payment, savingsAccountId: id });
+    const more = { ...payment, type: 'addition', savingsAccountId: id };
+    for (const answer of [
+      await call('post', loan, more),
+      await call('patch', loan.replace('/movements', ''), {
+        direction: 'lent',
+      }),
+    ]) {
+      expect(answer.body).toMatchObject({
+        error: { code: 'INVALID_SAVINGS_PAYMENT' },
+      });
+    }
   });
 
   it('lets only one of two withdrawals take the same money', async () => {

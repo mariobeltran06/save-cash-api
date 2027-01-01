@@ -40,11 +40,14 @@ import { SavingsSummaryDto } from './dto/savings-summary.dto.js';
 import { UpdateSavingsAccountDto } from './dto/update-savings-account.dto.js';
 import type { SavingsAccount } from './savings-account.entity.js';
 import {
+  CLOSED_ACCOUNT_WITH_MONEY,
+  INSUFFICIENT_SAVINGS,
+  MOVEMENT_BEFORE_ACCOUNT,
+  PAYMENT_WITHDRAWAL,
   savingsAccountNotFound,
   savingsMovementNotFound,
-  SavingsService,
-  type SavingsSums,
-} from './savings.service.js';
+} from './savings-errors.js';
+import { SavingsService, type SavingsSums } from './savings.service.js';
 
 /** An id that isn't a UUID can't exist either, so it's the same 404. */
 const AccountId = (): ParameterDecorator =>
@@ -89,22 +92,6 @@ const BROKEN_RULES = [
     code: 'INTEREST_PERIOD_REQUIRED',
   },
 ];
-const TOO_EARLY = {
-  summary: 'Un movimiento es anterior al `date` de la cuenta',
-  message: 'A movement is before the account',
-  code: 'MOVEMENT_BEFORE_ACCOUNT',
-};
-const NOT_ENOUGH = {
-  summary: 'La cuenta quedaría con menos de cero algún día',
-  message: 'The account would not have enough money',
-  code: 'INSUFFICIENT_SAVINGS',
-};
-const CLOSED_WITH_MONEY = {
-  summary: 'La cuenta está o quedaría cerrada, pero con dinero',
-  message: 'A closed account cannot have money',
-  code: 'CLOSED_ACCOUNT_WITH_MONEY',
-};
-
 @ApiTags('savings-accounts')
 @ApiSession()
 @ApiRateLimited()
@@ -162,7 +149,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Ver cuánto tengo ahorrado en cada banco',
     description:
-      'Suma lo que hay hoy en las cuentas activas de quien inició sesión: el total y lo de cada banco. Los movimientos con fecha futura cuentan al llegar su día.',
+      'Suma lo que hay hoy en las cuentas de quien inició sesión: el total y lo de cada banco. Los movimientos con fecha futura cuentan al llegar su día.',
   })
   @ApiOkResponse({
     description: 'Lo ahorrado, en total y por banco',
@@ -202,10 +189,15 @@ export class SavingsController {
     description: 'La cuenta ya corregida',
     type: SavingsAccountResponseDto,
   })
-  @ApiInvalidBody([DATE_DETAIL], ...BROKEN_RULES, TOO_EARLY, NOT_ENOUGH)
+  @ApiInvalidBody(
+    [DATE_DETAIL],
+    ...BROKEN_RULES,
+    MOVEMENT_BEFORE_ACCOUNT,
+    INSUFFICIENT_SAVINGS,
+  )
   @ApiRecordLock(
     'Se registró hace más de 3 meses y envías `initialBalance` o `date`, o quedaría cerrada con dinero',
-    CLOSED_WITH_MONEY,
+    CLOSED_ACCOUNT_WITH_MONEY,
   )
   @ApiAccountNotFound()
   async update(
@@ -220,7 +212,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Eliminar una cuenta de ahorro',
     description:
-      'La borra para siempre, junto con sus movimientos, que dejan de contar en el balance de todos los meses. Solo se puede durante los 3 meses siguientes a registrarla; después, ciérrala con `"status": "closed"`.',
+      'La borra para siempre, junto con sus movimientos, que dejan de contar en el balance de todos los meses. Lo que se pagó desde ella se conserva, como pagado con dinero disponible. Solo se puede durante los 3 meses siguientes a registrarla; después, ciérrala con `"status": "closed"`.',
   })
   @ApiAccountId()
   @ApiOkResponse({ description: 'Cuenta eliminada; `data` es `null`' })
@@ -240,7 +232,7 @@ export class SavingsController {
     description: `Registra dinero que entra o sale de la cuenta.
 
 - \`deposit\`: apartaste dinero. Resta del balance del mes en \`savingsDeposits\`, pero no es un gasto.
-- \`withdrawal\`: sacaste dinero. Suma al balance en \`savingsWithdrawals\`, pero no es un ingreso. Si lo gastas, registra también el gasto.
+- \`withdrawal\`: sacaste dinero. Suma al balance en \`savingsWithdrawals\`, pero no es un ingreso. Si es para pagar algo, no lo registres aquí: envía \`savingsAccountId\` en el gasto o en el pago de la deuda, y el retiro se registra solo.
 - \`interest\`: lo que el banco te pagó de intereses. Sube el saldo de la cuenta y no cambia el balance hasta que lo saques.
 - Para pasar dinero entre dos de tus cuentas, registra un retiro en una y un depósito en la otra, con la misma fecha.
 - No se puede sacar más de lo que había ese día.
@@ -251,8 +243,14 @@ export class SavingsController {
     description: 'Movimiento registrado',
     type: SavingsMovementResponseDto,
   })
-  @ApiInvalidBody([AMOUNT_DETAIL, DATE_DETAIL], TOO_EARLY, NOT_ENOUGH)
-  @ApiError(HttpStatus.CONFLICT, 'La cuenta está cerrada', [CLOSED_WITH_MONEY])
+  @ApiInvalidBody(
+    [AMOUNT_DETAIL, DATE_DETAIL],
+    MOVEMENT_BEFORE_ACCOUNT,
+    INSUFFICIENT_SAVINGS,
+  )
+  @ApiError(HttpStatus.CONFLICT, 'La cuenta está cerrada', [
+    CLOSED_ACCOUNT_WITH_MONEY,
+  ])
   @ApiAccountNotFound()
   async addMovement(
     @CurrentUser() user: User,
@@ -292,7 +290,7 @@ export class SavingsController {
   @ApiOperation({
     summary: 'Eliminar un movimiento',
     description:
-      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero ningún día.',
+      'Lo borra para siempre y recalcula el saldo. Para corregir uno, elimínalo y regístralo de nuevo. El retiro con el que se pagó algo se elimina al eliminar ese gasto o pago. Solo se puede durante los 3 meses siguientes a registrarlo, y si la cuenta no queda con menos de cero ningún día.',
   })
   @ApiAccountId()
   @ApiParam({
@@ -304,11 +302,12 @@ export class SavingsController {
   @ApiError(
     HttpStatus.BAD_REQUEST,
     'Ese dinero ya se sacó: la cuenta quedaría con menos de cero',
-    [NOT_ENOUGH],
+    [INSUFFICIENT_SAVINGS],
   )
   @ApiRecordLock(
-    'El movimiento se registró hace más de 3 meses, o la cuenta está cerrada',
-    CLOSED_WITH_MONEY,
+    'El movimiento se registró hace más de 3 meses, pagó un gasto o una deuda, o la cuenta está cerrada',
+    CLOSED_ACCOUNT_WITH_MONEY,
+    PAYMENT_WITHDRAWAL,
   )
   @ApiError(
     HttpStatus.NOT_FOUND,

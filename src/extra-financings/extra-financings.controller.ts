@@ -30,6 +30,7 @@ import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
+import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import { paymentNotFound } from '../bank-credits/credits.service.js';
 import {
@@ -298,6 +299,7 @@ Para registrar un pago no cambies el monto: usa \`POST /api/v1/extra-financings/
 - Un pago extra a capital va en \`principalAmount\`, junto con la cuota o solo. Se acepta el día del mes en que vence la cuota o en los \`principalPaymentDays\` del extrafinanciamiento. Con una cuota de $169.05, un pago de $219.05 con \`"principalAmount": "50.00"\`.
 - Si pagas más que la cuota sin usar \`principalAmount\`, adelantas las siguientes.
 - Un pago no puede ser mayor que lo que se debía ese día. Para cancelar todo, usa \`POST /api/v1/extra-financings/{id}/payoff\`.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro pago.`,
   })
   @ApiFinancingId()
@@ -325,6 +327,7 @@ Para registrar un pago no cambies el monto: usa \`POST /api/v1/extra-financings/
       message: 'The bank does not take payments to the principal on that day',
       code: 'PRINCIPAL_PAYMENT_NOT_ALLOWED',
     },
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiFinancingNotFound()
   async addPayment(
@@ -364,6 +367,7 @@ Si te equivocas, elimina ese pago en \`DELETE /api/v1/extra-financings/{id}/paym
       summary: 'Hay pagos posteriores a esa fecha',
       ...PAYMENT_EXCEEDS_CREDIT,
     },
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiFinancingNotFound()
   async payOff(

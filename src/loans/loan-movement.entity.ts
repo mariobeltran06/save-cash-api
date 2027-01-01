@@ -6,10 +6,13 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryColumn,
+  Relation,
 } from 'typeorm';
 import { LoanMovementType } from './loan-enums.js';
 import { Loan } from './loan.entity.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 
 export const LOAN_PRINCIPAL_CHECK = 'CHK_loan_movements_principal';
 
@@ -70,6 +73,10 @@ export class LoanMovement {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
+
+  /** The withdrawal that paid it, if it was from a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.loanMovement)
+  savingsMovement?: Relation<SavingsMovement> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

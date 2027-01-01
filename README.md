@@ -329,7 +329,9 @@ El resumen del mes suma en SQL y responde así:
 - `interestPeriod` dice si la tasa es `monthly` o `yearly`. `estimatedMonthlyInterest` estima lo que gana en un mes con el saldo de hoy; la anual, en doceavos (`src/savings/savings-interest.ts`). No se suma sola: el interés entra al registrar lo que pagó el banco.
 - `goalAmount` es una meta opcional, y `goalRemaining`, lo que falta para llegar.
 - En el balance del mes, un depósito resta en `savingsDeposits` y un retiro suma en `savingsWithdrawals`, aparte de gastos e ingresos. El saldo inicial y los intereses no cuentan hasta que se sacan.
-- Tras cada cambio, `checkMoney()`, en `src/savings/savings.service.ts`, comprueba con la cuenta bloqueada que ningún día quede en menos de cero, que ningún movimiento sea anterior a la cuenta y que una cerrada no tenga dinero.
+- Un gasto, o un pago de un préstamo recibido, un crédito, un extrafinanciamiento, una tarjeta o un empeño, puede llevar `savingsAccountId`. `payFromSavings()`, en `src/savings/savings-ledger.ts`, registra el retiro en la misma transacción, con la llave de lo que pagó. Al eliminar el gasto o el pago, el retiro se va en cascada y el dinero vuelve a la cuenta. Ese retiro no se elimina por separado (`409 PAYMENT_WITHDRAWAL`).
+- En el balance, ese retiro suma en `savingsWithdrawals` lo mismo que resta el gasto o el pago. Si la deuda tiene `affectsBalance: false`, no cuenta ninguno de los dos.
+- Tras cada cambio, `checkMoney()`, en `src/savings/savings-ledger.ts`, comprueba con la cuenta bloqueada que ningún día quede en menos de cero y que ningún movimiento sea anterior a la cuenta. Para cerrarla debe estar vacía; solo un pago eliminado puede devolverle dinero después.
 - Un movimiento no se edita: se elimina y se registra de nuevo, durante 3 meses. Pasados 3 meses desde que se registró la cuenta, no se pueden cambiar `initialBalance` ni `date`, ni eliminarla; lo demás sí.
 
 ## Comprobantes

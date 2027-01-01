@@ -2,6 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Attachment } from '../../attachments/attachment.entity.js';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
 import { CardPaymentMethod, CardPaymentType } from '../card-enums.js';
+import {
+  PayingAccount,
+  PayingAccountDto,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { CreditCardPayment } from '../credit-card-payment.entity.js';
 
 export class CardPaymentResponseDto {
@@ -51,6 +55,9 @@ export class CardPaymentResponseDto {
   })
   description!: string | null;
 
+  @PayingAccount()
+  savingsAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/credit-cards/{id}/payments/{paymentId}/attachment`',
@@ -73,6 +80,7 @@ export class CardPaymentResponseDto {
       amount,
       date,
       description,
+      savingsMovement,
       createdAt,
     }: CreditCardPayment,
     attachment?: Attachment,
@@ -84,6 +92,7 @@ export class CardPaymentResponseDto {
       amount,
       date,
       description,
+      savingsAccount: PayingAccountDto.from(savingsMovement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

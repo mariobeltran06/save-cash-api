@@ -9,7 +9,7 @@ import {
 } from '../attachments/attachments.service.js';
 import { isRecent } from '../common/record-lock.js';
 import { SavingsMovement } from './savings-movement.entity.js';
-import { savingsMovementNotFound } from './savings.service.js';
+import { savingsMovementNotFound } from './savings-errors.js';
 
 /** The receipt of each movement. Every method checks who the account belongs to. */
 @Injectable()

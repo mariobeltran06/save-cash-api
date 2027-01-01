@@ -1,8 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Attachment } from '../../attachments/attachment.entity.js';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
-import { SavingsMovementType } from '../savings-enums.js';
+import { SavingsMovementType, SavingsPaidFor } from '../savings-enums.js';
 import { SavingsMovement } from '../savings-movement.entity.js';
+
+export function paidForOf(movement: SavingsMovement): SavingsPaidFor | null {
+  if (movement.transactionId !== null) return SavingsPaidFor.Expense;
+  if (movement.loanMovementId !== null) return SavingsPaidFor.Loan;
+  if (movement.bankCreditPaymentId !== null) return SavingsPaidFor.BankCredit;
+  if (movement.creditCardPaymentId !== null) return SavingsPaidFor.CreditCard;
+  return movement.pawnPaymentId === null ? null : SavingsPaidFor.Pawn;
+}
 
 export class SavingsMovementResponseDto {
   @ApiProperty({
@@ -45,6 +53,16 @@ export class SavingsMovementResponseDto {
 
   @ApiProperty({
     description:
+      'Qué se pagó con este retiro: un gasto (`expense`), un préstamo (`loan`), un crédito bancario o extrafinanciamiento (`bank_credit`), una tarjeta (`credit_card`) o un empeño (`pawn`). Ese retiro solo cambia o se elimina con su gasto o su pago. `null` en los demás movimientos',
+    enum: SavingsPaidFor,
+    enumName: 'SavingsPaidFor',
+    nullable: true,
+    example: null,
+  })
+  paidFor!: SavingsPaidFor | null;
+
+  @ApiProperty({
+    description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/savings-accounts/{id}/movements/{movementId}/attachment`',
     type: AttachmentResponseDto,
     nullable: true,
@@ -58,15 +76,17 @@ export class SavingsMovementResponseDto {
   createdAt!: Date;
 
   static from(
-    { id, type, amount, date, description, createdAt }: SavingsMovement,
+    movement: SavingsMovement,
     attachment?: Attachment,
   ): SavingsMovementResponseDto {
+    const { id, type, amount, date, description, createdAt } = movement;
     return {
       id,
       type,
       amount,
       date,
       description,
+      paidFor: paidForOf(movement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

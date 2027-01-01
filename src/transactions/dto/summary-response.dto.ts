@@ -66,7 +66,7 @@ export class SummaryResponseDto {
 
   @ApiProperty({
     description:
-      'Lo que sacaste de tus cuentas de ahorro en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible',
+      'Lo que sacaste de tus cuentas de ahorro en el mes, en dólares (USD). No es un ingreso, pero suma al balance porque vuelve a estar disponible. Incluye lo que pagaste directamente desde ellas, que resta en `expense` o en `loansOut`',
     example: '20.00',
   })
   savingsWithdrawals!: string;

@@ -149,6 +149,7 @@ describe('Pawns (e2e)', () => {
       isRedemption: false,
       date: '2026-02-10',
       description: null,
+      savingsAccount: null,
       attachment: null,
       createdAt: expect.any(String) as string,
     });

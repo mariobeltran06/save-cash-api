@@ -4,6 +4,10 @@ import { CategorySummaryDto } from '../../categories/dto/category-response.dto.j
 import { CreditCardSummaryDto } from '../../credit-cards/dto/credit-card-response.dto.js';
 import { PaymentMethod } from '../payment-method.js';
 import { TransactionType } from '../transaction-type.js';
+import {
+  PayingAccount,
+  PayingAccountDto,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { Transaction } from '../transaction.entity.js';
 
 export class TransactionResponseDto {
@@ -89,6 +93,9 @@ export class TransactionResponseDto {
   })
   description!: string | null;
 
+  @PayingAccount()
+  savingsAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/transactions/{id}/attachment`',
@@ -120,6 +127,7 @@ export class TransactionResponseDto {
     creditCard,
     pawnId,
     description,
+    savingsMovement,
     attachment,
     createdAt,
     updatedAt,
@@ -139,6 +147,7 @@ export class TransactionResponseDto {
       },
       pawnId,
       description,
+      savingsAccount: PayingAccountDto.from(savingsMovement),
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,
       updatedAt,

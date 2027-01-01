@@ -18,6 +18,7 @@ import { Pawn } from '../pawns/pawn.entity.js';
 import { User } from '../users/user.entity.js';
 import { PaymentMethod } from './payment-method.js';
 import { TransactionType } from './transaction-type.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 
 export const TRANSACTION_CATEGORY_KEY = 'FK_transactions_category';
 export const TRANSACTION_AMOUNT_CHECK = 'CHK_transactions_amount_of_money';
@@ -138,6 +139,10 @@ export class Transaction {
   /** The receipt. `Relation`, because the two entities import each other. */
   @OneToOne(() => Attachment, (attachment) => attachment.transaction)
   attachment!: Relation<Attachment> | null;
+
+  /** The withdrawal that paid it, if it was from a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.transaction)
+  savingsMovement?: Relation<SavingsMovement> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

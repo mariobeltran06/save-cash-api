@@ -1,6 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Attachment } from '../../attachments/attachment.entity.js';
 import { AttachmentResponseDto } from '../../attachments/dto/attachment-response.dto.js';
+import {
+  PayingAccount,
+  PayingAccountDto,
+} from '../../savings/dto/paid-from-savings.dto.js';
 import { PawnPayment } from '../pawn-payment.entity.js';
 
 export class PawnPaymentResponseDto {
@@ -38,6 +42,9 @@ export class PawnPaymentResponseDto {
   })
   description!: string | null;
 
+  @PayingAccount()
+  savingsAccount!: PayingAccountDto | null;
+
   @ApiProperty({
     description:
       'Su comprobante; `null` si no tiene. El archivo se descarga en `GET /api/v1/pawns/{id}/payments/{paymentId}/attachment`',
@@ -53,7 +60,15 @@ export class PawnPaymentResponseDto {
   createdAt!: Date;
 
   static from(
-    { id, amount, isRedemption, date, description, createdAt }: PawnPayment,
+    {
+      id,
+      amount,
+      isRedemption,
+      date,
+      description,
+      savingsMovement,
+      createdAt,
+    }: PawnPayment,
     attachment?: Attachment,
   ): PawnPaymentResponseDto {
     return {
@@ -62,6 +77,7 @@ export class PawnPaymentResponseDto {
       isRedemption,
       date,
       description,
+      savingsAccount: PayingAccountDto.from(savingsMovement),
       attachment: attachment ? AttachmentResponseDto.from(attachment) : null,
       createdAt,
     };

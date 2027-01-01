@@ -37,7 +37,7 @@ import {
 import { ApiRecordLock } from '../common/record-lock.js';
 import { User } from '../users/user.entity.js';
 import { SavingsAttachmentsService } from './savings-attachments.service.js';
-import { savingsMovementNotFound } from './savings.service.js';
+import { savingsMovementNotFound } from './savings-errors.js';
 
 /** An id that isn't a UUID can't exist either, so it's the same 404. */
 const Id = (name: 'id' | 'movementId'): ParameterDecorator =>

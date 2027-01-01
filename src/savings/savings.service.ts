@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { violates } from '../common/database-error.js';
@@ -14,6 +9,7 @@ import { uuidV7 } from '../transactions/uuid-v7.js';
 import { CreateSavingsAccountDto } from './dto/create-savings-account.dto.js';
 import { CreateSavingsMovementDto } from './dto/create-savings-movement.dto.js';
 import { ListSavingsAccountsQueryDto } from './dto/list-savings-accounts-query.dto.js';
+import { paidForOf } from './dto/savings-movement-response.dto.js';
 import { ListSavingsMovementsQueryDto } from './dto/list-savings-movements-query.dto.js';
 import { SavingsSummaryDto } from './dto/savings-summary.dto.js';
 import { UpdateSavingsAccountDto } from './dto/update-savings-account.dto.js';
@@ -22,21 +18,20 @@ import {
   SAVINGS_INTEREST_CHECK,
   SavingsAccount,
 } from './savings-account.entity.js';
+import { SavingsAccountStatus } from './savings-enums.js';
+import {
+  closedAccountWithMoney,
+  paymentWithdrawal,
+  savingsAccountNotFound,
+  savingsMovementNotFound,
+} from './savings-errors.js';
+import { checkMoney, lockAccount, SIGNED } from './savings-ledger.js';
 import { SavingsMovement } from './savings-movement.entity.js';
-
-export const savingsAccountNotFound = (): NotFoundException =>
-  new NotFoundException('Savings account not found');
-
-export const savingsMovementNotFound = (): NotFoundException =>
-  new NotFoundException('Movement not found');
 
 export interface SavingsSums {
   balance: string;
   interestEarned: string;
 }
-
-/** What a movement adds to its account. */
-const SIGNED = `CASE "type" WHEN 'withdrawal' THEN -"amount" ELSE "amount" END`;
 
 /** Every query carries the owner, so nobody reaches someone else's rows. */
 @Injectable()
@@ -102,7 +97,7 @@ export class SavingsService {
     return new Map(rows.map(({ id, ...sums }) => [id, sums]));
   }
 
-  /** What the user has in each bank at the end of `day`, without the closed. */
+  /** What the user has in each bank at the end of `day`. */
   async summarize(userId: string, day: string): Promise<SavingsSummaryDto> {
     const rows = await this.accounts.manager.query<
       { id: string; name: string; balance: string; total: string }[]
@@ -116,7 +111,7 @@ export class SavingsService {
          FROM "savings_movements"
          WHERE "account_id" = "account"."id" AND "date" <= $2::date
        ) "sums"
-       WHERE "user_id" = $1 AND "status" = 'active'
+       WHERE "user_id" = $1 AND ("status" = 'active' OR "has" <> 0)
        GROUP BY "bank"."id"
        ORDER BY "balance" DESC, "bank"."name"`,
       [userId, day],
@@ -137,7 +132,7 @@ export class SavingsService {
   ): Promise<SavingsAccount> {
     if (Object.values(body).some((value) => value !== undefined)) {
       await this.accounts.manager.transaction(async (manager) => {
-        await lockAccount(manager, userId, id);
+        await lockOwn(manager, userId, id);
         // Only these two are amounts of the past. The rest just describes it.
         if (body.initialBalance !== undefined || body.date !== undefined) {
           await checkRecent(manager, id);
@@ -145,7 +140,7 @@ export class SavingsService {
         await manager
           .update(SavingsAccount, { id }, columnsOf(body))
           .catch(rejectBrokenRule);
-        await checkMoney(manager, id);
+        await checkAccount(manager, id);
       });
     }
     return this.get(userId, id);
@@ -154,7 +149,7 @@ export class SavingsService {
   /** Its movements are never older than it, so its own age is enough. */
   async delete(userId: string, id: string): Promise<void> {
     await this.accounts.manager.transaction(async (manager) => {
-      await lockAccount(manager, userId, id);
+      await lockOwn(manager, userId, id);
       await checkRecent(manager, id);
       await manager.delete(SavingsAccount, { id });
     });
@@ -167,7 +162,7 @@ export class SavingsService {
   ): Promise<SavingsMovement> {
     const id = uuidV7();
     await this.accounts.manager.transaction(async (manager) => {
-      await lockAccount(manager, userId, accountId);
+      await lockOwn(manager, userId, accountId);
       await manager.insert(SavingsMovement, {
         id,
         accountId,
@@ -176,7 +171,7 @@ export class SavingsService {
         date,
         description: description ?? null,
       });
-      await checkMoney(manager, accountId);
+      await checkAccount(manager, accountId);
     });
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
     const movement = await this.movements.findOneBy({ id });
@@ -203,21 +198,26 @@ export class SavingsService {
     id: string,
   ): Promise<void> {
     await this.accounts.manager.transaction(async (manager) => {
-      await lockAccount(manager, userId, accountId);
-      const { affected } = await manager.delete(SavingsMovement, {
+      await lockOwn(manager, userId, accountId);
+      const movement = await manager.findOneBy(SavingsMovement, {
         id,
         accountId,
+      });
+      if (!movement) throw savingsMovementNotFound();
+      if (isPayment(movement)) throw paymentWithdrawal();
+      const { affected } = await manager.delete(SavingsMovement, {
+        id,
         createdAt: isRecent(),
       });
-      if (!affected) {
-        throw (await manager.existsBy(SavingsMovement, { id, accountId }))
-          ? recordLocked()
-          : savingsMovementNotFound();
-      }
-      await checkMoney(manager, accountId);
+      if (!affected) throw recordLocked();
+      await checkAccount(manager, accountId);
     });
   }
 }
+
+/** Whether it only changes with the expense or the payment that it paid. */
+const isPayment = (movement: SavingsMovement): boolean =>
+  paidForOf(movement) !== null;
 
 /** TypeORM leaves out the undefined ones. */
 const columnsOf = (body: UpdateSavingsAccountDto) => ({
@@ -233,18 +233,12 @@ const columnsOf = (body: UpdateSavingsAccountDto) => ({
   description: body.description,
 });
 
-/** Until the end, no other request can move money in the account. */
-async function lockAccount(
+async function lockOwn(
   manager: EntityManager,
   userId: string,
   id: string,
 ): Promise<void> {
-  const account = await manager.findOne(SavingsAccount, {
-    select: { id: true },
-    where: { id, userId },
-    lock: { mode: 'pessimistic_write' },
-  });
-  if (!account) throw savingsAccountNotFound();
+  if (!(await lockAccount(manager, userId, id))) throw savingsAccountNotFound();
 }
 
 async function checkRecent(manager: EntityManager, id: string): Promise<void> {
@@ -252,40 +246,15 @@ async function checkRecent(manager: EntityManager, id: string): Promise<void> {
     throw recordLocked();
 }
 
-/** After a change, undoes it if the account makes no sense any more. */
-async function checkMoney(manager: EntityManager, id: string): Promise<void> {
-  const [broken] = await manager.query<
-    { startsLate: boolean; isOverdrawn: boolean; isClosedWithMoney: boolean }[]
-  >(
-    `WITH "days" AS (
-       SELECT "date", SUM(SUM(${SIGNED})) OVER (ORDER BY "date") AS "moved"
-       FROM "savings_movements" WHERE "account_id" = $1
-       GROUP BY "date"
-     )
-     SELECT COALESCE("account"."date" > MIN("days"."date"), FALSE) AS "startsLate",
-            "initial_balance" + COALESCE(MIN("moved"), 0) < 0 AS "isOverdrawn",
-            "status" = 'closed' AND "initial_balance" + COALESCE(
-              (SELECT "moved" FROM "days" ORDER BY "date" DESC LIMIT 1), 0
-            ) <> 0 AS "isClosedWithMoney"
-     FROM "savings_accounts" "account" LEFT JOIN "days" ON TRUE
-     WHERE "account"."id" = $1
-     GROUP BY "account"."id"`,
-    [id],
-  );
-  if (broken?.startsLate) {
-    throw new BadRequestException('A movement is before the account', {
-      errorCode: 'MOVEMENT_BEFORE_ACCOUNT',
-    });
-  }
-  if (broken?.isOverdrawn) {
-    throw new BadRequestException('The account would not have enough money', {
-      errorCode: 'INSUFFICIENT_SAVINGS',
-    });
-  }
-  if (broken?.isClosedWithMoney) {
-    throw new ConflictException('A closed account cannot have money', {
-      errorCode: 'CLOSED_ACCOUNT_WITH_MONEY',
-    });
+/**
+ * After a change of the user in the account itself. Only a payment that is
+ * deleted can give money back to one that is closed.
+ */
+async function checkAccount(manager: EntityManager, id: string): Promise<void> {
+  const { hasMoney } = await checkMoney(manager, id);
+  const status = SavingsAccountStatus.Closed;
+  if (hasMoney && (await manager.existsBy(SavingsAccount, { id, status }))) {
+    throw closedAccountWithMoney();
   }
 }
 

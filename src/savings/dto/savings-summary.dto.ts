@@ -7,7 +7,7 @@ export class BankSavingsDto {
 
   @ApiProperty({
     description:
-      'Lo que tienes hoy entre todas tus cuentas activas de ese banco, en dólares (USD)',
+      'Lo que tienes hoy entre todas tus cuentas de ese banco, en dólares (USD)',
     example: '603.50',
   })
   balance!: string;

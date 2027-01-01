@@ -7,6 +7,7 @@ import {
 import { IsCalendarDate } from '../../common/validation/is-calendar-date.decorator.js';
 import { IsLine } from '../../common/validation/is-line.decorator.js';
 import { isPoints, PaymentMethod } from '../payment-method.js';
+import { SavingsAccountId } from '../../savings/dto/paid-from-savings.dto.js';
 import { TransactionType } from '../transaction-type.js';
 
 export class CreateTransactionDto {
@@ -89,6 +90,9 @@ export class CreateTransactionDto {
   @IsOptional()
   @IsUUID()
   creditCardId?: string | null;
+
+  @SavingsAccountId()
+  savingsAccountId?: string | null;
 
   @ApiPropertyOptional({
     description:
