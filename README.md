@@ -35,14 +35,14 @@ npm run start:dev
 
 ## Gastos e ingresos
 
-| Ruta (`/api/v1`)            | Qué hace                                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `POST /transactions`        | Registra un gasto o un ingreso                                                                                      |
-| `GET /transactions`         | Lista los del usuario; filtros `type`, `categoryId`, `paymentMethod`, `creditCardId`, `from` y `to`, con paginación |
-| `GET /transactions/summary` | Balance de un mes (`?month=2026-01`) y gasto por categoría                                                          |
-| `GET /transactions/:id`     | Muestra uno                                                                                                         |
-| `PATCH /transactions/:id`   | Cambia los campos enviados                                                                                          |
-| `DELETE /transactions/:id`  | Lo elimina para siempre                                                                                             |
+| Ruta (`/api/v1`)            | Qué hace                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /transactions`        | Registra un gasto o un ingreso                                                                                                                |
+| `GET /transactions`         | Lista los del usuario; filtros `type`, `categoryId`, `paymentMethod`, `creditCardId`, `recurringTransactionId`, `from` y `to`, con paginación |
+| `GET /transactions/summary` | Balance de un mes (`?month=2026-01`) y gasto por categoría                                                                                    |
+| `GET /transactions/:id`     | Muestra uno                                                                                                                                   |
+| `PATCH /transactions/:id`   | Cambia los campos enviados                                                                                                                    |
+| `DELETE /transactions/:id`  | Lo elimina para siempre                                                                                                                       |
 
 ```json
 {
@@ -89,6 +89,35 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - `initialBalances` es lo que ya había en las cuentas corrientes y simplificadas que empiezan ese mes, sin las que tienen `countsInitialBalance: false`.
 - `savingsDeposits` es lo que se apartó en cuentas de ahorro y depósitos a plazo y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
 - `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn`, `initialBalances` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
+
+## Gastos e ingresos fijos
+
+| Ruta (`/api/v1`)                     | Qué hace                                                         |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `POST /recurring-transactions`       | Crea uno, como el salario o el alquiler                          |
+| `GET /recurring-transactions`        | Lista los del usuario; filtros `type` y `status`, con paginación |
+| `GET /recurring-transactions/:id`    | Muestra uno, con su próxima fecha                                |
+| `PATCH /recurring-transactions/:id`  | Cambia los campos enviados; con `isPaused` se pausa o se reanuda |
+| `DELETE /recurring-transactions/:id` | Lo elimina; los movimientos que ya registró se quedan            |
+
+```json
+{
+  "type": "expense",
+  "name": "Alquiler",
+  "amount": "350.00",
+  "frequency": "monthly",
+  "startDate": "2026-01-05",
+  "bankAccountId": "019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47"
+}
+```
+
+- `frequency` es `daily`, `weekly`, `biweekly` (quincenal), `monthly` o `yearly`. `endDate` es opcional y se incluye. Puede llevar `creditCardId` (solo gastos), `savingsAccountId` (solo gastos) o `bankAccountId`.
+- En cada fecha se registra un movimiento normal, con `recurring_transaction_id`. Cambiar o eliminar el fijo no toca los ya registrados, y corregir uno de ellos no cambia los siguientes. Se listan con `GET /transactions?recurringTransactionId=…`.
+- No hay una tarea programada: `RecordDueInterceptor` llama a `recordDue()` antes de cada petición con sesión y registra todo lo pendiente hasta hoy, cada uno con su fecha. Así cualquier módulo, también los nuevos, ya ve los datos al día. Si los servicios se usan fuera de una petición, llama a `recordDue()` antes.
+- Nunca se registran fechas anteriores al día en que se creó o se reanudó.
+- Si la cuenta no puede mover el dinero (saldo insuficiente o cerrada), el movimiento se registra sin cuenta y con el código del error en `accountIssue`. Se quita al corregir con `PATCH /transactions/:id` de dónde salió el dinero.
+- Las fechas salen de `firstDateFrom()` y `datesBetween()`, en `src/recurring-transactions/recurring-dates.ts`.
+- El bloqueo a los 3 meses es de cada movimiento registrado, no del fijo.
 
 ## Categorías
 

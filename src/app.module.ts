@@ -16,6 +16,7 @@ import { ExtraFinancingsModule } from './extra-financings/extra-financings.modul
 import { HealthModule } from './health/health.module.js';
 import { LoansModule } from './loans/loans.module.js';
 import { PawnsModule } from './pawns/pawns.module.js';
+import { RecurringTransactionsModule } from './recurring-transactions/recurring-transactions.module.js';
 import { SavingsModule } from './savings/savings.module.js';
 import { TaxDebtsModule } from './tax-debts/tax-debts.module.js';
 import { TermDepositsModule } from './term-deposits/term-deposits.module.js';
@@ -36,6 +37,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     DatabaseModule,
     AuthModule,
     TransactionsModule,
+    RecurringTransactionsModule,
     CategoriesModule,
     LoansModule,
     BanksModule,

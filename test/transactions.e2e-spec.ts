@@ -102,6 +102,8 @@ describe('Transactions (e2e)', () => {
       points: null,
       creditCard: null,
       pawnId: null,
+      recurringTransactionId: null,
+      accountIssue: null,
       description: 'Supermercado',
       savingsAccount: null,
       bankAccount: null,

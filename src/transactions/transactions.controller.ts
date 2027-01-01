@@ -269,6 +269,8 @@ Si el gasto se pagó desde una cuenta de ahorro, el retiro cambia con él. Con \
 
 Igual con una cuenta corriente o simplificada y \`bankAccountId\`, pero si un gasto pasa a ser un ingreso, el retiro pasa a ser un depósito en la misma cuenta. Un ingreso que ya se gastó desde la cuenta no se puede bajar ni quitar de ella.
 
+Un movimiento de un gasto o ingreso fijo se corrige igual, sin cambiar los siguientes. Si trae \`accountIssue\`, indica aquí de dónde salió el dinero.
+
 Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.
 
 Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la categoría y la descripción.`,

@@ -140,6 +140,7 @@ export class TransactionsService {
       categoryId,
       paymentMethod,
       creditCardId,
+      recurringTransactionId,
       from,
       to,
       ...page
@@ -167,6 +168,12 @@ export class TransactionsService {
       query.andWhere('transaction.creditCardId = :creditCardId', {
         creditCardId,
       });
+    }
+    if (recurringTransactionId) {
+      query.andWhere(
+        'transaction.recurringTransactionId = :recurringTransactionId',
+        { recurringTransactionId },
+      );
     }
     if (from) query.andWhere('transaction.date >= :from', { from });
     if (to) query.andWhere('transaction.date <= :to', { to });
@@ -257,6 +264,15 @@ export class TransactionsService {
               {
                 ...changes,
                 ...payment,
+                // The user just said how it was paid.
+                ...([
+                  paymentMethod,
+                  creditCardId,
+                  savingsAccountId,
+                  bankAccountId,
+                ].some((value) => value !== undefined) && {
+                  accountIssue: null,
+                }),
                 // A category is of one type, so another type leaves it behind.
                 ...(type !== undefined &&
                   type !== old.type &&

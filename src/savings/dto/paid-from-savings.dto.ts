@@ -51,7 +51,7 @@ export class PayingAccountDto {
   name!: string;
 
   /** In the field of its kind. */
-  static from(movement: SavingsMovement | null | undefined): {
+  static from(movement: Pick<SavingsMovement, 'account'> | null | undefined): {
     savingsAccount: PayingAccountDto | null;
     bankAccount: PayingAccountDto | null;
   } {

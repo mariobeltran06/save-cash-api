@@ -87,6 +87,25 @@ export class TransactionResponseDto {
   pawnId!: string | null;
 
   @ApiProperty({
+    description:
+      'El gasto o ingreso fijo que lo registró; `null` si lo registraste tú o si ese fijo se eliminó',
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    example: null,
+  })
+  recurringTransactionId!: string | null;
+
+  @ApiProperty({
+    description:
+      'Por qué un gasto o ingreso fijo no se movió en su cuenta, como `INSUFFICIENT_FUNDS` o `INSUFFICIENT_SAVINGS` (no alcanzaba), o `BANK_ACCOUNT_NOT_FOUND` o `SAVINGS_ACCOUNT_NOT_FOUND` (está cerrada). El movimiento sí cuenta, pero sin cuenta. Se quita al corregir de dónde salió el dinero: con otra cuenta, con una tarjeta, o con `"bankAccountId": null` si fue en efectivo. `null` si no hay nada que revisar',
+    type: String,
+    nullable: true,
+    example: null,
+  })
+  accountIssue!: string | null;
+
+  @ApiProperty({
     description: 'Texto libre; `null` si no tiene',
     type: String,
     nullable: true,
@@ -132,6 +151,8 @@ export class TransactionResponseDto {
     points,
     creditCard,
     pawnId,
+    recurringTransactionId,
+    accountIssue,
     description,
     savingsMovement,
     attachment,
@@ -152,6 +173,8 @@ export class TransactionResponseDto {
         lastFourDigits: creditCard.lastFourDigits,
       },
       pawnId,
+      recurringTransactionId,
+      accountIssue,
       description,
       ...PayingAccountDto.from(savingsMovement),
       attachment: attachment && AttachmentResponseDto.from(attachment),
