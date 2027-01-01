@@ -221,8 +221,9 @@ El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un 
 | Cuánto tendrías disponible | \`GET /projections/balance\` |
 | Cuánto tendrías en cuentas de ahorro y depósitos a plazo | \`GET /projections/savings\` |
 | Cuánto tendrían tus inversiones, en un caso bajo, uno normal y uno alto | \`GET /projections/investments\` |
+| Cuándo terminas de pagar tus deudas y cuánto pagarías en intereses | \`GET /projections/debts\` |
 
-No sumes las tres: el balance no resta los aportes que las otras dos suponen.
+No sumes el balance con los ahorros y las inversiones: no resta los aportes que esas dos suponen. Las cuotas de tus deudas sí están en el balance, salvo las que tienen \`affectsBalance: false\`.
 
 Son un aproximado: suponen que tus gastos e ingresos fijos siguen igual, que gastas, ahorras e inviertes como en los últimos meses y que pagas tus deudas a tiempo. El día de hoy es el de El Salvador.`,
   health:

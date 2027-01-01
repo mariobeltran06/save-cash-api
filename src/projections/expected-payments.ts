@@ -18,30 +18,43 @@ export interface ExpectedPayment {
   amount: bigint;
 }
 
+/** One that pays a debt. What is neither of its parts is interest. */
+export interface DebtPayment extends ExpectedPayment {
+  principal: bigint;
+  /** It comes with the installment, but it doesn't pay the debt. */
+  insurance: bigint;
+  /** Nothing is owed after it. */
+  isLast: boolean;
+}
+
 // In all of them, what is overdue is paid on `day`, which is today.
 
 export const creditPayments = (
   credit: BankCredit,
   day: string,
   until: string,
-): ExpectedPayment[] =>
+): DebtPayment[] =>
   remainingTable(credit, credit, day)
-    .filter(({ date }) => date <= until)
-    .map(({ date, payment }) => ({
+    .map(({ date, payment, principal, insurance }, index, table) => ({
       date: date < day ? day : date,
       amount: payment,
-    }));
+      principal,
+      insurance,
+      isLast: index === table.length - 1,
+    }))
+    .filter(({ date }) => date <= until);
 
 /** One installment on each of its dates, until nothing is owed. */
 export function loanPayments(
   loan: Loan,
   day: string,
   until: string,
-): ExpectedPayment[] {
+): DebtPayment[] {
   const installment = toCents(loan.installmentAmount);
   // The same as `nextPaymentDate`: what went to the principal doesn't count.
   const covered = toCents(loan.paidAmount) - toCents(loan.prepaidPrincipal);
-  const payments: ExpectedPayment[] = [];
+  const payments: DebtPayment[] = [];
+  let principal = toCents(loan.remainingPrincipal);
   let sums: LoanSums = {
     addedAmount: loan.addedAmount,
     paidAmount: loan.paidAmount,
@@ -62,8 +75,17 @@ export function loanPayments(
     const date = dueDate < day ? day : dueDate;
     const { interest, remaining } = balanceOn(loan, date, sums);
     if (remaining <= 0n) break;
-    const amount = due < remaining ? due : remaining;
-    payments.push({ date, amount });
+    const amount = min(due, remaining);
+    // It covers the unpaid interest first.
+    const left = min(principal, remaining - amount);
+    payments.push({
+      date,
+      amount,
+      principal: principal - left,
+      insurance: 0n,
+      isLast: amount === remaining,
+    });
+    principal = left;
     sums = {
       ...sums,
       paidAmount: fromCents(toCents(sums.paidAmount) + amount),
@@ -79,10 +101,18 @@ export function pawnPayments(
   pawn: Pawn,
   payments: PawnPayment[],
   until: string,
-): ExpectedPayment[] {
+): DebtPayment[] {
   const debt = debtOn(pawn, payments, pawn.dueDate);
   return debt && pawn.dueDate <= until
-    ? [{ date: pawn.dueDate, amount: debt.remaining }]
+    ? [
+        {
+          date: pawn.dueDate,
+          amount: debt.remaining,
+          principal: debt.principal,
+          insurance: 0n,
+          isLast: true,
+        },
+      ]
     : [];
 }
 
@@ -164,3 +194,5 @@ export function byMonth(payments: ExpectedPayment[]): Map<string, bigint> {
   }
   return sums;
 }
+
+const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);

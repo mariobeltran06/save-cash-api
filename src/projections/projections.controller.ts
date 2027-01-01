@@ -9,6 +9,9 @@ import {
 import { ApiPageWithTotals } from '../common/pagination/api-page.decorator.js';
 import { PageWithTotals } from '../common/pagination/page.js';
 import { User } from '../users/user.entity.js';
+import { DebtsProjectionService } from './debts-projection.service.js';
+import { DebtsProjectionQueryDto } from './dto/debts-projection-query.dto.js';
+import { DebtsProjectionDto } from './dto/debts-projection.dto.js';
 import { ProjectionQueryDto } from './dto/projection-query.dto.js';
 import { BalanceProjectionDto } from './dto/balance-projection.dto.js';
 import { InvestmentsProjectionQueryDto } from './dto/investments-projection-query.dto.js';
@@ -32,6 +35,7 @@ export class ProjectionsController {
   constructor(
     private readonly projections: ProjectionsService,
     private readonly wealth: WealthProjectionsService,
+    private readonly debts: DebtsProjectionService,
   ) {}
 
   @Get('balance')
@@ -158,5 +162,56 @@ Los meses llegan por páginas, del más próximo al más lejano. Al pasar de pá
     @Query() query: InvestmentsProjectionQueryDto,
   ): Promise<PageWithTotals<InvestmentsProjectionDto>> {
     return this.wealth.projectInvestments(user.id, query);
+  }
+
+  @Get('debts')
+  @ApiOperation({
+    summary: 'Ver cuándo terminas de pagar tus deudas',
+    description: `Calcula en qué fecha terminas de pagar cada deuda y cuánto pagarías en intereses, si sigues pagando lo acordado. No guarda ni cambia nada.
+
+| Deuda | Cómo se paga |
+| --- | --- |
+| Préstamos que recibiste | Su cuota en cada fecha, hasta no deber nada |
+| Créditos, extrafinanciamientos y deudas con Hacienda | Las cuotas que faltan de su tabla de amortización |
+| Empeños | Recuperas el artículo en su fecha límite, pagando todo lo que se debe |
+| Tarjetas de crédito | De contado: cada estado de cuenta completo en su fecha de pago, sin intereses |
+
+- Lo atrasado se paga hoy, con su mora.
+- \`debts\` trae el detalle de cada deuda hasta su último pago, aunque sea después del último mes. Llega completo en cada página.
+- \`months\` solo decide cuántos meses tiene la lista: lo que pagarías en cada uno y lo que todavía deberías.
+- Si una cuota no alcanza para terminar en 50 años, casi siempre porque no cubre ni los intereses, su \`payoffDate\` es \`null\`, y también lo son los totales.
+- Cuentan también las deudas con \`affectsBalance: false\`, porque igual las debes. No cuenta lo que prestaste a otros.
+
+**Tarjetas de crédito**
+
+- Cuenta lo que debes hoy, sin compras nuevas.
+- Si no la pagas de contado, envía cuánto pagarías al mes en \`cardPayments\`, como \`cardPayments=<id>:50\`, y repítelo para cada una. Lo que quede de cada estado de cuenta paga la tasa de la tarjeta por día, desde su corte.
+- Ese interés es un aproximado. No incluye el seguro, la comisión por sobregiro ni la mora futura.
+
+Los meses llegan por páginas, del más próximo al más lejano. Al pasar de página, repite los mismos parámetros.`,
+  })
+  @ApiPageWithTotals(
+    DebtsProjectionDto,
+    'Los totales de la proyección y una página de meses',
+    INVALID_MONTHS,
+    {
+      summary: 'El pago de una tarjeta no es válido',
+      message: 'Validation failed',
+      code: 'VALIDATION_ERROR',
+      details: [
+        'each value in cardPayments must be the id of a credit card and a positive amount of up to 10 digits and 2 decimals, such as "019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47:50"',
+      ],
+    },
+  )
+  @ApiError(
+    HttpStatus.NOT_FOUND,
+    'No existe una tarjeta con un `id` de `cardPayments`, o es de otro usuario',
+    [{ summary: 'Tarjeta no encontrada', message: 'Credit card not found' }],
+  )
+  projectDebts(
+    @CurrentUser() user: User,
+    @Query() query: DebtsProjectionQueryDto,
+  ): Promise<PageWithTotals<DebtsProjectionDto>> {
+    return this.debts.projectDebts(user.id, query);
   }
 }

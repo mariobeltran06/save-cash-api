@@ -150,6 +150,16 @@ Dos consultas más, que tampoco guardan nada. Usan los mismos `months` y página
 - Una inversión parte de lo que quedó en su último retiro más lo agregado después; si no hay retiros, de lo invertido. Su ritmo son los aportes de los últimos 3 meses, sin el inicial.
 - El balance futuro no resta estos aportes, así que los tres resultados no se suman.
 
+## Salida de deudas
+
+`GET /projections/debts` calcula cuándo se termina de pagar cada deuda y cuánto falta en intereses. Tampoco guarda nada, y usa los mismos `months` y páginas que el balance futuro.
+
+- `debts` trae cada deuda hasta su último pago, sin paginar y de la que termina primero a la última. `months` solo decide cuántos meses tiene la lista.
+- Usa las mismas cuotas que el balance futuro (`src/projections/expected-payments.ts`), pero cuenta también las deudas con `affectsBalance: false`. Lo que el usuario prestó no es una deuda.
+- Si una deuda no termina en 50 años, su `payoffDate` es `null`, y también los totales: pasa cuando la cuota no cubre ni los intereses.
+- Las tarjetas no tienen cuota: se pagan de contado, sin intereses, o con lo que diga `cardPayments=<id>:50`, que se puede repetir. El cálculo está en `cardPayoff()`, en `src/projections/card-payoff.ts`; no supone compras nuevas ni incluye seguro, sobregiro ni mora futura.
+- Un módulo nuevo de deudas se agrega también en `projectDebts()`, en `src/projections/debts-projection.service.ts`.
+
 ## Categorías
 
 | Ruta (`/api/v1`)         | Qué hace                                                  |

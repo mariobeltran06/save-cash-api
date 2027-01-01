@@ -11,10 +11,7 @@ import { AccountType, SavingsAccountStatus } from '../savings/savings-enums.js';
 import { monthlyPace } from '../savings/savings-growth.js';
 import { findRecentlySaved, SIGNED } from '../savings/savings-ledger.js';
 import { TermDeposit } from '../term-deposits/term-deposit.entity.js';
-import {
-  InvestmentsProjectionQueryDto,
-  returnsById,
-} from './dto/investments-projection-query.dto.js';
+import { InvestmentsProjectionQueryDto } from './dto/investments-projection-query.dto.js';
 import {
   AnnualReturnsDto,
   InvestmentsProjectionDto,
@@ -27,6 +24,7 @@ import {
   ProjectedSavingsDto,
   SavingsProjectionDto,
 } from './dto/savings-projection.dto.js';
+import { valuesById } from './dto/values-by-id.js';
 import {
   addMonths,
   lastDayOf,
@@ -184,7 +182,7 @@ async function projectAllInvestments(
     where: { userId, ...(investmentId && { id: investmentId }) },
     order: OLDEST_FIRST,
   });
-  const own = returnsById(ownReturns);
+  const own = valuesById(ownReturns);
   const found = new Set(investments.map(({ id }) => id));
   const asked = investmentId ? [investmentId, ...own.keys()] : [...own.keys()];
   if (asked.some((id) => !found.has(id.toLowerCase()))) {

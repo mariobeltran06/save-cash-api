@@ -9,6 +9,7 @@ import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
 import { BankCreditsService } from '../src/bank-credits/bank-credits.service.js';
 import { BankAccountsService } from '../src/bank-accounts/bank-accounts.service.js';
+import { ExtraFinancingsService } from '../src/extra-financings/extra-financings.service.js';
 import { InvestmentsService } from '../src/investments/investments.service.js';
 import { CardPaymentType } from '../src/credit-cards/card-enums.js';
 import { CreditCardsService } from '../src/credit-cards/credit-cards.service.js';
@@ -21,6 +22,7 @@ import {
 import { LoansService } from '../src/loans/loans.service.js';
 import { PawnsService } from '../src/pawns/pawns.service.js';
 import { BalanceProjectionDto } from '../src/projections/dto/balance-projection.dto.js';
+import { DebtsProjectionDto } from '../src/projections/dto/debts-projection.dto.js';
 import { InvestmentsProjectionDto } from '../src/projections/dto/investments-projection.dto.js';
 import { SavingsProjectionDto } from '../src/projections/dto/savings-projection.dto.js';
 import { ProjectionsService } from '../src/projections/projections.service.js';
@@ -514,5 +516,176 @@ describe('Projections (e2e)', () => {
       await status(`?annualReturn=8&returns=${id}:1&returns=${id}:2`),
     ).toBe(400);
     expect(await status(`?annualReturn=8&returns=${id}:12`)).toBe(404);
+  });
+
+  it('ends every kind of debt, the soonest first', async () => {
+    const borrowed = {
+      ...LENT,
+      direction: LoanDirection.Borrowed,
+      amount: '100',
+      installmentAmount: '50',
+    };
+    const loans = app.get(LoansService);
+    await loans.create(ana.id, LENT);
+    const loan = await loans.create(ana.id, {
+      ...borrowed,
+      affectsBalance: false,
+      description: 'Para la moto',
+    });
+    const paid = await loans.create(ana.id, borrowed);
+    await loans.addMovement(ana.id, paid.id, {
+      type: LoanMovementType.Payment,
+      amount: '100',
+      date: '2026-02-02',
+    });
+    await signUp('luis');
+    await loans.create(ana.id, {
+      ...borrowed,
+      person: undefined,
+      email: 'luis@example.com',
+      firstPaymentDate: '2026-05-15',
+    });
+    const terms = {
+      amount: '300',
+      interestRate: '0',
+      term: 3,
+      date: '2026-02-01',
+    };
+    const credit = {
+      ...terms,
+      bankId: 'banco-agricola',
+      firstPaymentDate: '2026-02-10',
+    };
+    const credits = app.get(BankCreditsService);
+    await credits.create(ana.id, { ...credit, insuranceAmount: '5' });
+    const settled = await credits.create(ana.id, credit);
+    await credits.addPayment(ana.id, settled.id, {
+      amount: '300',
+      date: '2026-02-02',
+    });
+    const card = await addCard('200');
+    await addCard('0');
+    await app
+      .get(ExtraFinancingsService)
+      .create(ana.id, { ...terms, creditCardId: card.id });
+    await app.get(TaxDebtsService).create(ana.id, {
+      amount: '1800',
+      hasTaxAmnesty: true,
+      installments: 12,
+      date: '2026-02-01',
+      firstPaymentDate: '2026-03-10',
+    });
+    const pawns = app.get(PawnsService);
+    const { pawn } = await pawns.create(ana.id, {
+      item: 'Laptop',
+      amount: '100',
+      interestRate: '10',
+      date: '2026-02-01',
+      dueDate: '2026-03-20',
+    });
+    // 10.00 of it is the interest of February.
+    await pawns.addPayment(ana.id, pawn.id, {
+      amount: '60',
+      date: '2026-02-02',
+    });
+
+    const response = await get('debts?months=2');
+    expect(response.status).toBe(200);
+    const { data, meta } = response.body as SuccessEnvelope<DebtsProjectionDto>;
+    expect(meta).toMatchObject({ hasMore: false });
+    expect(
+      data?.debts.map(({ type, name, principal, interest, payoffDate }) => [
+        type,
+        name,
+        principal,
+        interest,
+        payoffDate,
+      ]),
+    ).toEqual([
+      ['credit_card', 'Visa Oro', '200.00', '0.00', '2026-02-25'],
+      ['pawn', 'Laptop', '50.00', '5.00', '2026-03-20'],
+      ['bank_credit', 'Banco Agrícola', '300.00', '0.00', '2026-04-10'],
+      ['loan', 'Rosa Pérez', '100.00', '0.00', '2026-04-15'],
+      ['extra_financing', 'Visa Oro', '300.00', '0.00', '2026-04-25'],
+      ['loan', 'luis@example.com', '100.00', '0.00', '2026-06-15'],
+      ['tax_debt', 'Hacienda', '1800.00', '0.00', '2027-02-10'],
+    ]);
+    expect(data?.debts[3]).toMatchObject({
+      id: loan.id,
+      description: 'Para la moto',
+      paymentsLeft: 2,
+    });
+    expect(data).toMatchObject({
+      principal: '2850.00',
+      interest: '5.00',
+      insurance: '15.00',
+      total: '2870.00',
+      payoffDate: '2027-02-10',
+    });
+    expect(data?.months).toHaveLength(3);
+    expect(data?.months[1]).toEqual({
+      month: '2026-03',
+      paid: '460.00',
+      principal: '450.00',
+      interest: '5.00',
+      insurance: '5.00',
+      remaining: '2000.00',
+      debtsLeft: 5,
+    });
+  });
+
+  it('pays the cards with what the user says, and sees what never ends', async () => {
+    const card = await addCard('200');
+    const query = `debts?months=1&cardPayments=${card.id}:`;
+    const debtsOf = async (path: string) =>
+      ((await get(path)).body as SuccessEnvelope<DebtsProjectionDto>).data;
+
+    const slow = await debtsOf(`${query}100`);
+    expect(slow?.debts[0]).toMatchObject({
+      paymentsLeft: 3,
+      payoffDate: '2026-04-25',
+    });
+    expect(Number(slow?.interest)).toBeGreaterThan(0);
+
+    await app.get(LoansService).create(ana.id, {
+      ...LENT,
+      direction: LoanDirection.Borrowed,
+      interestRate: '10',
+      interestPeriod: InterestPeriod.Monthly,
+    });
+    const never = await debtsOf('debts?months=1');
+    expect(never).toMatchObject({
+      principal: '400.00',
+      interest: null,
+      insurance: null,
+      total: null,
+      payoffDate: null,
+      debts: [
+        { type: 'credit_card', total: '200.00' },
+        { type: 'loan', total: null, paymentsLeft: null, payoffDate: null },
+      ],
+    });
+    // 20.00 a month are only the interest.
+    expect(never?.months[1]).toMatchObject({
+      paid: '20.00',
+      remaining: '200.00',
+      debtsLeft: 1,
+    });
+
+    const [, luisToken] = await signUp('luis');
+    expect((await get(`${query}100`, luisToken)).status).toBe(404);
+    expect((await get(`${query}0`)).status).toBe(400);
+  });
+
+  it('has nothing to pay without debts', async () => {
+    expect((await get('debts')).body).toMatchObject({
+      data: {
+        principal: '0.00',
+        interest: '0.00',
+        total: '0.00',
+        payoffDate: null,
+        debts: [],
+      },
+    });
   });
 });
