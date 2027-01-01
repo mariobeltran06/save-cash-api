@@ -17,9 +17,9 @@ import {
   savingsGoalNotFound,
   targetDatePast,
 } from './savings-errors.js';
-import { AccountMoney, PACE_MONTHS } from './savings-goal-progress.js';
+import { AccountMoney } from './savings-goal-progress.js';
 import { SavingsGoal } from './savings-goal.entity.js';
-import { lockAccount, SIGNED } from './savings-ledger.js';
+import { findRecentlySaved, lockAccount } from './savings-ledger.js';
 import { SavingsService } from './savings.service.js';
 
 /** Every method finds the account by its owner first. */
@@ -94,13 +94,7 @@ export class SavingsGoalsService {
     const account = await this.savings.get(userId, accountId);
     const sums = await this.savings.sumsOf([account], day);
     const { manager } = this.goals;
-    const [pace] = await manager.query<{ saved: string }[]>(
-      `SELECT COALESCE(SUM(${SIGNED}), 0.00) AS "saved"
-       FROM "savings_movements"
-       WHERE "account_id" = $1 AND "type" <> 'interest' AND "date" <= $2::date
-         AND "date" > $2::date - make_interval(months => $3)`,
-      [accountId, day, PACE_MONTHS],
-    );
+    const saved = await findRecentlySaved(manager, [accountId], day);
     const goals = await manager.query<{ id: string; before: string }[]>(
       `SELECT "id", COALESCE(SUM("amount") OVER (
                 ORDER BY "target_date" NULLS LAST, "id"
@@ -113,7 +107,7 @@ export class SavingsGoalsService {
     return {
       account,
       balance: sums.get(accountId)?.balance ?? '0.00',
-      recentlySaved: pace?.saved ?? '0.00',
+      recentlySaved: saved.get(accountId) ?? '0.00',
       takenBefore: new Map(goals.map(({ id, before }) => [id, before])),
     };
   }

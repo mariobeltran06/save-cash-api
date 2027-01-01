@@ -7,9 +7,12 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
+import { BankAccountsService } from '../src/bank-accounts/bank-accounts.service.js';
+import { InvestmentsService } from '../src/investments/investments.service.js';
 import { CardPaymentType } from '../src/credit-cards/card-enums.js';
 import { CreditCardsService } from '../src/credit-cards/credit-cards.service.js';
 import {
+  InterestPeriod,
   LoanDirection,
   LoanFrequency,
   LoanMovementType,
@@ -17,19 +20,29 @@ import {
 import { LoansService } from '../src/loans/loans.service.js';
 import { PawnsService } from '../src/pawns/pawns.service.js';
 import { BalanceProjectionDto } from '../src/projections/dto/balance-projection.dto.js';
+import { InvestmentsProjectionDto } from '../src/projections/dto/investments-projection.dto.js';
+import { SavingsProjectionDto } from '../src/projections/dto/savings-projection.dto.js';
 import { ProjectionsService } from '../src/projections/projections.service.js';
 import { recordDue } from '../src/recurring-transactions/record-due.js';
 import { RecurringFrequency } from '../src/recurring-transactions/recurring-enums.js';
 import { RecurringTransactionsService } from '../src/recurring-transactions/recurring-transactions.service.js';
+import {
+  AccountType,
+  SavingsMovementType,
+} from '../src/savings/savings-enums.js';
+import { progressOf } from '../src/savings/savings-goal-progress.js';
+import { SavingsGoalsService } from '../src/savings/savings-goals.service.js';
 import { SavingsService } from '../src/savings/savings.service.js';
 import { TaxDebtsService } from '../src/tax-debts/tax-debts.service.js';
+import { DepositTermUnit } from '../src/term-deposits/deposit-enums.js';
+import { TermDepositsService } from '../src/term-deposits/term-deposits.service.js';
 import { CreateTransactionDto } from '../src/transactions/dto/create-transaction.dto.js';
 import { TransactionType } from '../src/transactions/transaction-type.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
 import { User } from '../src/users/user.entity.js';
 import { monthTotals } from './month-totals.js';
 
-const PATH = '/api/v1/projections/balance';
+const PATH = '/api/v1/projections/';
 const { Expense, Income } = TransactionType;
 const SALARY = {
   type: Income,
@@ -53,7 +66,7 @@ describe('Projections (e2e)', () => {
   let ana: User;
   let anaToken: string;
 
-  const get = (query = '', token = anaToken): Promise<Response> =>
+  const get = (query = 'balance', token = anaToken): Promise<Response> =>
     request(app.getHttpServer())
       .get(PATH + query)
       .set('Authorization', `Bearer ${token}`);
@@ -263,22 +276,148 @@ describe('Projections (e2e)', () => {
     await record(Income, '500', '2026-02-02');
     const [, luisToken] = await signUp('luis');
 
-    const first = await get('?months=2&limit=2');
+    const first = await get('balance?months=2&limit=2');
     const { data, meta } = first.body as SuccessEnvelope<BalanceProjectionDto>;
     expect(data?.months.map(({ month }) => month)).toEqual([
       '2026-02',
       '2026-03',
     ]);
     const cursor = meta?.nextCursor ?? '';
-    const next = await get(`?months=2&limit=2&cursor=${cursor}`);
+    const next = await get(`balance?months=2&limit=2&cursor=${cursor}`);
     expect(next.body).toMatchObject({
       data: { finalBalance: '500.00', months: [{ month: '2026-04' }] },
       meta: { hasMore: false },
     });
 
-    const luis = await get('', luisToken);
+    const luis = await get(undefined, luisToken);
     expect(luis.body).toMatchObject({ data: { finalBalance: '0.00' } });
-    expect((await get('?months=61')).status).toBe(400);
-    expect((await get('', 'x')).status).toBe(401);
+    expect((await get('balance?months=61')).status).toBe(400);
+    expect((await get(undefined, 'x')).status).toBe(401);
+  });
+
+  it('projects the savings as their goals do, and the term deposits', async () => {
+    const savings = await addSavings('1000');
+    const { id } = savings;
+    const choice = { savingsAccountId: id };
+    await app.get(SavingsService).update(ana.id, id, {
+      interestRate: '12',
+      interestPeriod: InterestPeriod.Yearly,
+    });
+    for (const date of ['2025-12-10', '2026-01-10', '2026-02-02']) {
+      await app.get(SavingsService).addMovement(ana.id, id, {
+        type: SavingsMovementType.Deposit,
+        amount: '100',
+        date,
+      });
+    }
+    // None of these happens each month, so they don't change the pace.
+    const deposits = app.get(TermDepositsService);
+    const deposit = {
+      bankId: 'banco-agricola',
+      amount: '365',
+      interestRate: '10',
+      term: 100,
+      termUnit: DepositTermUnit.Days,
+      date: '2026-01-01',
+    };
+    await deposits.create(ana.id, { ...deposit, ...choice });
+    const investment = await app.get(InvestmentsService).create(ana.id, {
+      name: 'Fondo',
+      amount: '200',
+      date: '2026-01-02',
+      ...choice,
+    });
+    await app.get(InvestmentsService).withdraw(ana.id, investment.id, {
+      totalValue: '200',
+      amount: '65',
+      date: '2026-01-03',
+      ...choice,
+    });
+    const goal = await app.get(SavingsGoalsService).create(ana.id, id, {
+      name: 'Viaje',
+      amount: '5000',
+      targetDate: '2026-04-30',
+    });
+    // Someone else's, and one that isn't of savings.
+    const [luis] = await signUp('luis');
+    await deposits.create(luis.id, { ...deposit, isPreexisting: true });
+    await app.get(BankAccountsService).create(ana.id, {
+      type: AccountType.Checking,
+      bankId: 'banco-agricola',
+      name: 'Corriente',
+      initialBalance: '700',
+      date: '2026-01-01',
+    });
+
+    const response = await get('savings?months=2');
+    expect(response.status).toBe(200);
+    const { data } = response.body as SuccessEnvelope<SavingsProjectionDto>;
+    expect(data).toMatchObject({
+      currentTotal: '1165.00',
+      monthlySaving: '100.00',
+    });
+    expect(data?.months.map(({ termDeposits }) => termDeposits)).toEqual([
+      '365.00',
+      '365.00',
+      // On April 11.
+      '375.00',
+    ]);
+    const last = data?.months[2];
+    expect(last?.total).toBe(data?.finalTotal);
+    // From the 3rd to the 30th there are 2.9 months.
+    expect(last?.saved).toBe('290.00');
+    const money = await app
+      .get(SavingsGoalsService)
+      .moneyOf(ana.id, id, '2026-02-03');
+    expect(last?.savingsAccounts).toBe(
+      progressOf(goal, money, '2026-02-03').projectedBalance,
+    );
+  });
+
+  it('projects the investments in three cases, all or only one', async () => {
+    setToday('2026-02-28');
+    // The one of `beforeEach` has expired by then.
+    anaToken = (await app.get(TokenService).issue(ana.id)).accessToken;
+    const investments = app.get(InvestmentsService);
+    const add = (name: string, amount: string) =>
+      investments.create(ana.id, { name, amount, date: '2025-01-01' });
+    const fund = await add('Fondo', '1000');
+    const shares = await add('Acciones', '500');
+    await investments.contribute(ana.id, shares.id, {
+      amount: '300',
+      date: '2026-01-15',
+    });
+    const closed = await add('Otra', '900');
+    await investments.withdraw(ana.id, closed.id, {
+      totalValue: '950',
+      date: '2026-02-01',
+    });
+
+    const all = await get('investments?annualReturn=8');
+    expect(all.status).toBe(200);
+    expect(all.body).toMatchObject({
+      data: { currentValue: '1800.00', monthlyContribution: '100.00' },
+    });
+    const query = `investments?annualReturn=8&investmentId=${fund.id}`;
+    const one = await get(query);
+    const { data } = one.body as SuccessEnvelope<InvestmentsProjectionDto>;
+    expect(data).toMatchObject({
+      currentValue: '1000.00',
+      monthlyContribution: '0.00',
+      annualReturns: { low: '3.00', expected: '8.00', high: '13.00' },
+      final: {
+        month: '2027-02',
+        contributed: '0.00',
+        low: { value: '1030.00', gain: '30.00' },
+        expected: { value: '1080.00', gain: '80.00' },
+        high: { value: '1130.00', gain: '130.00' },
+      },
+    });
+    expect(data?.months).toHaveLength(13);
+    expect(data?.months.at(-1)).toEqual(data?.final);
+
+    const [, luisToken] = await signUp('luis');
+    expect((await get(query, luisToken)).status).toBe(404);
+    expect((await get('investments')).status).toBe(400);
   });
 });

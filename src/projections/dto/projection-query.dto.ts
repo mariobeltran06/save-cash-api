@@ -6,7 +6,7 @@ import { PageQueryDto } from '../../common/pagination/page-query.dto.js';
 export const DEFAULT_MONTHS = 12;
 export const MAX_MONTHS = 60;
 
-export class BalanceProjectionQueryDto extends PageQueryDto {
+export class ProjectionQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description: 'Cuántos meses completos calcular después del actual',
     type: 'integer',

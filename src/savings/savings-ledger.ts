@@ -14,10 +14,39 @@ import {
   payingAccountNotFound,
   twoAccounts,
 } from './savings-errors.js';
+import { PACE_MONTHS } from './savings-growth.js';
 import { SavingsMovement } from './savings-movement.entity.js';
 
 /** What a movement adds to its account. */
 export const SIGNED = `CASE "type" WHEN 'withdrawal' THEN -"amount" ELSE "amount" END`;
+
+/**
+ * For the pace of each account, by its id: deposits less withdrawals of the last
+ * `PACE_MONTHS`. Without the interest, nor what moves once and not each month:
+ * the money of a term deposit, what opened an investment or came out of one.
+ */
+export async function findRecentlySaved(
+  manager: EntityManager,
+  accountIds: string[],
+  day: string,
+): Promise<Map<string, string>> {
+  const rows = await manager.query<{ id: string; saved: string }[]>(
+    `SELECT "account_id" AS "id", SUM(${SIGNED}) AS "saved"
+     FROM "savings_movements" "movement"
+     WHERE "account_id" = ANY($1::uuid[]) AND "type" <> 'interest'
+       AND "date" <= $2::date
+       AND "date" > $2::date - make_interval(months => $3)
+       AND "term_deposit_id" IS NULL AND "term_deposit_payout_id" IS NULL
+       AND NOT EXISTS (
+         SELECT FROM "investment_movements" "invested"
+         WHERE "invested"."id" = "movement"."investment_movement_id"
+           AND ("invested"."is_opening" OR "invested"."type" = 'withdrawal')
+       )
+     GROUP BY "account_id"`,
+    [accountIds, day, PACE_MONTHS],
+  );
+  return new Map(rows.map(({ id, saved }) => [id, saved]));
+}
 
 /** What a movement is for: an expense or income, or a payment of a debt. */
 export type PaidFromSavings =
