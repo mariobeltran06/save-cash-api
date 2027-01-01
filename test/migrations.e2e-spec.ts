@@ -1,28 +1,8 @@
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { DataSource } from 'typeorm';
 import cliDataSource from '../src/database/data-source.js';
+import { filesOf, load } from './source-classes.js';
 
-const SOURCE = join(import.meta.dirname, '../src');
 const DATABASE = 'savecash_migrations_test';
-
-/** The classes of the files: the CLI reads them compiled, from `dist/`. */
-const load = async (files: string[]) =>
-  (
-    await Promise.all(
-      files.map(
-        async (file) =>
-          (await import(join(SOURCE, file))) as Record<string, unknown>,
-      ),
-    )
-  )
-    .flatMap((module) => Object.values(module))
-    .filter((value) => typeof value === 'function');
-const filesOf = (folder: string, end: string) =>
-  readdirSync(join(SOURCE, folder), { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith(end))
-    .map((file) => join(folder, file))
-    .sort();
 
 /** In a database of its own, because the other tests need their tables. */
 describe('Migrations (e2e)', () => {

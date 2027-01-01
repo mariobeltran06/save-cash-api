@@ -664,15 +664,15 @@ Swagger UI (`/docs`) se genera del código. Cada endpoint nuevo necesita:
 
 ## Comandos
 
-| Comando                 | Qué hace                                                      |
-| ----------------------- | ------------------------------------------------------------- |
-| `npm test`              | Tests unitarios                                               |
-| `npm run test:cov`      | Tests unitarios y e2e juntos, con cobertura del 100 %         |
-| `npm run test:e2e`      | Tests e2e contra PostgreSQL (`TEST_DATABASE_URL` es opcional) |
-| `npm run lint`          | ESLint con reglas estrictas de tipos                          |
-| `npm run format`        | Prettier                                                      |
-| `npm run check`         | Formato, lint, tipos y tests unitarios                        |
-| `npm run migration:run` | Aplica las migraciones pendientes                             |
+| Comando                 | Qué hace                                              |
+| ----------------------- | ----------------------------------------------------- |
+| `npm test`              | Tests unitarios                                       |
+| `npm run test:cov`      | Tests unitarios y e2e juntos, con cobertura del 100 % |
+| `npm run test:e2e`      | Tests e2e contra la base de `TEST_DATABASE_URL`       |
+| `npm run lint`          | ESLint con reglas estrictas de tipos                  |
+| `npm run format`        | Prettier                                              |
+| `npm run check`         | Formato, lint, tipos y tests unitarios                |
+| `npm run migration:run` | Aplica las migraciones pendientes                     |
 
 `npm run test:cov` también necesita PostgreSQL, y el CI falla si la cobertura baja del 100 % en líneas, sentencias, funciones o ramas. Ningún archivo de `src/` queda fuera. Solo no cuentan las ramas que el compilador agrega por cada tipo de los decoradores (`vitest.config.cov.ts`), porque no están en nuestro código.
 
@@ -687,11 +687,7 @@ npm run migration:generate -- src/database/migrations/NombreDelCambio
 npm run migration:run
 ```
 
-Antes de correr los e2e, aplica las migraciones también a la base de pruebas:
-
-```bash
-DATABASE_URL=postgresql://savecash:savecash@localhost:5432/savecash_test npm run migration:run
-```
+`migration:run` usa la base de `DATABASE_URL`. La de los tests va aparte, en `TEST_DATABASE_URL` del mismo `.env`: los e2e la crean si no existe y le aplican solos las migraciones pendientes. Como borran sus datos, no arrancan si las dos variables apuntan a la misma base.
 
 ## Commits
 
