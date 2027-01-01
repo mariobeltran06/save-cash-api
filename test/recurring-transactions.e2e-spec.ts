@@ -412,6 +412,41 @@ describe('Recurring transactions (e2e)', () => {
     });
   });
 
+  it('shows its category and its card, and can go back to cash', async () => {
+    const category = await app
+      .get(CategoriesService)
+      .create(ana.id, { type: TransactionType.Expense, name: 'Casa' });
+    const card = await app.get(CreditCardsService).create(ana.id, {
+      bankId: 'banco-agricola',
+      name: 'Visa',
+      lastFourDigits: '4321',
+      creditLimit: '100',
+      interestRate: '36',
+      closingDay: 5,
+      paymentDay: 25,
+      date: '2026-01-01',
+    });
+    const created = dataOf(
+      await send('post', '', {
+        ...RENT,
+        categoryId: category.id,
+        creditCardId: card.id,
+      }),
+    );
+    expect(created).toMatchObject({
+      category: { id: category.id, name: 'Casa' },
+      creditCard: { id: card.id, name: 'Visa', lastFourDigits: '4321' },
+    });
+
+    const path = `/${created.id}`;
+    expect(dataOf(await send('patch', path, {}))).toEqual(created);
+    const cash = await send('patch', path, { creditCardId: null });
+    expect(dataOf(cash)).toMatchObject({
+      category: { id: category.id },
+      creditCard: null,
+    });
+  });
+
   it('rejects what does not match, as Swagger shows', async () => {
     const { id: savingsAccountId } = await app
       .get(SavingsService)

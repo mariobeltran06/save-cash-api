@@ -174,6 +174,25 @@ describe('Pagination (e2e)', () => {
         'createdAt',
       ),
     ).rejects.toThrow('joins');
+    // It doesn't say what it reads from.
+    const nothing =
+      database.createQueryBuilder() as unknown as SelectQueryBuilder<User>;
+    await expect(paginate(nothing, { limit: 1 }, 'createdAt')).rejects.toThrow(
+      'a single id',
+    );
+  });
+
+  it('does not blame the cursor for another failure', async () => {
+    const failure = new Error('connection lost');
+    const first = await paginate(users(), { limit: 1 }, 'createdAt');
+    const cursor = first.meta.nextCursor ?? '';
+    for (const page of [{ limit: 1 }, { limit: 1, cursor }]) {
+      const query = vi
+        .spyOn(SelectQueryBuilder.prototype, 'getRawAndEntities')
+        .mockRejectedValueOnce(failure);
+      await expect(paginate(users(), page, 'createdAt')).rejects.toBe(failure);
+      query.mockRestore();
+    }
   });
 
   it('documents the page and the errors it really answers', async () => {

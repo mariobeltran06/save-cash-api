@@ -385,6 +385,23 @@ describe('Loans (e2e)', () => {
     );
   });
 
+  it('does not pay off a debt whose stored payments are more than it', async () => {
+    const { id } = await service.create(ana.id, CAR);
+    await app
+      .get(DataSource)
+      .getRepository(LoanMovement)
+      .insert({
+        id: UNKNOWN.slice(1),
+        loanId: id,
+        type: LoanMovementType.Payment,
+        amount: '99999',
+        date: '2026-02-10',
+      });
+    await expect(
+      service.payOff(ana.id, id, { date: '2026-02-15' }),
+    ).rejects.toMatchObject({ errorCode: 'PAYMENT_EXCEEDS_LOAN' });
+  });
+
   it('hides the loans and movements of other users', async () => {
     const { id } = await service.create(ana.id, CAR);
     const movement = await service.addMovement(ana.id, id, PAYMENT);

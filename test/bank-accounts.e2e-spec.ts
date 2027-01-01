@@ -517,11 +517,14 @@ describe('Bank accounts (e2e)', () => {
 
   it('keeps the receipt of a movement', async () => {
     const id = await add();
-    const { id: movement } = await service.addMovement(ana.id, id, {
-      type: Withdrawal,
-      amount: '5',
-      date: '2026-02-01',
-    });
+    const movements = `/bank-accounts/${id}/movements`;
+    const { id: movement } = dataOf(
+      await call('post', movements, {
+        type: Withdrawal,
+        amount: '5',
+        date: '2026-02-01',
+      }),
+    );
     const upload = (kind: string) =>
       request(app.getHttpServer())
         .put(`/api/v1/${kind}/${id}/movements/${movement}/attachment`)
@@ -529,9 +532,16 @@ describe('Bank accounts (e2e)', () => {
         .attach('file', Buffer.from('%PDF-1.4\n%%EOF'), 'recibo.pdf');
     expect((await upload('savings-accounts')).status).toBe(404);
     expect((await upload('bank-accounts')).status).toBe(200);
-    const [listed] = dataOf<object[]>(
-      await call('get', `/bank-accounts/${id}/movements`),
-    );
+    const [listed] = dataOf<object[]>(await call('get', movements));
     expect(listed).toMatchObject({ attachment: { name: 'recibo.pdf' } });
+
+    const receipt = `${movements}/${movement}/attachment`;
+    expect((await call('get', receipt)).headers['content-type']).toBe(
+      'application/pdf',
+    );
+    expect((await call('delete', receipt)).status).toBe(200);
+    expect((await call('get', receipt)).status).toBe(404);
+    await call('delete', `${movements}/${movement}`);
+    expect(dataOf<object[]>(await call('get', movements))).toEqual([]);
   });
 });

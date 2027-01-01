@@ -2,7 +2,12 @@ import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import type { CardEvent } from '../credit-cards/card-balance.js';
 import { InterestPeriod, LoanFrequency } from '../loans/loan-enums.js';
 import { Loan } from '../loans/loan.entity.js';
-import { cardPayments, loanPayments } from './expected-payments.js';
+import { Pawn } from '../pawns/pawn.entity.js';
+import {
+  cardPayments,
+  loanPayments,
+  pawnPayments,
+} from './expected-payments.js';
 
 const DAY = '2027-01-10';
 const MONTHS = ['2027-01', '2027-02', '2027-03'];
@@ -61,6 +66,22 @@ describe('loanPayments', () => {
   });
 });
 
+it('recovers a pawn on its last day, if that is in the period', () => {
+  const pawn = Object.assign(new Pawn(), {
+    amount: '200.00',
+    interestRate: '0.00',
+    date: '2027-01-05',
+    dueDate: '2027-03-05',
+  });
+  const paid = [{ amount: '50.00', date: '2027-01-08' }] as Parameters<
+    typeof pawnPayments
+  >[1];
+  expect(pawnPayments(pawn, paid, '2027-03-31')).toEqual([
+    { date: '2027-03-05', amount: 15000n },
+  ]);
+  expect(pawnPayments(pawn, paid, '2027-02-28')).toEqual([]);
+});
+
 describe('cardPayments', () => {
   const card = Object.assign(new CreditCard(), {
     id: 'card',
@@ -104,6 +125,16 @@ describe('cardPayments', () => {
       { ...event('2027-01-09', 'expense', '80.00'), initialBalance: '0.00' },
     ];
     expect(cardPayments([clean], recorded, [], DAY, MONTHS)).toEqual(NOTHING);
+  });
+
+  it('pays today what is overdue, and never mixes the cards', () => {
+    // Its statement closed on December 5th, and was due on the 25th.
+    const late = Object.assign(new CreditCard(), card, { date: '2026-12-01' });
+    const other = { ...event('2027-01-09', 'payment', '150.00'), cardId: 'x' };
+    const nextDay = '2027-01-04';
+    expect(
+      cardPayments([late], [other], [], nextDay, MONTHS).map(({ out }) => out),
+    ).toEqual([20000n, 0n, 0n]);
   });
 
   it('gives back what was paid before buying', () => {

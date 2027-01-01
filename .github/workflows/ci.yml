@@ -38,7 +38,7 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run test:cov
       - run: npm run migration:run
-      - run: npm run test:e2e
+      # The unit and the e2e tests: it fails below 100 % of coverage.
+      - run: npm run test:cov
       - run: npm audit --audit-level=high

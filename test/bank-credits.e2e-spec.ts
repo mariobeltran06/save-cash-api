@@ -409,6 +409,22 @@ describe('Bank credits (e2e)', () => {
     });
   });
 
+  it('does not pay off a debt whose stored payments are more than it', async () => {
+    const { id } = await service.create(ana.id, HOUSE);
+    await app
+      .get(DataSource)
+      .getRepository(BankCreditPayment)
+      .insert({
+        id: UNKNOWN.slice(1),
+        creditId: id,
+        amount: '99999',
+        date: '2026-02-10',
+      });
+    await expect(
+      service.payOff(ana.id, id, { date: '2026-02-15' }),
+    ).rejects.toMatchObject({ errorCode: 'PAYMENT_EXCEEDS_CREDIT' });
+  });
+
   it('hides the credits and payments of other users', async () => {
     const { id } = await service.create(ana.id, HOUSE);
     const payment = await service.addPayment(ana.id, id, PAYMENT);

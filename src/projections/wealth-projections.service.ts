@@ -38,6 +38,7 @@ import {
   depositOn,
   investmentNow,
   projectAccount,
+  type ProjectedMoney,
   addInvestments,
   projectInvestments,
   type Returns,
@@ -92,7 +93,8 @@ async function projectSavings(
   const recentlySaved = await findRecentlySaved(manager, ids, day);
   const moneyOf = (account: SavingsAccount) => ({
     account,
-    balance: balances.get(account.id) ?? '0.00',
+    // Always there: both queries read the same snapshot.
+    balance: String(balances.get(account.id)),
     recentlySaved: recentlySaved.get(account.id) ?? '0.00',
   });
   const projected = accounts.map((account) =>
@@ -108,12 +110,9 @@ async function projectSavings(
   const current =
     deposited + sum(accounts, (account) => toCents(moneyOf(account).balance));
   const rows = months.map((month, index): ProjectedSavingsDto => {
-    const inAccounts = sum(projected, (of) => of[index]?.balance ?? 0n);
+    const { balance: inAccounts, interest: earned } = totalAt(projected, index);
     const inDeposits = sum(deposits, (one) => depositOn(one, lastDayOf(month)));
-    const interest =
-      sum(projected, (of) => of[index]?.interest ?? 0n) +
-      inDeposits -
-      deposited;
+    const interest = earned + inDeposits - deposited;
     const total = inAccounts + inDeposits;
     return {
       month,
@@ -127,7 +126,7 @@ async function projectSavings(
   const accountDetails = accounts.map((account, index): ProjectedAccountDto => {
     const { balance, recentlySaved: saved } = moneyOf(account);
     const now = toCents(balance);
-    const final = projected[index]?.at(-1) ?? { balance: now, interest: 0n };
+    const final = totalAt(projected.slice(index, index + 1), count);
     return {
       id: account.id,
       name: account.name,
@@ -156,7 +155,7 @@ async function projectSavings(
   const { items, meta } = pageOfMonths(rows, page, 'savings');
   const data = {
     currentTotal: fromCents(current),
-    finalTotal: rows.at(-1)?.total ?? fromCents(current),
+    finalTotal: fromCents(sum(rows.slice(-1), ({ total }) => toCents(total))),
     // Of the rounded ones, so that the detail adds up to it.
     monthlySaving: fromCents(
       sum(accountDetails, (account) => toCents(account.monthlySaving)),
@@ -245,6 +244,15 @@ async function projectAllInvestments(
     months: items,
   };
   return new PageWithTotals(data, meta);
+}
+
+/** What all the accounts have at the end of one of their months. */
+function totalAt(projected: ProjectedMoney[][], index: number): ProjectedMoney {
+  const ofMonth = projected.flatMap((of) => of.slice(index, index + 1));
+  return {
+    balance: sum(ofMonth, ({ balance }) => balance),
+    interest: sum(ofMonth, ({ interest }) => interest),
+  };
 }
 
 const OLDEST_FIRST = { date: 'ASC', id: 'ASC' } as const;

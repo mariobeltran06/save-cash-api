@@ -13,10 +13,27 @@ export interface Growth {
 }
 
 /**
- * How money grows from `start` if `pace` is added each month and it earns
- * `rate`, as a fraction, compounded each month. One result for each of `times`,
- * which are months since the start, in order. Once it's empty, it stays empty.
+ * How money grows in some months if `pace` is added each month and it earns
+ * `rate`, as a fraction, compounded each month. Once it's empty, it stays empty.
  * Only an estimate, so it goes in floating point.
+ */
+export function grow(
+  { balance, earned }: Growth,
+  pace: number,
+  rate: number,
+  months: number,
+): Growth {
+  const growth = (1 + rate) ** months;
+  const added = pace * (rate === 0 ? months : (growth - 1) / rate);
+  const next = balance * growth + added;
+  return next <= 0
+    ? { balance: 0, earned }
+    : { balance: next, earned: earned + (next - balance - pace * months) };
+}
+
+/**
+ * The same from `start`, with one result for each of `times`, which are months
+ * since the start, in order.
  */
 export function growOver(
   start: number,
@@ -24,22 +41,12 @@ export function growOver(
   rate: number,
   times: number[],
 ): Growth[] {
-  let balance = start;
-  let earned = 0;
+  let now: Growth = { balance: start, earned: 0 };
   let before = 0;
   return times.map((time) => {
-    const months = time - before;
+    now = grow(now, pace, rate, time - before);
     before = time;
-    const growth = (1 + rate) ** months;
-    const added = pace * (rate === 0 ? months : (growth - 1) / rate);
-    const next = balance * growth + added;
-    if (next <= 0) {
-      balance = 0;
-    } else {
-      earned += next - balance - pace * months;
-      balance = next;
-    }
-    return { balance, earned };
+    return now;
   });
 }
 

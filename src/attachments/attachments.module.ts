@@ -22,7 +22,7 @@ import { AttachmentsService } from './attachments.service.js';
 export class AttachmentsModule {}
 
 /** A bucket if there is one configured; if not, a local directory. */
-function createDisk(
+export function createDisk(
   config: ConfigService<EnvironmentVariables, true>,
 ): S3Disk | LocalDisk {
   const bucket = config.get('S3_BUCKET', { infer: true });

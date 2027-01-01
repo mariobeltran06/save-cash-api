@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { SuccessEnvelope } from '../src/common/envelope/envelope.js';
 import { configureApp } from '../src/configure-app.js';
+import { BankCreditsService } from '../src/bank-credits/bank-credits.service.js';
 import { BankAccountsService } from '../src/bank-accounts/bank-accounts.service.js';
 import { InvestmentsService } from '../src/investments/investments.service.js';
 import { CardPaymentType } from '../src/credit-cards/card-enums.js';
@@ -293,6 +294,47 @@ describe('Projections (e2e)', () => {
     expect(luis.body).toMatchObject({ data: { finalBalance: '0.00' } });
     expect((await get('balance?months=61')).status).toBe(400);
     expect((await get(undefined, 'x')).status).toBe(401);
+  });
+
+  it('pays today what is overdue, and what is left of a pawn', async () => {
+    await app.get(BankCreditsService).create(ana.id, {
+      bankId: 'banco-agricola',
+      amount: '300',
+      interestRate: '0',
+      term: 3,
+      date: '2025-12-01',
+      firstPaymentDate: '2026-01-15',
+      affectsBalance: true,
+    });
+    const { pawn } = await app.get(PawnsService).create(ana.id, {
+      item: 'Laptop',
+      amount: '200',
+      date: '2026-02-01',
+      dueDate: '2026-03-20',
+    });
+    await app
+      .get(PawnsService)
+      .addPayment(ana.id, pawn.id, { amount: '50', date: '2026-02-02' });
+
+    const { months } = await project(2);
+    // February: the installments of January and February, and the 50.00 paid.
+    expect(months.map(({ loansOut }) => loansOut)).toEqual([
+      '250.00',
+      '250.00',
+      '0.00',
+    ]);
+  });
+
+  it('keeps an account that nobody moves as it is', async () => {
+    await addSavings('1000');
+    const response = await get('savings?months=1');
+    expect(response.body).toMatchObject({
+      data: {
+        currentTotal: '1000.00',
+        finalTotal: '1000.00',
+        accounts: [{ monthlySaving: '0.00', finalBalance: '1000.00' }],
+      },
+    });
   });
 
   it('projects the savings as their goals do, and the term deposits', async () => {

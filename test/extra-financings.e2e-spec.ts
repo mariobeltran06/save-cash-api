@@ -272,6 +272,11 @@ describe('Extra financings (e2e)', () => {
     });
   });
 
+  it('starts on its own date when there is no later one', async () => {
+    const last = { date: '9999-12-20' };
+    expect((await add(last)).firstPaymentDate).toBe(last.date);
+  });
+
   it('hides them from other users, and their cards too', async () => {
     const { id } = await add();
     const theirs = await cards.create(luis.id, VISA);

@@ -172,6 +172,12 @@ describe('Savings (e2e)', () => {
     expect((await send('get', path)).status).toBe(404);
   });
 
+  it('changes nothing with an empty change', async () => {
+    const path = `/${await add()}`;
+    const before = dataOf(await send('get', path));
+    expect(dataOf(await send('patch', path, {}))).toEqual(before);
+  });
+
   it('sums what moves until today, and lists it by type', async () => {
     const id = await add();
     const deposit = await send('post', `/${id}/movements`, {

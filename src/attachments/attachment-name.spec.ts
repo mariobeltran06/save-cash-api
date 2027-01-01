@@ -9,6 +9,8 @@ describe('attachmentName', () => {
     ['recibo.html', 'application/pdf', 'recibo.html.pdf'],
     [' re\r\ncibo\0.pdf ', 'application/pdf', 'recibo.pdf'],
     ['', 'image/png', 'comprobante.png'],
+    // Uploads never get here with another type: it has no extension to add.
+    ['notas.txt', 'text/plain', 'notas.txt'],
   ])('turns %j of type %s into %s', (original, type, expected) => {
     expect(attachmentName(original, type)).toBe(expected);
   });

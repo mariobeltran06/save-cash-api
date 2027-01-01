@@ -2,7 +2,7 @@ import { fromCents, toCents } from '../common/money.js';
 import type { SavingsAccount } from './savings-account.entity.js';
 import type { SavingsGoal } from './savings-goal.entity.js';
 import {
-  growOver,
+  grow,
   monthlyPace,
   monthlyRateOf,
   monthsBetween,
@@ -80,13 +80,13 @@ function project(
   day: string,
   months: number,
 ): bigint | null {
-  const [growth] = growOver(
-    Number(toCents(balance)),
+  const growth = grow(
+    { balance: Number(toCents(balance)), earned: 0 },
     monthlyPace(recentlySaved, account.date, day),
     monthlyRateOf(account),
-    [months],
+    months,
   );
-  const cents = Math.round(growth?.balance ?? 0);
+  const cents = Math.round(growth.balance);
   return Number.isSafeInteger(cents) ? BigInt(cents) : null;
 }
 

@@ -119,7 +119,7 @@ export function validateEnv(
     const details = errors
       .map(
         (error) =>
-          `- ${error.property}: ${Object.values(error.constraints ?? {}).join(', ')}`,
+          `- ${error.property}: ${Object.values({ ...error.constraints }).join(', ')}`,
       )
       .join('\n');
     throw new Error(`Invalid environment variables:\n${details}`);

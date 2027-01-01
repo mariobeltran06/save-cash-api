@@ -19,11 +19,13 @@ export const DEFAULT_MARGIN = '5';
 const UUID = '[\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12}';
 const OWN_RETURN = new RegExp(`^${UUID}:${PERCENTAGE.source.slice(1)}`, 'i');
 const idOf = (item: unknown): string =>
-  String(item).split(':')[0]?.toLowerCase() ?? '';
+  String(item).replace(/:.*/s, '').toLowerCase();
 
 /** The return of each investment that has its own. */
 export const returnsById = (returns: string[]): Map<string, string> =>
-  new Map(returns.map((item) => [idOf(item), item.split(':')[1] ?? '']));
+  new Map(
+    returns.map((item) => [idOf(item), item.slice(item.indexOf(':') + 1)]),
+  );
 
 export class InvestmentsProjectionQueryDto extends ProjectionQueryDto {
   @ApiProperty({

@@ -339,7 +339,7 @@ Los movimientos con fecha futura cuentan al llegar su día. Las compras de la ta
 function respond(
   card: CreditCard,
   sums: Map<string, CardSums>,
-  financings: Map<string, BankCredit[]>,
+  financings: BankCredit[],
   day: string,
 ): CreditCardResponseDto {
   const cardSums = sums.get(card.id);
@@ -348,7 +348,7 @@ function respond(
   return CreditCardResponseDto.from(
     card,
     cardSums,
-    financings.get(card.id) ?? [],
+    financings.filter(({ creditCardId }) => creditCardId === card.id),
     day,
   );
 }

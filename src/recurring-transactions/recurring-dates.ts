@@ -47,14 +47,14 @@ export function dayAfter(day: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** From `first`, which is one of its dates, to `last`, included. */
+/** From `first`, which is one of its dates if it has any, to `last`, included. */
 export function datesBetween(
   dates: RecurringDates,
-  first: string,
+  first: string | null,
   last: string,
 ): string[] {
   const found: string[] = [];
-  let date: string | null = first;
+  let date = first;
   while (date !== null && date <= last) {
     found.push(date);
     date = firstDateFrom(dates, dayAfter(date));
