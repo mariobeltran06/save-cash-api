@@ -158,7 +158,7 @@ describe('Categories (e2e)', () => {
 
     expect(answers.map(({ status }) => status)).toEqual([404, 404, 404, 400]);
     expect(namesOf(await call('get', PATH, undefined, luisToken))).toHaveLength(
-      13,
+      14,
     );
     expect(dataOf(await call('get', path))).toMatchObject({ name: 'Mascotas' });
   });
