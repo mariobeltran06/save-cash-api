@@ -32,17 +32,20 @@ export function projectAccount(
     account,
     balance,
     recentlySaved,
+    extra = 0n,
   }: {
     account: Pick<SavingsAccount, 'date' | 'interestRate' | 'interestPeriod'>;
     balance: string;
     recentlySaved: string;
+    /** What would be put in each month besides the usual, in cents. */
+    extra?: bigint;
   },
   day: string,
   months: string[],
 ): ProjectedMoney[] {
   return growOver(
     Number(toCents(balance)),
-    monthlyPace(recentlySaved, account.date, day),
+    monthlyPace(recentlySaved, account.date, day) + Number(extra),
     monthlyRateOf(account),
     timesOf(day, months),
   ).map((growth) => ({

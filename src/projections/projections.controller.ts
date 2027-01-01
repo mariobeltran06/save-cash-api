@@ -17,8 +17,11 @@ import { BalanceProjectionDto } from './dto/balance-projection.dto.js';
 import { InvestmentsProjectionQueryDto } from './dto/investments-projection-query.dto.js';
 import { InvestmentsProjectionDto } from './dto/investments-projection.dto.js';
 import { SavingsProjectionDto } from './dto/savings-projection.dto.js';
+import { WhatIfQueryDto } from './dto/what-if-query.dto.js';
+import { WhatIfDto } from './dto/what-if.dto.js';
 import { ProjectionsService } from './projections.service.js';
 import { WealthProjectionsService } from './wealth-projections.service.js';
+import { WhatIfService } from './what-if.service.js';
 
 const INVALID_MONTHS = {
   summary: 'Cantidad de meses no válida',
@@ -36,6 +39,7 @@ export class ProjectionsController {
     private readonly projections: ProjectionsService,
     private readonly wealth: WealthProjectionsService,
     private readonly debts: DebtsProjectionService,
+    private readonly whatIf: WhatIfService,
   ) {}
 
   @Get('balance')
@@ -213,5 +217,79 @@ Los meses llegan por páginas, del más próximo al más lejano. Al pasar de pá
     @Query() query: DebtsProjectionQueryDto,
   ): Promise<PageWithTotals<DebtsProjectionDto>> {
     return this.debts.projectDebts(user.id, query);
+  }
+
+  @Get('what-if')
+  @ApiOperation({
+    summary: 'Ver qué pasaría si ahorras más o pagas extra',
+    description: `Compara cómo te iría si todo sigue como hoy (\`without\`) y con los cambios que quieres probar (\`with\`). No guarda ni cambia nada.
+
+| Qué quieres probar | Qué enviar |
+| --- | --- |
+| Ahorrar $50.00 más al mes en una cuenta | \`extraSavings=<id>:50\` |
+| Pagar $100.00 extra a una deuda, todos los meses | \`extraPayments=<id>:100\` |
+| Pagar $500.00 extra a una deuda, una sola vez | \`oneTimePayments=<id>:500\` |
+
+Puedes combinarlos y repetir cada uno: \`?extraSavings=<id>:50&extraPayments=<id>:100&extraPayments=<otro id>:25\`. Sin ninguno, los dos casos son iguales.
+
+**De dónde salen los números**
+
+- \`without\` es lo mismo que calculan \`GET /projections/balance\`, \`/projections/savings\` y \`/projections/debts\`.
+- \`finalBalance\`, \`finalSavings\` y \`finalDebt\` son al terminar el último mes de \`months\`. \`debtInterest\`, \`payoffDate\` y el detalle de \`debts\` llegan hasta el último pago, aunque sea después.
+
+**Ahorrar más**
+
+- Lo extra sale de tu balance y entra en la cuenta, donde gana el interés de su tasa.
+- De este mes solo cuenta la parte que falta: si queda la mitad, son $25.00 de $50.00.
+
+**Pagar extra a una deuda**
+
+- El pago extra va con la próxima cuota que no esté atrasada, y el de cada mes, con la primera cuota del mes. Nunca pagas más de lo que debes.
+- En créditos, extrafinanciamientos y deudas con Hacienda va solo a capital. Se acorta el plazo o baja la cuota, según el \`extraPaymentEffect\` de cada uno.
+- Sale de tu balance. Cuando terminas antes, las cuotas que ya no pagas se quedan en él.
+- Las deudas con \`affectsBalance: false\` y las tarjetas no cambian el balance, igual que en \`/projections/balance\`: las compras de una tarjeta ya son gastos.
+- Una tarjeta que pagas de contado no acepta extra. Si pagas menos, envía lo que pagas hoy en \`cardPayments\`, como \`cardPayments=<id>:50\`, que cuenta en los dos casos, y lo extra aparte.
+- Un empeño tampoco acepta extra, porque se supone que lo recuperas completo en su fecha límite.
+
+Los meses llegan por páginas, del más próximo al más lejano. Al pasar de página, repite los mismos parámetros.`,
+  })
+  @ApiPageWithTotals(
+    WhatIfDto,
+    'La comparación al final del periodo y una página de meses',
+    INVALID_MONTHS,
+    {
+      summary: 'Un cambio no es válido',
+      message: 'Validation failed',
+      code: 'VALIDATION_ERROR',
+      details: [
+        'each value in extraPayments must be the id of a debt and a positive amount of up to 10 digits and 2 decimals, such as "019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47:50"',
+      ],
+    },
+    {
+      summary: 'La deuda es un empeño o una tarjeta que se paga de contado',
+      message: 'That debt does not take extra payments',
+      code: 'EXTRA_PAYMENT_NOT_ALLOWED',
+    },
+  )
+  @ApiError(
+    HttpStatus.NOT_FOUND,
+    'Un `id` no existe, es de otro usuario, es de una cuenta cerrada o es de una deuda que ya pagaste',
+    [
+      { summary: 'Deuda no encontrada', message: 'Debt not found' },
+      {
+        summary: 'Cuenta de ahorro no encontrada',
+        message: 'Savings account not found',
+      },
+      {
+        summary: 'Tarjeta de `cardPayments` no encontrada',
+        message: 'Credit card not found',
+      },
+    ],
+  )
+  compareWhatIf(
+    @CurrentUser() user: User,
+    @Query() query: WhatIfQueryDto,
+  ): Promise<PageWithTotals<WhatIfDto>> {
+    return this.whatIf.compare(user.id, query);
   }
 }

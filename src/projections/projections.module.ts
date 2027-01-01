@@ -3,6 +3,7 @@ import { DebtsProjectionService } from './debts-projection.service.js';
 import { ProjectionsController } from './projections.controller.js';
 import { ProjectionsService } from './projections.service.js';
 import { WealthProjectionsService } from './wealth-projections.service.js';
+import { WhatIfService } from './what-if.service.js';
 
 /** Its queries go over the tables of the other modules, and it has none. */
 @Module({
@@ -11,6 +12,7 @@ import { WealthProjectionsService } from './wealth-projections.service.js';
     ProjectionsService,
     WealthProjectionsService,
     DebtsProjectionService,
+    WhatIfService,
   ],
 })
 export class ProjectionsModule {}

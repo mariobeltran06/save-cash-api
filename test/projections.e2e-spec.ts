@@ -25,7 +25,10 @@ import { BalanceProjectionDto } from '../src/projections/dto/balance-projection.
 import { DebtsProjectionDto } from '../src/projections/dto/debts-projection.dto.js';
 import { InvestmentsProjectionDto } from '../src/projections/dto/investments-projection.dto.js';
 import { SavingsProjectionDto } from '../src/projections/dto/savings-projection.dto.js';
+import { WhatIfQueryDto } from '../src/projections/dto/what-if-query.dto.js';
+import { WhatIfDto } from '../src/projections/dto/what-if.dto.js';
 import { ProjectionsService } from '../src/projections/projections.service.js';
+import { WhatIfService } from '../src/projections/what-if.service.js';
 import { recordDue } from '../src/recurring-transactions/record-due.js';
 import { RecurringFrequency } from '../src/recurring-transactions/recurring-enums.js';
 import { RecurringTransactionsService } from '../src/recurring-transactions/recurring-transactions.service.js';
@@ -686,6 +689,194 @@ describe('Projections (e2e)', () => {
         payoffDate: null,
         debts: [],
       },
+    });
+  });
+
+  describe('what if', () => {
+    const whatIf = async (query: string) => {
+      const response = await get(`what-if?${query}`);
+      expect(response.status).toBe(200);
+      return (response.body as SuccessEnvelope<WhatIfDto>).data;
+    };
+    const borrow = (changes: object = {}) =>
+      app.get(LoansService).create(ana.id, {
+        ...LENT,
+        direction: LoanDirection.Borrowed,
+        ...changes,
+      });
+    const change = (without: string, after: string, difference: string) => ({
+      without,
+      with: after,
+      difference,
+    });
+
+    it('moves what is saved from the balance to the account', async () => {
+      const account = await addSavings('100');
+      await addSavings('40');
+      await record(Income, '900', '2026-02-02');
+      const data = await whatIf(`months=2&extraSavings=${account.id}:50`);
+      // 25 of the 30 days of February are left: 41.67.
+      expect(data?.months).toEqual([
+        {
+          month: '2026-02',
+          balance: change('900.00', '858.33', '-41.67'),
+          savings: change('140.00', '181.67', '41.67'),
+          debt: change('0.00', '0.00', '0.00'),
+        },
+        {
+          month: '2026-03',
+          balance: change('900.00', '803.33', '-96.67'),
+          savings: change('140.00', '236.67', '96.67'),
+          debt: change('0.00', '0.00', '0.00'),
+        },
+        {
+          month: '2026-04',
+          balance: change('900.00', '755.00', '-145.00'),
+          savings: change('140.00', '285.00', '145.00'),
+          debt: change('0.00', '0.00', '0.00'),
+        },
+      ]);
+      expect(data).toMatchObject({
+        finalBalance: { with: '755.00' },
+        finalSavings: { with: '285.00' },
+        payoffDate: { without: null, with: null },
+        accounts: [
+          {
+            id: account.id,
+            finalBalance: change('100.00', '245.00', '145.00'),
+            interest: change('0.00', '0.00', '0.00'),
+          },
+        ],
+        debts: [],
+      });
+    });
+
+    it('ends a debt before, and keeps what it no longer pays', async () => {
+      const credit = await app.get(BankCreditsService).create(ana.id, {
+        bankId: 'banco-agricola',
+        amount: '1200',
+        interestRate: '12',
+        term: 12,
+        date: '2026-02-01',
+        firstPaymentDate: '2026-02-10',
+      });
+      const hidden = await borrow({ affectsBalance: false });
+      await record(Income, '5000', '2026-02-02');
+      const query = `extraPayments=${credit.id}:100&oneTimePayments=${hidden.id.toUpperCase()}:80&months=12`;
+      const data = await whatIf(query);
+      const [loan, bank] = [hidden.id, credit.id].map((id) =>
+        data?.debts.find((debt) => debt.id === id),
+      );
+
+      expect(bank).toMatchObject({
+        type: 'bank_credit',
+        name: 'Banco Agrícola',
+        payoffDate: { without: '2027-01-10', with: '2026-07-10' },
+      });
+      const saved = Number(bank?.interest.difference);
+      expect(saved).toBeLessThan(0);
+      expect(bank?.total.difference).toBe(bank?.interest.difference);
+      // 20.00 a month on 200.00: 100.00 in March, and 20.00 for 5 months.
+      expect(loan).toMatchObject({
+        interest: change('0.00', '0.00', '0.00'),
+        payoffDate: { without: '2026-12-15', with: '2026-08-15' },
+      });
+      expect(data?.debtInterest).toEqual(bank?.interest);
+      expect(data?.payoffDate).toEqual({
+        without: '2027-01-10',
+        with: '2026-08-15',
+      });
+      // The first extra payment, and at the end only the saved interest. The
+      // loan isn't in the balance.
+      expect(data?.months[0]).toMatchObject({
+        balance: { difference: '-100.00' },
+        debt: { difference: '-100.00' },
+      });
+      expect(Number(data?.finalBalance.difference)).toBe(-saved);
+
+      // Without the changes, it's what the other projections say.
+      const balance = await project(12);
+      const debts = (await get('debts'))
+        .body as SuccessEnvelope<DebtsProjectionDto>;
+      expect(data?.months.map((month) => month.balance.without)).toEqual(
+        balance.months.map((month) => month.balance),
+      );
+      expect(data?.months.map(({ debt }) => debt.without)).toEqual(
+        debts.data?.months.map(({ remaining }) => remaining),
+      );
+    });
+
+    it('can end a debt that otherwise never does', async () => {
+      const loan = await borrow({
+        interestRate: '10',
+        interestPeriod: InterestPeriod.Monthly,
+      });
+      const other = await borrow({
+        interestRate: '10',
+        interestPeriod: InterestPeriod.Monthly,
+      });
+      const data = await whatIf(`extraPayments=${loan.id}:100`);
+      expect(data).toMatchObject({
+        debtInterest: { without: null, with: null, difference: null },
+        debts: [
+          {
+            interest: { without: null, difference: null },
+            payoffDate: { without: null, with: '2026-04-15' },
+          },
+        ],
+      });
+      expect(data?.debts[0]?.total.with).not.toBeNull();
+      expect(data?.debts).not.toContainEqual(
+        expect.objectContaining({ id: other.id }),
+      );
+    });
+
+    it('pays more to a card than the user does now', async () => {
+      const card = await addCard('200');
+      const data = await whatIf(
+        `cardPayments=${card.id}:50&extraPayments=${card.id}:50&oneTimePayments=${card.id}:20`,
+      );
+      expect(data?.debts).toMatchObject([
+        {
+          type: 'credit_card',
+          payoffDate: { without: '2026-06-25', with: '2026-03-25' },
+        },
+      ]);
+      expect(Number(data?.debts[0]?.interest.difference)).toBeLessThan(0);
+      // Its debt from before was already in the balance, paid in full.
+      expect(data?.finalBalance.difference).toBe('0.00');
+    });
+
+    it('rejects what can not change', async () => {
+      const service = app.get(WhatIfService);
+      const errorOf = (query: Partial<WhatIfQueryDto>): Promise<unknown> =>
+        service
+          .compare(ana.id, Object.assign(new WhatIfQueryDto(), query))
+          .catch((error: unknown) => error);
+      const card = await addCard('200');
+      const { pawn } = await app.get(PawnsService).create(ana.id, {
+        item: 'Laptop',
+        amount: '100',
+        interestRate: '10',
+        date: '2026-02-01',
+        dueDate: '2026-03-20',
+      });
+      for (const { id } of [card, pawn]) {
+        expect(await errorOf({ extraPayments: [`${id}:10`] })).toMatchObject({
+          status: 400,
+          options: { errorCode: 'EXTRA_PAYMENT_NOT_ALLOWED' },
+        });
+      }
+
+      const account = await addSavings('100');
+      const loan = await borrow();
+      const [, luisToken] = await signUp('luis');
+      const status = async (query: string, token = luisToken) =>
+        (await get(`what-if?${query}`, token)).status;
+      expect(await status(`extraSavings=${account.id}:50`)).toBe(404);
+      expect(await status(`oneTimePayments=${loan.id}:50`)).toBe(404);
+      expect(await status(`oneTimePayments=${loan.id}:0`, anaToken)).toBe(400);
+      expect(await status('extraSavings=x:5', anaToken)).toBe(400);
     });
   });
 });

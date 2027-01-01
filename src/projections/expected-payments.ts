@@ -1,5 +1,5 @@
 import type { BankCredit } from '../bank-credits/bank-credit.entity.js';
-import { remainingTable } from '../bank-credits/credit-ledger.js';
+import { planOf, remainingTable } from '../bank-credits/credit-ledger.js';
 import { fromCents, toCents } from '../common/money.js';
 import { type CardEvent, cardTotals } from '../credit-cards/card-balance.js';
 import { cycleOn } from '../credit-cards/card-cycle.js';
@@ -27,14 +27,39 @@ export interface DebtPayment extends ExpectedPayment {
   isLast: boolean;
 }
 
-// In all of them, what is overdue is paid on `day`, which is today.
+/** What would be paid besides what was agreed, in cents. */
+export interface ExtraPayment {
+  /** With the first installment of each month. */
+  monthly: bigint;
+  /** Only with the next installment. */
+  once: bigint;
+}
 
-export const creditPayments = (
+export const NO_EXTRA: ExtraPayment = { monthly: 0n, once: 0n };
+
+// In all of them, what is overdue is paid on `day`, which is today. An extra
+// payment waits for the next installment that isn't overdue.
+
+export function creditPayments(
   credit: BankCredit,
   day: string,
   until: string,
-): DebtPayment[] =>
-  remainingTable(credit, credit, day)
+  { monthly, once }: ExtraPayment = NO_EXTRA,
+): DebtPayment[] {
+  const agreed = remainingTable(credit, credit, day);
+  const extras = agreed
+    .filter(({ date }) => date >= day)
+    .map(({ date }, index) => ({
+      date,
+      amount: fromCents(index === 0 ? monthly + once : monthly),
+    }))
+    // Even one of zero would work out the installment again.
+    .filter(({ amount }) => toCents(amount) > 0n);
+  const prepayments = [...credit.prepayments, ...extras].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  const plan = planOf(credit, prepayments).table;
+  return remainingTable(credit, credit, day, plan, extras)
     .map(({ date, payment, principal, insurance }, index, table) => ({
       date: date < day ? day : date,
       amount: payment,
@@ -43,12 +68,14 @@ export const creditPayments = (
       isLast: index === table.length - 1,
     }))
     .filter(({ date }) => date <= until);
+}
 
 /** One installment on each of its dates, until nothing is owed. */
 export function loanPayments(
   loan: Loan,
   day: string,
   until: string,
+  { monthly, once }: ExtraPayment = NO_EXTRA,
 ): DebtPayment[] {
   const installment = toCents(loan.installmentAmount);
   // The same as `nextPaymentDate`: what went to the principal doesn't count.
@@ -65,6 +92,7 @@ export function loanPayments(
   };
   let index = Number(covered / installment);
   let due = installment - (covered % installment);
+  let lastExtra: string | null = null;
   for (; ; index++, due = installment) {
     const dueDate = installmentDate(
       loan.firstPaymentDate,
@@ -75,7 +103,12 @@ export function loanPayments(
     const date = dueDate < day ? day : dueDate;
     const { interest, remaining } = balanceOn(loan, date, sums);
     if (remaining <= 0n) break;
-    const amount = min(due, remaining);
+    let extra = 0n;
+    if (dueDate >= day && monthOf(dueDate) !== lastExtra) {
+      extra = lastExtra === null ? monthly + once : monthly;
+      lastExtra = monthOf(dueDate);
+    }
+    const amount = min(due + extra, remaining);
     // It covers the unpaid interest first.
     const left = min(principal, remaining - amount);
     payments.push({
