@@ -95,11 +95,12 @@ describe('Categories (e2e)', () => {
       'Negocio',
       'Otros',
       'Regalos',
+      'Remesas',
       'Salario',
     ]);
     expect(namesOf(first)).toEqual(['árbitro', 'Negocio']);
     expect(namesOf(next)).toEqual(['Otros', 'Regalos']);
-    expect(namesOf(all)).toHaveLength(14);
+    expect(namesOf(all)).toHaveLength(15);
   });
 
   it('creates, reads, renames and deletes a category', async () => {
@@ -157,7 +158,7 @@ describe('Categories (e2e)', () => {
 
     expect(answers.map(({ status }) => status)).toEqual([404, 404, 404, 400]);
     expect(namesOf(await call('get', PATH, undefined, luisToken))).toHaveLength(
-      13,
+      14,
     );
     expect(dataOf(await call('get', path))).toMatchObject({ name: 'Mascotas' });
   });

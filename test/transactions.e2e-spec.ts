@@ -105,6 +105,9 @@ describe('Transactions (e2e)', () => {
       recurringTransactionId: null,
       accountIssue: null,
       description: 'Supermercado',
+      remittanceSender: null,
+      remittanceCountry: null,
+      remittanceChannel: null,
       savingsAccount: null,
       bankAccount: null,
       attachment: null,
@@ -132,6 +135,42 @@ describe('Transactions (e2e)', () => {
     expect(deleted.status).toBe(200);
     const { status } = await send('get', path);
     expect(status).toBe(404);
+  });
+
+  it('keeps who sent a remittance, only in an income', async () => {
+    const remittance = {
+      remittanceSender: 'Tía Rosa',
+      remittanceCountry: 'US',
+      remittanceChannel: 'Western Union',
+    };
+    const none = {
+      remittanceSender: null,
+      remittanceCountry: null,
+      remittanceChannel: null,
+    };
+    const income = { ...GROCERIES, type: 'income', ...remittance };
+    const created = dataOf(
+      await send('post', '', { ...income, remittanceCountry: 'us' }),
+    );
+    expect(created).toMatchObject(remittance);
+    const path = `/${created.id}`;
+
+    const corrected = await send('patch', path, { remittanceChannel: null });
+    expect(dataOf(corrected)).toMatchObject({
+      ...remittance,
+      remittanceChannel: null,
+    });
+    const wrong = await send('patch', path, {
+      type: 'expense',
+      remittanceSender: 'Tía Rosa',
+    });
+    expect(wrong.status).toBe(400);
+    const nowhere = await send('patch', path, { remittanceCountry: 'ZZ' });
+    expect(nowhere.body).toMatchObject({
+      error: { code: 'COUNTRY_NOT_FOUND' },
+    });
+    const spent = await send('patch', path, { type: 'expense' });
+    expect(dataOf(spent)).toMatchObject({ type: 'expense', ...none });
   });
 
   it('hides the transactions of other users', async () => {
@@ -465,6 +504,12 @@ describe('Transactions (e2e)', () => {
           ...GROCERIES,
           categoryId: '019bc1f0-3a40-7c52-9d0e-5b1f6a2c8e47',
         }),
+      ],
+      [
+        '',
+        'post',
+        400,
+        await send('post', '', { ...GROCERIES, remittanceSender: 'Rosa' }),
       ],
       ['', 'post', 401, await send('post', '', GROCERIES, 'x')],
       ['/summary', 'get', 400, await send('get', '/summary')],

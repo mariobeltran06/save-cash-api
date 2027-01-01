@@ -34,6 +34,8 @@ import {
   SAVINGS_ACCOUNT_NOT_FOUND,
   TWO_ACCOUNTS,
 } from '../savings/savings-errors.js';
+import { INVALID_REMITTANCE } from '../transactions/remittance.js';
+import { COUNTRY_NOT_FOUND } from '../countries/country-code.js';
 import { User } from '../users/user.entity.js';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto.js';
 import { ListRecurringTransactionsQueryDto } from './dto/list-recurring-transactions-query.dto.js';
@@ -68,6 +70,8 @@ const ApiRecurringNotFound = (): MethodDecorator =>
   );
 
 const ERRORS: ErrorExample[] = [
+  INVALID_REMITTANCE,
+  COUNTRY_NOT_FOUND,
   {
     summary: 'Categoría que no existe o es de otro tipo',
     message: 'Category not found for this type',
@@ -114,6 +118,7 @@ export class RecurringTransactionsController {
 - Con \`biweekly\` se repite dos veces al mes: el 15 y el último día si \`startDate\` cae en uno de ellos; si no, con 15 días de diferencia.
 - Si \`startDate\` es hoy, el primero se registra ahora mismo. Si ya pasó, las fechas anteriores a hoy no se registran: agrégalas en \`POST /api/v1/transactions\` si te faltan.
 - Para que se cobre en una tarjeta envía \`creditCardId\`; para que salga de una cuenta, \`savingsAccountId\` o \`bankAccountId\`. Un ingreso solo puede llegar a \`bankAccountId\`. Sin ninguno es en efectivo.
+- Si es una remesa que siempre llega igual, sus datos (\`remittanceSender\`, \`remittanceCountry\` y \`remittanceChannel\`) pasan a cada ingreso que se registra. Son opcionales y no van en un gasto.
 - No lo uses para las cuotas de tus créditos, préstamos o tarjetas: esas ya están en su módulo y contarían dos veces.
 - Repetir la petición crea otro.`,
   })

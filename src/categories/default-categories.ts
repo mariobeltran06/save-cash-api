@@ -12,7 +12,13 @@ const NAMES = {
     'Transporte',
     'Vivienda',
   ],
-  [TransactionType.Income]: ['Negocio', 'Otros', 'Regalos', 'Salario'],
+  [TransactionType.Income]: [
+    'Negocio',
+    'Otros',
+    'Regalos',
+    'Remesas',
+    'Salario',
+  ],
 };
 
 /** What every new account starts with. The user can rename or delete them. */

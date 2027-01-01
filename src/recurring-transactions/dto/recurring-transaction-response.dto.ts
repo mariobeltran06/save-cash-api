@@ -6,6 +6,11 @@ import {
   PayingAccountDto,
   PayingBankAccount,
 } from '../../savings/dto/paid-from-savings.dto.js';
+import {
+  RemittanceChannelResponse,
+  RemittanceCountryResponse,
+  RemittanceSenderResponse,
+} from '../../transactions/remittance.js';
 import { TransactionType } from '../../transactions/transaction-type.js';
 import { RecurringFrequency, RecurringStatus } from '../recurring-enums.js';
 import { RecurringTransaction } from '../recurring-transaction.entity.js';
@@ -58,6 +63,15 @@ export class RecurringTransactionResponseDto {
     'La cuenta corriente o simplificada de la que sale el gasto o a la que llega el ingreso; `null` si no hay una',
   )
   bankAccount!: PayingAccountDto | null;
+
+  @RemittanceSenderResponse()
+  remittanceSender!: string | null;
+
+  @RemittanceCountryResponse()
+  remittanceCountry!: string | null;
+
+  @RemittanceChannelResponse()
+  remittanceChannel!: string | null;
 
   @ApiProperty({
     description:
@@ -129,6 +143,9 @@ export class RecurringTransactionResponseDto {
         lastFourDigits: creditCard.lastFourDigits,
       },
       ...PayingAccountDto.from(account && { account }),
+      remittanceSender: plan.remittanceSender,
+      remittanceCountry: plan.remittanceCountry,
+      remittanceChannel: plan.remittanceChannel,
       frequency: plan.frequency,
       startDate: plan.startDate,
       endDate: plan.endDate,

@@ -25,6 +25,8 @@ describe('CreateTransactionDto', () => {
     { description: null },
     { categoryId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' },
     { categoryId: null },
+    { remittanceSender: 'Tía Rosa', remittanceCountry: ' us ' },
+    { remittanceSender: null, remittanceCountry: null },
   ])('accepts %o', (change) => {
     expect(invalid(CreateTransactionDto, { ...VALID, ...change })).toEqual([]);
   });
@@ -45,6 +47,9 @@ describe('CreateTransactionDto', () => {
     ['date', '0000-01-01'],
     ['date', undefined],
     ['categoryId', 'comida'],
+    ['remittanceSender', ' '],
+    ['remittanceCountry', 'Estados Unidos'],
+    ['remittanceChannel', 'a'.repeat(101)],
     ['description', '  '],
     ['description', 'a'.repeat(201)],
     ['description', 'nul\u0000'],

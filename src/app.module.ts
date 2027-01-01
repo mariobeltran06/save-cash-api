@@ -10,6 +10,7 @@ import { CategoriesModule } from './categories/categories.module.js';
 import { EnvelopeFilter } from './common/envelope/envelope.filter.js';
 import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
+import { CountriesModule } from './countries/countries.module.js';
 import { CreditCardsModule } from './credit-cards/credit-cards.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExtraFinancingsModule } from './extra-financings/extra-financings.module.js';
@@ -42,6 +43,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     CategoriesModule,
     LoansModule,
     BanksModule,
+    CountriesModule,
     BankCreditsModule,
     CreditCardsModule,
     ExtraFinancingsModule,

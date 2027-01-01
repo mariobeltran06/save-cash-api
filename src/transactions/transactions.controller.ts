@@ -52,12 +52,14 @@ import {
   INVALID_SAVINGS_PAYMENT,
   SAVINGS_PAYMENT_ERRORS,
 } from '../savings/savings-errors.js';
+import { COUNTRY_NOT_FOUND } from '../countries/country-code.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryQueryDto } from './dto/summary-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
 import { TransactionResponseDto } from './dto/transaction-response.dto.js';
+import { INVALID_REMITTANCE } from './remittance.js';
 import { UpdateTransactionDto } from './dto/update-transaction.dto.js';
 import {
   transactionNotFound,
@@ -152,6 +154,7 @@ export class TransactionsController {
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
 - Si pagas un gasto desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`, o en \`bankAccountId\` si es corriente o simplificada: el monto se descuenta de ella con un retiro que se registra solo.
 - Si un ingreso llegó a una cuenta corriente o simplificada, como el sueldo, envía su \`id\` en \`bankAccountId\`: el depósito en la cuenta se registra solo.
+- Si un ingreso es una remesa, puedes indicar quién la envió (\`remittanceSender\`), desde qué país (\`remittanceCountry\`) y por qué medio (\`remittanceChannel\`). Los tres son opcionales y no van en un gasto.
 - Repetir la petición crea otro movimiento.`,
   })
   @ApiCreatedResponse({
@@ -165,6 +168,8 @@ export class TransactionsController {
       DATE_DETAIL,
     ],
     INVALID_CATEGORY,
+    INVALID_REMITTANCE,
+    COUNTRY_NOT_FOUND,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
     INVALID_POINTS,
@@ -264,7 +269,7 @@ export class TransactionsController {
     summary: 'Corregir un gasto o un ingreso',
     description: `Cambia solo los campos que envíes. Para quitar la descripción o la categoría, envíalas como \`null\`.
 
-Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.
+Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo. Si pasa a ser un gasto, también pierde los datos de la remesa.
 
 Si el gasto se pagó desde una cuenta de ahorro, el retiro cambia con él. Con \`"savingsAccountId": null\` se quita, y también si pasa a ser un ingreso o a pagarse con tarjeta.
 
@@ -284,6 +289,8 @@ Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la c
   @ApiInvalidBody(
     [AMOUNT_DETAIL, DATE_DETAIL],
     INVALID_CATEGORY,
+    INVALID_REMITTANCE,
+    COUNTRY_NOT_FOUND,
     CARD_NOT_FOUND,
     INVALID_PAYMENT_METHOD,
     INVALID_POINTS,

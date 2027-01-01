@@ -3,6 +3,11 @@ import { AttachmentResponseDto } from '../../attachments/dto/attachment-response
 import { CategorySummaryDto } from '../../categories/dto/category-response.dto.js';
 import { CreditCardSummaryDto } from '../../credit-cards/dto/credit-card-response.dto.js';
 import { PaymentMethod } from '../payment-method.js';
+import {
+  RemittanceChannelResponse,
+  RemittanceCountryResponse,
+  RemittanceSenderResponse,
+} from '../remittance.js';
 import { TransactionType } from '../transaction-type.js';
 import {
   PayingAccount,
@@ -113,6 +118,15 @@ export class TransactionResponseDto {
   })
   description!: string | null;
 
+  @RemittanceSenderResponse()
+  remittanceSender!: string | null;
+
+  @RemittanceCountryResponse()
+  remittanceCountry!: string | null;
+
+  @RemittanceChannelResponse()
+  remittanceChannel!: string | null;
+
   @PayingAccount()
   savingsAccount!: PayingAccountDto | null;
 
@@ -154,6 +168,9 @@ export class TransactionResponseDto {
     recurringTransactionId,
     accountIssue,
     description,
+    remittanceSender,
+    remittanceCountry,
+    remittanceChannel,
     savingsMovement,
     attachment,
     createdAt,
@@ -176,6 +193,9 @@ export class TransactionResponseDto {
       recurringTransactionId,
       accountIssue,
       description,
+      remittanceSender,
+      remittanceCountry,
+      remittanceChannel,
       ...PayingAccountDto.from(savingsMovement),
       attachment: attachment && AttachmentResponseDto.from(attachment),
       createdAt,

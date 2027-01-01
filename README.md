@@ -60,6 +60,7 @@ npm run start:dev
 - Un movimiento solo se puede corregir o eliminar durante los 3 meses siguientes a registrarlo (`created_at`, no `date`). Después responde `409 RECORD_LOCKED`.
 - `paymentMethod` es `cash` (efectivo, débito o transferencia, por defecto), `credit_card`, `cashback`, `points` o `miles`. Todos menos `cash` necesitan `creditCardId`.
 - Con `points` o `miles` es obligatorio `points`: cuántos se gastaron o se recibieron. `amount` es opcional (lo que valía, en dólares) y no entra en ningún total. Al sumar movimientos en SQL, filtra con `IS_MONEY`, de `src/transactions/payment-method.ts`.
+- Un ingreso puede llevar los datos de una remesa, todos opcionales: `remittanceSender` (quién la envió), `remittanceCountry` (un código de `GET /countries`, como `US`; si no existe responde `400 COUNTRY_NOT_FOUND`) y `remittanceChannel` (por qué medio). En un gasto responden `400 INVALID_REMITTANCE`, y se borran si el ingreso pasa a ser un gasto.
 - `categoryId` es opcional. En la respuesta llega como `category: { id, name }`, o `null`.
 
 El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los totales son siempre los del mes completo. Responde así en `data`:
@@ -112,6 +113,7 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 ```
 
 - `frequency` es `daily`, `weekly`, `biweekly` (quincenal), `monthly` o `yearly`. `endDate` es opcional y se incluye. Puede llevar `creditCardId` (solo gastos), `savingsAccountId` (solo gastos) o `bankAccountId`.
+- Un ingreso fijo también puede llevar los datos de una remesa, y se copian a cada ingreso que registra.
 - En cada fecha se registra un movimiento normal, con `recurring_transaction_id`. Cambiar o eliminar el fijo no toca los ya registrados, y corregir uno de ellos no cambia los siguientes. Se listan con `GET /transactions?recurringTransactionId=…`.
 - No hay una tarea programada: `RecordDueInterceptor` llama a `recordDue()` antes de cada petición con sesión y registra todo lo pendiente hasta hoy, cada uno con su fecha. Así cualquier módulo, también los nuevos, ya ve los datos al día. Si los servicios se usan fuera de una petición, llama a `recordDue()` antes.
 - Nunca se registran fechas anteriores al día en que se creó o se reanudó.
@@ -133,6 +135,13 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - Una categoría es de gastos o de ingresos, y no cambia de tipo. El nombre no se repite en el mismo tipo, sin importar las mayúsculas.
 - La llave foránea compara categoría, usuario y tipo, así que PostgreSQL rechaza una categoría ajena o de otro tipo (`INVALID_CATEGORY`).
 - Si cambias el `type` de un movimiento sin enviar `categoryId`, queda sin categoría.
+
+## Países
+
+`GET /countries` lista los 249 países y territorios de ISO 3166-1 con `code` (2 letras, como `SV`) y `name` en español, por orden alfabético y sin paginación.
+
+- Están en la tabla `countries` y cambian solo por migraciones. Los nombres salen de Unicode CLDR, con algunos ajustados al uso de El Salvador.
+- Un campo nuevo con un país lleva `@IsCountryCode()`, de `src/countries/country-code.ts`, y una llave foránea a `countries`. Si el código no existe, responde `countryNotFound()`.
 
 ## Préstamos familiares
 
@@ -586,7 +595,7 @@ Toda lista se pagina igual: recibe `?limit=20&cursor=…` y devuelve los element
 
 Para la página siguiente se envía `nextCursor` en `cursor`, con los mismos filtros. `limit` es 20 por defecto y 100 como máximo. No se incluye el total, porque contar todos los registros es lento.
 
-`GET /banks` es la excepción: es un catálogo corto y llega completo.
+`GET /banks` y `GET /countries` son la excepción: son catálogos cortos y llegan completos.
 
 Para paginar un endpoint nuevo:
 

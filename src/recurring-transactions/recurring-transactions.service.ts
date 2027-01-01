@@ -9,6 +9,7 @@ import { violates } from '../common/database-error.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { today } from '../common/today.js';
+import { countryNotFound } from '../countries/country-code.js';
 import {
   invalidAccountPayment,
   payingAccountNotFound,
@@ -21,6 +22,7 @@ import {
   ofKind,
   payingAccountOf,
 } from '../savings/savings-ledger.js';
+import { remittanceInExpense } from '../transactions/remittance.js';
 import { TransactionType } from '../transactions/transaction-type.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto.js';
@@ -33,6 +35,8 @@ import {
   RECURRING_CARD_KEY,
   RECURRING_CATEGORY_KEY,
   RECURRING_END_CHECK,
+  RECURRING_COUNTRY_KEY,
+  RECURRING_REMITTANCE_CHECK,
   RecurringTransaction,
 } from './recurring-transaction.entity.js';
 
@@ -74,6 +78,9 @@ export class RecurringTransactionsService {
           name,
           amount,
           categoryId: categoryId ?? null,
+          remittanceSender: body.remittanceSender,
+          remittanceCountry: body.remittanceCountry,
+          remittanceChannel: body.remittanceChannel,
           ...payment,
           ...dates,
           nextDate: firstDateFrom(dates, today()),
@@ -149,6 +156,9 @@ export class RecurringTransactionsService {
               name: body.name,
               amount: body.amount,
               categoryId: body.categoryId,
+              remittanceSender: body.remittanceSender,
+              remittanceCountry: body.remittanceCountry,
+              remittanceChannel: body.remittanceChannel,
               ...payment,
               ...dates,
               isPaused,
@@ -235,6 +245,10 @@ function rejectBrokenRule(error: unknown): never {
     throw new BadRequestException('Credit card not found', {
       errorCode: 'CREDIT_CARD_NOT_FOUND',
     });
+  }
+  if (violates(error, RECURRING_COUNTRY_KEY)) throw countryNotFound();
+  if (violates(error, RECURRING_REMITTANCE_CHECK)) {
+    throw remittanceInExpense();
   }
   if (violates(error, RECURRING_END_CHECK)) {
     throw new BadRequestException('End date is before the start date', {
