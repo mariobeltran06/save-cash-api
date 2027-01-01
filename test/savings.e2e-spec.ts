@@ -75,8 +75,11 @@ describe('Savings (e2e)', () => {
     type: SavingsMovementType,
     amount: string,
     date: string,
-  ): Promise<string> =>
-    (await service.addMovement(ana.id, id, { type, amount, date })).id;
+  ): Promise<string> => {
+    // The clock is stopped, and the ids of one millisecond have no order.
+    vi.advanceTimersByTime(1);
+    return (await service.addMovement(ana.id, id, { type, amount, date })).id;
+  };
   /** previousBalance, savingsDeposits, savingsWithdrawals and balance. */
   const totals = async (month: string) => {
     const summary = await app.get(TransactionsService).summarize(ana.id, month);
