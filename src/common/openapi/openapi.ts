@@ -115,7 +115,9 @@ Cada pago puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB c
 
 El balance del mes es lo que tienes disponible fuera de los ahorros. Lo ahorrado, en total y por banco, está en \`GET /api/v1/savings-accounts/summary\`.
 
-La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimatedMonthlyInterest\` estima lo que ganas en un mes con el saldo de hoy; la anual se divide entre 12. No se suma sola al saldo: registra lo que el banco te pagó de verdad, para que coincida con el de tu cuenta. También puedes poner una meta en \`goalAmount\`.
+La tasa de interés es opcional y puede ser mensual o anual. Con ella, \`estimatedMonthlyInterest\` estima lo que ganas en un mes con el saldo de hoy; la anual se divide entre 12. No se suma sola al saldo: registra lo que el banco te pagó de verdad, para que coincida con el de tu cuenta.
+
+Cada cuenta puede tener varias metas en \`/savings-accounts/{id}/goals\`, con su monto y, si quieres, su fecha. El avance sale del saldo de hoy, sin registrar nada más: llena primero la meta con la fecha más próxima, y al final las que no tienen fecha. Con fecha, \`projectedBalance\` es un aproximado de lo que tendrías en la cuenta ese día, al ritmo de los últimos 3 meses y con su tasa de interés. Cuando cumplas una, márcala como \`completed\` para que el saldo pase a las demás.
 
 Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un crédito bancario, un extrafinanciamiento, una tarjeta de crédito o un empeño. Si corriges ese gasto, el retiro cambia con él; si eliminas el gasto o el pago, el dinero vuelve a la cuenta. Si la deuda tiene \`affectsBalance: false\`, ni el pago ni su retiro cuentan en el balance.
 
@@ -204,6 +206,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`PAYMENT_COVERS_PAWN\` | Los pagos cubren todo lo que se debía: eso es recuperar el artículo |
 | 400 | \`INVALID_CLOSING_DATE\` | El empeño no se puede cerrar en esa fecha |
 | 400 | \`MOVEMENT_BEFORE_ACCOUNT\` | Un movimiento es anterior a la fecha de la cuenta de ahorro |
+| 400 | \`TARGET_DATE_PAST\` | La fecha de la meta de ahorro ya pasó |
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
 | 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro con la que se paga no existe, está cerrada o es de otro usuario |
 | 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |
@@ -216,6 +219,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`PAWN_CLOSED\` | El artículo ya se recuperó o se dio por perdido |
 | 409 | \`PAWN_NOT_CLOSED\` | El artículo sigue empeñado: no hay nada que reabrir |
 | 409 | \`PAWN_INCOME\` | El ingreso de un empeño solo cambia con su empeño |
+| 409 | \`CLOSED_SAVINGS_ACCOUNT\` | No se puede crear una meta en una cuenta de ahorro cerrada |
 | 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
 | 409 | \`PAYMENT_WITHDRAWAL\` | El retiro con el que se pagó algo solo cambia con ese gasto o pago |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |

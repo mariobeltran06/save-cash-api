@@ -39,7 +39,6 @@ const ACCOUNT = {
   initialBalance: '500',
   interestRate: '3',
   interestPeriod: InterestPeriod.Yearly,
-  goalAmount: '1000',
   date: '2026-01-05',
 };
 const { Deposit, Withdrawal, Interest } = SavingsMovementType;
@@ -150,8 +149,6 @@ describe('Savings (e2e)', () => {
       interestRate: '3.00',
       interestPeriod: 'yearly',
       estimatedMonthlyInterest: '1.25',
-      goalAmount: '1000.00',
-      goalRemaining: '500.00',
       date: '2026-01-05',
       status: 'active',
       description: null,
@@ -160,17 +157,15 @@ describe('Savings (e2e)', () => {
     });
 
     const path = `/${account.id}`;
-    const monthly = { interestPeriod: 'monthly', goalAmount: '400' };
+    const monthly = { interestPeriod: 'monthly' };
     expect(dataOf(await send('patch', path, monthly))).toMatchObject({
       estimatedMonthlyInterest: '15.00',
-      goalRemaining: '0.00',
     });
-    const none = { interestRate: null, goalAmount: null };
+    const none = { interestRate: null };
     expect(dataOf(await send('patch', path, none))).toMatchObject({
       ...none,
       interestPeriod: null,
       estimatedMonthlyInterest: null,
-      goalRemaining: null,
     });
     expect((await send('delete', path)).status).toBe(200);
     expect((await send('get', path)).status).toBe(404);

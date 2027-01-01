@@ -307,7 +307,7 @@ El resumen del mes suma en SQL y responde así:
 | `GET /savings-accounts/summary`                      | Lo ahorrado hoy: total y por banco                                 |
 | `GET /savings-accounts/:id`                          | Muestra una, con su saldo de hoy                                   |
 | `PATCH /savings-accounts/:id`                        | Cambia los campos enviados; con `"status": "closed"` se cierra     |
-| `DELETE /savings-accounts/:id`                       | La elimina para siempre, con sus movimientos                       |
+| `DELETE /savings-accounts/:id`                       | La elimina para siempre, con sus metas y movimientos               |
 | `POST /savings-accounts/:id/movements`               | Registra un depósito, un retiro o intereses ganados                |
 | `GET /savings-accounts/:id/movements`                | Los lista; filtro `type`, con paginación                           |
 | `DELETE /savings-accounts/:id/movements/:movementId` | Elimina uno                                                        |
@@ -319,7 +319,6 @@ El resumen del mes suma en SQL y responde así:
   "initialBalance": "500.00",
   "interestRate": "3",
   "interestPeriod": "yearly",
-  "goalAmount": "1000.00",
   "date": "2026-01-05"
 }
 ```
@@ -327,12 +326,28 @@ El resumen del mes suma en SQL y responde así:
 - Solo son obligatorios `bankId`, `name` y `date`. Nunca se guarda el número completo de la cuenta; `lastFourDigits` es opcional.
 - `balance` es lo que hay hoy y se suma en cada petición: `initialBalance` más depósitos (`deposit`) e intereses (`interest`), menos retiros (`withdrawal`).
 - `interestPeriod` dice si la tasa es `monthly` o `yearly`. `estimatedMonthlyInterest` estima lo que gana en un mes con el saldo de hoy; la anual, en doceavos (`src/savings/savings-interest.ts`). No se suma sola: el interés entra al registrar lo que pagó el banco.
-- `goalAmount` es una meta opcional, y `goalRemaining`, lo que falta para llegar.
 - En el balance del mes, un depósito resta en `savingsDeposits` y un retiro suma en `savingsWithdrawals`, aparte de gastos e ingresos. El saldo inicial y los intereses no cuentan hasta que se sacan.
 - Un gasto, o un pago de un préstamo recibido, un crédito, un extrafinanciamiento, una tarjeta o un empeño, puede llevar `savingsAccountId`. `payFromSavings()`, en `src/savings/savings-ledger.ts`, registra el retiro en la misma transacción, con la llave de lo que pagó. Al eliminar el gasto o el pago, el retiro se va en cascada y el dinero vuelve a la cuenta. Ese retiro no se elimina por separado (`409 PAYMENT_WITHDRAWAL`).
 - En el balance, ese retiro suma en `savingsWithdrawals` lo mismo que resta el gasto o el pago. Si la deuda tiene `affectsBalance: false`, no cuenta ninguno de los dos.
 - Tras cada cambio, `checkMoney()`, en `src/savings/savings-ledger.ts`, comprueba con la cuenta bloqueada que ningún día quede en menos de cero y que ningún movimiento sea anterior a la cuenta. Para cerrarla debe estar vacía; solo un pago eliminado puede devolverle dinero después.
 - Un movimiento no se edita: se elimina y se registra de nuevo, durante 3 meses. Pasados 3 meses desde que se registró la cuenta, no se pueden cambiar `initialBalance` ni `date`, ni eliminarla; lo demás sí.
+
+### Metas de ahorro
+
+Cada cuenta puede tener varias metas.
+
+| Ruta (`/api/v1/savings-accounts/:id`) | Qué hace                                                          |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| `POST /goals`                         | Crea una meta: `name`, `amount` y `targetDate` opcional           |
+| `GET /goals`                          | Las lista con su avance; filtro `status`, con paginación          |
+| `GET /goals/:goalId`                  | Muestra una                                                       |
+| `PATCH /goals/:goalId`                | Cambia los campos enviados; con `"status": "completed"` se cumple |
+| `DELETE /goals/:goalId`               | La elimina para siempre; el dinero sigue en la cuenta             |
+
+- El avance no se guarda: el saldo de hoy llena las metas en curso por `targetDate`, y al final las que no tienen fecha. Así ningún dólar cuenta en dos metas.
+- `monthlyAmount` es lo que falta entre los meses que quedan. Un mes empezado cuenta completo.
+- `projectedBalance` es un aproximado de toda la cuenta en `targetDate`: el saldo de hoy, más el promedio mensual de depósitos menos retiros de los últimos 3 meses (o desde el `date` de la cuenta, si es más nueva), más la tasa, capitalizada cada mes. `isOnTrack` dice si alcanza para esa meta y las que se llenan antes. Está en `src/savings/savings-goal-progress.ts`.
+- Una meta cumplida queda al 100 % aunque se gaste el dinero, y deja el saldo para las demás. Pasados 3 meses desde que se cumplió (`completed_at`), no se puede cambiar ni eliminar; una en curso, siempre.
 
 ## Comprobantes
 
