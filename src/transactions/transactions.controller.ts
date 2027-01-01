@@ -42,6 +42,10 @@ import {
 import { ApiPage } from '../common/pagination/api-page.decorator.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { Page } from '../common/pagination/page.js';
+import {
+  INVALID_SAVINGS_PAYMENT,
+  SAVINGS_PAYMENT_ERRORS,
+} from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
@@ -140,6 +144,7 @@ export class TransactionsController {
 - Con \`credit_card\`, el gasto cuenta ese día y sube lo que debes en la tarjeta. Los intereses y comisiones que cobre el banco se registran igual.
 - Las recompensas que recibes se registran como un ingreso con \`cashback\`, \`points\` o \`miles\`, y un gasto pagado con ellas las descuenta. Con puntos o millas es obligatorio indicar cuántos en \`points\`, y \`amount\` es opcional. El cashback cuenta en el balance; los puntos y las millas no, porque no son dólares.
 - La fecha es un día del calendario, sin hora: envía el día que ve el usuario en su dispositivo.
+- Si pagas un gasto desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición crea otro movimiento.`,
   })
   @ApiCreatedResponse({
@@ -157,6 +162,8 @@ export class TransactionsController {
     INVALID_PAYMENT_METHOD,
     INVALID_POINTS,
     REWARDS_EXCEEDED,
+    INVALID_SAVINGS_PAYMENT,
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   async create(
     @CurrentUser() user: User,
@@ -195,6 +202,8 @@ export class TransactionsController {
 - Los préstamos y los créditos bancarios también cuentan, aparte de los ingresos y gastos: \`loansIn\` suma y \`loansOut\` resta. No entran los que tienen \`affectsBalance: false\`, y uno cancelado (\`paid\`) deja de contar por completo, también en los meses pasados.
 - Una compra con tarjeta de crédito es un gasto del día en que se hizo. Pagar la tarjeta no lo resta otra vez: en \`loansOut\` solo cuenta la parte del pago que no cubre gastos registrados con ella, como una deuda anterior.
 - Un empeño suma en \`loansIn\` mientras sigue activo y sus pagos restan en \`loansOut\`. Si recuperas el artículo deja de contar; si no, su monto pasa a ser un ingreso del mes en que lo decidiste.
+- Apartar dinero en una cuenta de ahorro no es un gasto, ni sacarlo un ingreso: van en \`savingsDeposits\`, que resta, y \`savingsWithdrawals\`, que suma. Así \`balance\` es lo disponible fuera de los ahorros; lo ahorrado está en \`GET /api/v1/savings-accounts/summary\`.
+- Lo pagado desde una cuenta de ahorro resta como cualquier gasto o pago, y suma igual en \`savingsWithdrawals\`: no cambia lo disponible, porque ya se había restado al apartarlo.
 - El cashback cuenta como un ingreso al recibirlo y como un gasto al usarlo. Los puntos y las millas no entran en ningún total.
 - Los gastos sin categoría van juntos en un elemento con \`category: null\`.
 - Un mes sin movimientos conserva el balance anterior y no trae categorías.
@@ -246,6 +255,8 @@ export class TransactionsController {
 
 Si cambias \`type\` sin enviar \`categoryId\`, el movimiento queda sin categoría, porque cada una es de un solo tipo.
 
+Si el gasto se pagó desde una cuenta de ahorro, el retiro cambia con él. Con \`"savingsAccountId": null\` se quita, y también si pasa a ser un ingreso o a pagarse con tarjeta.
+
 Solo se puede corregir durante los 3 meses siguientes a registrarlo, sin importar su \`date\`.
 
 Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la categoría y la descripción.`,
@@ -263,6 +274,8 @@ Del ingreso de un empeño no recuperado (\`pawnId\`) solo se pueden cambiar la c
     INVALID_POINTS,
     AMOUNT_REQUIRED,
     REWARDS_EXCEEDED,
+    INVALID_SAVINGS_PAYMENT,
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiRecordLock(
     'Se registró hace más de 3 meses, o es el ingreso de un empeño',

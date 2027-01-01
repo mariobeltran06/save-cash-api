@@ -27,6 +27,9 @@ import {
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import { LOAN_BALANCE } from '../loans/loan.entity.js';
 import { forfeitLapsed } from '../pawns/forfeiture.js';
+import { invalidSavingsPayment } from '../savings/savings-errors.js';
+import { payFromSavings } from '../savings/savings-ledger.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 import { CreateTransactionDto } from './dto/create-transaction.dto.js';
 import { ListTransactionsQueryDto } from './dto/list-transactions-query.dto.js';
 import { SummaryResponseDto } from './dto/summary-response.dto.js';
@@ -43,6 +46,7 @@ import {
   isReward,
   PaymentMethod,
 } from './payment-method.js';
+import { TransactionType } from './transaction-type.js';
 import { uuidV7 } from './uuid-v7.js';
 
 export const transactionNotFound = (): NotFoundException =>
@@ -59,6 +63,8 @@ interface SummaryRow {
   expense: string;
   loansIn: string;
   loansOut: string;
+  savingsDeposits: string;
+  savingsWithdrawals: string;
   balance: string;
   categoryId: string | null;
   categoryName: string | null;
@@ -86,6 +92,7 @@ export class TransactionsService {
       points,
       creditCardId,
       description,
+      savingsAccountId,
     }: CreateTransactionDto,
   ): Promise<Transaction> {
     const id = uuidV7();
@@ -108,6 +115,7 @@ export class TransactionsService {
             description: description ?? null,
           })
           .catch(rejectWrongReference);
+        await paySavings(manager, id, savingsAccountId);
       }),
     );
     // Read back, because PostgreSQL turns an amount of "5" into "5.00".
@@ -132,6 +140,8 @@ export class TransactionsService {
       .leftJoinAndSelect('transaction.category', 'category')
       .leftJoinAndSelect('transaction.creditCard', 'creditCard')
       .leftJoinAndSelect('transaction.attachment', 'attachment')
+      .leftJoinAndSelect('transaction.savingsMovement', 'savings')
+      .leftJoinAndSelect('savings.account', 'account')
       .where('transaction.userId = :userId', { userId });
     if (type) query.andWhere('transaction.type = :type', { type });
     if (categoryId) {
@@ -163,7 +173,12 @@ export class TransactionsService {
   async get(userId: string, id: string): Promise<Transaction> {
     const transaction = await this.transactions.findOne({
       where: { id, userId },
-      relations: { category: true, creditCard: true, attachment: true },
+      relations: {
+        category: true,
+        creditCard: true,
+        attachment: true,
+        savingsMovement: { account: true },
+      },
     });
     if (!transaction) throw transactionNotFound();
     return transaction;
@@ -181,6 +196,7 @@ export class TransactionsService {
       points,
       creditCardId,
       description,
+      savingsAccountId,
     }: UpdateTransactionDto,
   ): Promise<Transaction> {
     // TypeORM leaves out the undefined ones.
@@ -194,7 +210,10 @@ export class TransactionsService {
       creditCardId,
       description,
     };
-    if (Object.values(changes).some((value) => value !== undefined)) {
+    if (
+      savingsAccountId !== undefined ||
+      Object.values(changes).some((value) => value !== undefined)
+    ) {
       await this.transactions.manager.transaction(async (manager) => {
         const old = await lockRecent(manager, userId, id);
         const ofPawn = {
@@ -204,6 +223,7 @@ export class TransactionsService {
           paymentMethod,
           points,
           creditCardId,
+          savingsAccountId,
         };
         if (
           old.pawnId !== null &&
@@ -227,6 +247,7 @@ export class TransactionsService {
               },
             )
             .catch(rejectWrongReference);
+          await paySavings(manager, id, savingsAccountId);
         });
       });
     }
@@ -357,6 +378,32 @@ async function summarize(
                   FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) + $5::numeric(20,2) AS "out"
          FROM "loan_flows"
          WHERE "date" < $2::date + INTERVAL '1 month'
+       ), "savings_totals" AS (
+         -- The interest stays in the account, so it counts when it's withdrawn.
+         SELECT COALESCE(SUM(CASE "type" WHEN 'withdrawal' THEN "movement"."amount" ELSE -"movement"."amount" END)
+                  FILTER (WHERE "movement"."date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("movement"."amount")
+                  FILTER (WHERE "type" = 'deposit' AND "movement"."date" >= $2::date), 0.00) AS "deposits",
+                COALESCE(SUM("movement"."amount")
+                  FILTER (WHERE "type" = 'withdrawal' AND "movement"."date" >= $2::date), 0.00) AS "withdrawals"
+         FROM "savings_movements" "movement"
+         JOIN "savings_accounts" "account" ON "account"."id" = "account_id"
+         WHERE "user_id" = $1 AND "type" <> 'interest'
+           AND "movement"."date" < $2::date + INTERVAL '1 month'
+           -- If the debt doesn't count, neither does the money that paid it.
+           AND NOT EXISTS (
+             SELECT FROM "loan_movements" "payment"
+             JOIN "loans" "debt" ON "debt"."id" = "loan_id"
+             WHERE "payment"."id" = "loan_movement_id" AND NOT "affects_balance"
+           ) AND NOT EXISTS (
+             SELECT FROM "bank_credit_payments" "payment"
+             JOIN "bank_credits" "debt" ON "debt"."id" = "credit_id"
+             WHERE "payment"."id" = "bank_credit_payment_id" AND NOT "affects_balance"
+           ) AND NOT EXISTS (
+             SELECT FROM "pawn_payments" "payment"
+             JOIN "pawns" "debt" ON "debt"."id" = "pawn_id"
+             WHERE "payment"."id" = "pawn_payment_id" AND NOT "affects_balance"
+           )
        ), "previous" AS (
          SELECT COALESCE(
                   SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),
@@ -375,20 +422,26 @@ async function summarize(
            AND ${IS_MONEY}
          GROUP BY "category_id"
        )
-       SELECT "previous"."balance" + "loan_totals"."previous" AS "previousBalance",
+       SELECT "previous"."balance" + "loan_totals"."previous"
+                + "savings_totals"."previous" AS "previousBalance",
               COALESCE(SUM("received") OVER (), 0.00) AS "income",
               COALESCE(SUM("spent") OVER (), 0.00) AS "expense",
               "loan_totals"."in" AS "loansIn",
               "loan_totals"."out" AS "loansOut",
+              "savings_totals"."deposits" AS "savingsDeposits",
+              "savings_totals"."withdrawals" AS "savingsWithdrawals",
               "previous"."balance" + "loan_totals"."previous"
+                + "savings_totals"."previous"
                 + COALESCE(SUM("received") OVER (), 0.00)
                 - COALESCE(SUM("spent") OVER (), 0.00)
-                + "loan_totals"."in" - "loan_totals"."out" AS "balance",
+                + "loan_totals"."in" - "loan_totals"."out"
+                + "savings_totals"."withdrawals" - "savings_totals"."deposits" AS "balance",
               "category"."id" AS "categoryId",
               "category"."name" AS "categoryName",
               "spent"
        FROM "previous"
        CROSS JOIN "loan_totals"
+       CROSS JOIN "savings_totals"
        LEFT JOIN "groups" ON TRUE
        LEFT JOIN "categories" "category" ON "category"."id" = "category_id"
        ORDER BY "spent" DESC NULLS LAST, "category"."name", "category"."id"`,
@@ -400,8 +453,18 @@ async function summarize(
       fromCents(cards.out),
     ],
   );
-  const [{ previousBalance, income, expense, loansIn, loansOut, balance }] =
-    rows;
+  const [
+    {
+      previousBalance,
+      income,
+      expense,
+      loansIn,
+      loansOut,
+      savingsDeposits,
+      savingsWithdrawals,
+      balance,
+    },
+  ] = rows;
   return {
     month,
     previousBalance,
@@ -409,6 +472,8 @@ async function summarize(
     expense,
     loansIn,
     loansOut,
+    savingsDeposits,
+    savingsWithdrawals,
     balance,
     expensesByCategory: rows.flatMap(({ categoryId, categoryName, spent }) =>
       spent === null
@@ -424,6 +489,40 @@ async function summarize(
           ],
     ),
   };
+}
+
+/**
+ * After a change, makes the withdrawal of an expense match it. With an undefined
+ * account it keeps the one that it had, if savings can still pay for it.
+ */
+async function paySavings(
+  manager: EntityManager,
+  id: string,
+  accountId: string | null | undefined,
+): Promise<void> {
+  const paid = { transactionId: id };
+  const payingId =
+    accountId === undefined
+      ? (await manager.findOneBy(SavingsMovement, paid))?.accountId
+      : accountId;
+  if (!payingId) {
+    await manager.delete(SavingsMovement, paid);
+    return;
+  }
+  const transaction = await manager.findOneByOrFail(Transaction, { id });
+  const { userId, type, paymentMethod, amount, date, description } =
+    transaction;
+  if (
+    type !== TransactionType.Expense ||
+    paymentMethod !== PaymentMethod.Cash ||
+    amount === null
+  ) {
+    if (accountId) throw invalidSavingsPayment();
+    await manager.delete(SavingsMovement, paid);
+    return;
+  }
+  const withdrawal = { amount, date, description };
+  await payFromSavings(manager, userId, payingId, paid, withdrawal);
 }
 
 type Payment = Pick<Transaction, 'paymentMethod' | 'creditCardId' | 'points'>;

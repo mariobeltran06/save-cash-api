@@ -10,6 +10,7 @@ import { CreateCreditPaymentDto } from './create-credit-payment.dto.js';
 export class CreditPayoffDto extends PickType(CreateCreditPaymentDto, [
   'date',
   'description',
+  'savingsAccountId',
 ]) {
   @ApiPropertyOptional({
     description:

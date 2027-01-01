@@ -254,6 +254,7 @@ describe('Credit cards (e2e)', () => {
       amount: '10.00',
       date,
       description: null,
+      savingsAccount: null,
       attachment: null,
       createdAt: expect.any(String) as string,
     });

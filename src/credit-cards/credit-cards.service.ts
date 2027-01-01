@@ -14,6 +14,8 @@ import { Page } from '../common/pagination/page.js';
 import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
+import { invalidSavingsPayment } from '../savings/savings-errors.js';
+import { payFromSavings } from '../savings/savings-ledger.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { cycleOn } from './card-cycle.js';
@@ -143,26 +145,47 @@ export class CreditCardsService {
   async addPayment(
     userId: string,
     cardId: string,
-    { type, paymentMethod, amount, date, description }: CreateCardPaymentDto,
+    {
+      type,
+      paymentMethod,
+      amount,
+      date,
+      description,
+      savingsAccountId,
+    }: CreateCardPaymentDto,
   ): Promise<CreditCardPayment> {
+    const isCashback = paymentMethod === CardPaymentMethod.Cashback;
+    if (savingsAccountId && isCashback) throw invalidSavingsPayment();
     const id = uuidV7();
     await this.cards.manager.transaction(async (manager) => {
       const card = await lockCard(manager, userId, cardId);
+      const paidAmount = amount ?? (await amountOf(manager, card, type, date));
       await manager.insert(CreditCardPayment, {
         id,
         cardId,
         type,
         paymentMethod,
-        amount: amount ?? (await amountOf(manager, card, type, date)),
+        amount: paidAmount,
         date,
         description: description ?? null,
       });
-      if (paymentMethod === CardPaymentMethod.Cashback) {
+      if (savingsAccountId) {
+        const paid = { creditCardPaymentId: id };
+        await payFromSavings(manager, userId, savingsAccountId, paid, {
+          amount: paidAmount,
+          date,
+          description,
+        });
+      }
+      if (isCashback) {
         const sums = (await sumCards(manager, [card], date)).get(cardId);
         if (!sums || toCents(sums.cashback) < 0n) throw rewardsExceeded();
       }
     });
-    const payment = await this.payments.findOneBy({ id });
+    const payment = await this.payments.findOne({
+      where: { id },
+      relations: { savingsMovement: { account: true } },
+    });
     if (!payment) throw cardPaymentNotFound();
     return payment;
   }
@@ -175,6 +198,8 @@ export class CreditCardsService {
     await this.get(userId, cardId);
     const query = this.payments
       .createQueryBuilder('payment')
+      .leftJoinAndSelect('payment.savingsMovement', 'savings')
+      .leftJoinAndSelect('savings.account', 'account')
       .where('payment.cardId = :cardId', { cardId });
     return paginate(query, page, 'date');
   }

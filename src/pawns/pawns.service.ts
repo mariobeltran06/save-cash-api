@@ -13,6 +13,7 @@ import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { today } from '../common/today.js';
+import { payFromSavings } from '../savings/savings-ledger.js';
 import { Transaction } from '../transactions/transaction.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import {
@@ -154,7 +155,7 @@ export class PawnsService {
   async addPayment(
     userId: string,
     pawnId: string,
-    { amount, date, description }: CreatePawnPaymentDto,
+    { amount, date, description, savingsAccountId }: CreatePawnPaymentDto,
   ): Promise<PawnPayment> {
     const id = uuidV7();
     await this.change(userId, pawnId, async (manager, { status }) => {
@@ -167,8 +168,16 @@ export class PawnsService {
         description: description ?? null,
       });
       await checkPayments(manager, pawnId);
+      if (savingsAccountId) {
+        const payment = { amount, date, description };
+        const paid = { pawnPaymentId: id };
+        await payFromSavings(manager, userId, savingsAccountId, paid, payment);
+      }
     });
-    return this.payments.findOneByOrFail({ id });
+    return this.payments.findOneOrFail({
+      where: { id },
+      relations: { savingsMovement: { account: true } },
+    });
   }
 
   async listPayments(
@@ -181,6 +190,8 @@ export class PawnsService {
     }
     const query = this.payments
       .createQueryBuilder('payment')
+      .leftJoinAndSelect('payment.savingsMovement', 'savings')
+      .leftJoinAndSelect('savings.account', 'account')
       .where('payment.pawnId = :pawnId', { pawnId });
     return paginate(query, page, 'date');
   }
@@ -204,7 +215,7 @@ export class PawnsService {
   async redeem(
     userId: string,
     id: string,
-    { date, amount, description }: RedeemPawnDto,
+    { date, amount, description, savingsAccountId }: RedeemPawnDto,
   ): Promise<PawnWithPayments> {
     await this.change(userId, id, async (manager, pawn) => {
       if (pawn.status === PawnStatus.Redeemed) throw pawnClosed();
@@ -214,14 +225,22 @@ export class PawnsService {
       const debt = debtOn(pawn, payments, date);
       // They were checked before, so only the types allow a null here.
       if (!debt) throw paymentCoversPawn();
-      await manager.insert(PawnPayment, {
-        id: uuidV7(),
-        pawnId: id,
-        isRedemption: true,
+      const paymentId = uuidV7();
+      const payment = {
         amount: amount ?? fromCents(debt.remaining),
         date,
         description: description ?? null,
+      };
+      await manager.insert(PawnPayment, {
+        ...payment,
+        id: paymentId,
+        pawnId: id,
+        isRedemption: true,
       });
+      if (savingsAccountId) {
+        const paid = { pawnPaymentId: paymentId };
+        await payFromSavings(manager, userId, savingsAccountId, paid, payment);
+      }
       await manager.update(
         Pawn,
         { id },

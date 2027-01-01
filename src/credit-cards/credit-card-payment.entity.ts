@@ -6,10 +6,13 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryColumn,
+  Relation,
 } from 'typeorm';
 import { CardPaymentMethod, CardPaymentType } from './card-enums.js';
 import { CreditCard } from './credit-card.entity.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 
 /** Money that the user paid to a card. It's never edited, only deleted. */
 @Entity('credit_card_payments')
@@ -53,6 +56,10 @@ export class CreditCardPayment {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
+
+  /** The withdrawal that paid it, if it was from a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.creditCardPayment)
+  savingsMovement?: Relation<SavingsMovement> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

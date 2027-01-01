@@ -103,6 +103,7 @@ describe('Transactions (e2e)', () => {
       creditCard: null,
       pawnId: null,
       description: 'Supermercado',
+      savingsAccount: null,
       attachment: null,
       createdAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
@@ -278,6 +279,8 @@ describe('Transactions (e2e)', () => {
       expense: '150.30',
       loansIn: '0.00',
       loansOut: '0.00',
+      savingsDeposits: '0.00',
+      savingsWithdrawals: '0.00',
       balance: '-54.70',
       expensesByCategory: [
         { category: null, total: '150.00' },

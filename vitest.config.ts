@@ -35,6 +35,9 @@ export default defineConfig({
         'src/credit-cards/credit-cards.service.ts',
         // Transactions and SQL: covered by test/pawns.e2e-spec.ts.
         'src/pawns/pawns.service.ts',
+        // Transactions and SQL: covered by test/savings.e2e-spec.ts.
+        'src/savings/savings.service.ts',
+        'src/savings/savings-ledger.ts',
         // SQL, files and HTTP: covered by test/attachments.e2e-spec.ts.
         'src/attachments/attachments.service.ts',
         'src/attachments/attachments.http.ts',
@@ -42,6 +45,7 @@ export default defineConfig({
         'src/bank-credits/credit-attachments.service.ts',
         'src/credit-cards/card-attachments.service.ts',
         'src/pawns/pawn-attachments.service.ts',
+        'src/savings/savings-attachments.service.ts',
         // Only SQL: covered by test/pagination.e2e-spec.ts.
         'src/common/pagination/paginate.ts',
         'src/common/pagination/api-page.decorator.ts',

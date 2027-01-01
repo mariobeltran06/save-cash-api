@@ -31,6 +31,7 @@ import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { Page } from '../common/pagination/page.js';
 import { ApiRecordLock } from '../common/record-lock.js';
 import { today } from '../common/today.js';
+import { SAVINGS_PAYMENT_ERRORS } from '../savings/savings-errors.js';
 import { User } from '../users/user.entity.js';
 import {
   ForfeitPawnDto,
@@ -230,14 +231,19 @@ export class PawnsController {
 - Sin \`amount\`, el pago es por lo que faltaba en \`date\`. Si la casa de empeño cobró otra cantidad, envíala.
 - Deja de contar en el balance por completo, como un préstamo cancelado.
 - También sirve si el empeño ya se había dado por perdido, por ejemplo si pagaste a tiempo y lo registras después de que venció: se quita el ingreso extra.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
 - Si te equivocas, usa \`POST /api/v1/pawns/{id}/reopen\`.`,
   })
   @ApiPawnId()
   @ApiOkResponse({ description: 'El empeño recuperado', type: PawnResponseDto })
-  @ApiInvalidBody([DATE_DETAIL], {
-    summary: 'Fecha anterior al empeño o a su último pago',
-    ...INVALID_CLOSING_DATE,
-  })
+  @ApiInvalidBody(
+    [DATE_DETAIL],
+    {
+      summary: 'Fecha anterior al empeño o a su último pago',
+      ...INVALID_CLOSING_DATE,
+    },
+    ...SAVINGS_PAYMENT_ERRORS,
+  )
   @ApiRecordLock(`${OLD_CLOSING}, o ya se recuperó`, {
     summary: 'Ya se recuperó',
     ...PAWN_CLOSED,
@@ -330,6 +336,7 @@ Si renovaste el empeño y ya venció aquí, envía la nueva \`dueDate\`. Es obli
 - No cambia la fecha límite: si pagaste para renovar, envía también la nueva \`dueDate\` en \`PATCH /api/v1/pawns/{id}\`.
 - Para pagar todo lo que falta, usa \`POST /api/v1/pawns/{id}/redeem\`.
 - Si ya se dio por perdido, todavía puedes registrar los pagos que hiciste antes.
+- Si lo pagas desde una cuenta de ahorro, envía su \`id\` en \`savingsAccountId\`: el monto se descuenta de ella con un retiro que se registra solo.
 - Repetir la petición registra otro pago.`,
   })
   @ApiPawnId()
@@ -341,6 +348,7 @@ Si renovaste el empeño y ya venció aquí, envía la nueva \`dueDate\`. Es obli
     [AMOUNT_DETAIL, DATE_DETAIL],
     INVALID_PAYMENT_DATE,
     PAYMENT_COVERS_PAWN,
+    ...SAVINGS_PAYMENT_ERRORS,
   )
   @ApiRecordLock(`${OLD_CLOSING}, o ya se recuperó`, {
     summary: 'Ya se recuperó',

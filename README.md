@@ -72,7 +72,9 @@ El resumen del mes suma en SQL y responde así:
   "expense": "320.75",
   "loansIn": "500.00",
   "loansOut": "50.00",
-  "balance": "1479.25",
+  "savingsDeposits": "100.00",
+  "savingsWithdrawals": "20.00",
+  "balance": "1399.25",
   "expensesByCategory": [
     { "category": { "id": "…", "name": "Alimentación" }, "total": "300.75" },
     { "category": null, "total": "20.00" }
@@ -83,7 +85,8 @@ El resumen del mes suma en SQL y responde así:
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
 - `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
-- `balance` es `previousBalance` más `income` y `loansIn`, menos `expense` y `loansOut`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
+- `savingsDeposits` es lo que se apartó en cuentas de ahorro y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
+- `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
 
@@ -295,9 +298,45 @@ El resumen del mes suma en SQL y responde así:
 - Si el usuario pagó o renovó a tiempo pero lo registra después del vencimiento, `redeem` y `reopen` funcionan igual y quitan el ingreso.
 - Pasados 3 meses desde que se cerró (`closed_at`), no se puede corregir, reabrir ni eliminar.
 
+## Ahorros
+
+| Ruta (`/api/v1`)                                     | Qué hace                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `POST /savings-accounts`                             | Registra una cuenta propia en un banco                             |
+| `GET /savings-accounts`                              | Lista las del usuario; filtros `status` y `bankId`, con paginación |
+| `GET /savings-accounts/summary`                      | Lo ahorrado hoy: total y por banco                                 |
+| `GET /savings-accounts/:id`                          | Muestra una, con su saldo de hoy                                   |
+| `PATCH /savings-accounts/:id`                        | Cambia los campos enviados; con `"status": "closed"` se cierra     |
+| `DELETE /savings-accounts/:id`                       | La elimina para siempre, con sus movimientos                       |
+| `POST /savings-accounts/:id/movements`               | Registra un depósito, un retiro o intereses ganados                |
+| `GET /savings-accounts/:id/movements`                | Los lista; filtro `type`, con paginación                           |
+| `DELETE /savings-accounts/:id/movements/:movementId` | Elimina uno                                                        |
+
+```json
+{
+  "bankId": "banco-agricola",
+  "name": "Ahorro para emergencias",
+  "initialBalance": "500.00",
+  "interestRate": "3",
+  "interestPeriod": "yearly",
+  "goalAmount": "1000.00",
+  "date": "2026-01-05"
+}
+```
+
+- Solo son obligatorios `bankId`, `name` y `date`. Nunca se guarda el número completo de la cuenta; `lastFourDigits` es opcional.
+- `balance` es lo que hay hoy y se suma en cada petición: `initialBalance` más depósitos (`deposit`) e intereses (`interest`), menos retiros (`withdrawal`).
+- `interestPeriod` dice si la tasa es `monthly` o `yearly`. `estimatedMonthlyInterest` estima lo que gana en un mes con el saldo de hoy; la anual, en doceavos (`src/savings/savings-interest.ts`). No se suma sola: el interés entra al registrar lo que pagó el banco.
+- `goalAmount` es una meta opcional, y `goalRemaining`, lo que falta para llegar.
+- En el balance del mes, un depósito resta en `savingsDeposits` y un retiro suma en `savingsWithdrawals`, aparte de gastos e ingresos. El saldo inicial y los intereses no cuentan hasta que se sacan.
+- Un gasto, o un pago de un préstamo recibido, un crédito, un extrafinanciamiento, una tarjeta o un empeño, puede llevar `savingsAccountId`. `payFromSavings()`, en `src/savings/savings-ledger.ts`, registra el retiro en la misma transacción, con la llave de lo que pagó. Al eliminar el gasto o el pago, el retiro se va en cascada y el dinero vuelve a la cuenta. Ese retiro no se elimina por separado (`409 PAYMENT_WITHDRAWAL`).
+- En el balance, ese retiro suma en `savingsWithdrawals` lo mismo que resta el gasto o el pago. Si la deuda tiene `affectsBalance: false`, no cuenta ninguno de los dos.
+- Tras cada cambio, `checkMoney()`, en `src/savings/savings-ledger.ts`, comprueba con la cuenta bloqueada que ningún día quede en menos de cero y que ningún movimiento sea anterior a la cuenta. Para cerrarla debe estar vacía; solo un pago eliminado puede devolverle dinero después.
+- Un movimiento no se edita: se elimina y se registra de nuevo, durante 3 meses. Pasados 3 meses desde que se registró la cuenta, no se pueden cambiar `initialBalance` ni `date`, ni eliminarla; lo demás sí.
+
 ## Comprobantes
 
-Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito bancario, de un extrafinanciamiento, de un empeño o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
+Cada gasto o ingreso, cada movimiento de un préstamo o de una cuenta de ahorro y cada pago de un crédito bancario, de un extrafinanciamiento, de un empeño o de una tarjeta de crédito puede llevar un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo. Es opcional: primero se registra el movimiento y después se adjunta.
 
 | Ruta (`/api/v1`)                      | Qué hace                                    |
 | ------------------------------------- | ------------------------------------------- |
@@ -305,7 +344,7 @@ Cada gasto o ingreso, cada movimiento de un préstamo y cada pago de un crédito
 | `GET /transactions/:id/attachment`    | Lo descarga                                 |
 | `DELETE /transactions/:id/attachment` | Lo elimina                                  |
 
-Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de un extrafinanciamiento, en `/extra-financings/:id/payments/:paymentId/attachment`, los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`, y los de un empeño, en `/pawns/:id/payments/:paymentId/attachment`.
+Los pagos de un préstamo tienen las mismas tres en `/loans/:id/movements/:movementId/attachment`, y los de un crédito bancario, en `/bank-credits/:id/payments/:paymentId/attachment`. Los de un extrafinanciamiento, en `/extra-financings/:id/payments/:paymentId/attachment`, los de una tarjeta, en `/credit-cards/:id/payments/:paymentId/attachment`, y los de un empeño, en `/pawns/:id/payments/:paymentId/attachment`. Los movimientos de ahorro, en `/savings-accounts/:id/movements/:movementId/attachment`.
 
 ```bash
 curl -X PUT -H "Authorization: Bearer $TOKEN" -F "file=@recibo.pdf" \

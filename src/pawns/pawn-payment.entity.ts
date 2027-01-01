@@ -6,9 +6,12 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryColumn,
+  Relation,
 } from 'typeorm';
 import { Pawn } from './pawn.entity.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 
 /** Money paid to a pawnshop. It's never edited, only deleted. */
 @Entity('pawn_payments')
@@ -40,6 +43,10 @@ export class PawnPayment {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   description!: string | null;
+
+  /** The withdrawal that paid it, if it was from a savings account. */
+  @OneToOne(() => SavingsMovement, (movement) => movement.pawnPayment)
+  savingsMovement?: Relation<SavingsMovement> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

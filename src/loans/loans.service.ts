@@ -10,6 +10,9 @@ import { recordLocked, isRecent } from '../common/record-lock.js';
 import { fromCents, toCents } from '../common/money.js';
 import { Page } from '../common/pagination/page.js';
 import { paginate } from '../common/pagination/paginate.js';
+import { invalidSavingsPayment } from '../savings/savings-errors.js';
+import { payFromSavings } from '../savings/savings-ledger.js';
+import { SavingsMovement } from '../savings/savings-movement.entity.js';
 import { User } from '../users/user.entity.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { CreateLoanMovementDto } from './dto/create-loan-movement.dto.js';
@@ -18,7 +21,7 @@ import { LoanPayoffDto } from './dto/loan-payoff.dto.js';
 import { ListLoanMovementsQueryDto } from './dto/list-loan-movements-query.dto.js';
 import { ListLoansQueryDto } from './dto/list-loans-query.dto.js';
 import { UpdateLoanDto } from './dto/update-loan.dto.js';
-import { LoanMovementType, LoanStatus } from './loan-enums.js';
+import { LoanDirection, LoanMovementType, LoanStatus } from './loan-enums.js';
 import { balanceOn, isPaid, settle } from './loan-ledger.js';
 import { LoanMovement, LOAN_PRINCIPAL_CHECK } from './loan-movement.entity.js';
 import {
@@ -173,7 +176,7 @@ export class LoansService {
   async payOff(
     userId: string,
     loanId: string,
-    { date, description }: LoanPayoffDto,
+    { date, description, savingsAccountId }: LoanPayoffDto,
   ): Promise<LoanMovement> {
     const id = uuidV7();
     await this.change(
@@ -200,6 +203,7 @@ export class LoansService {
           amount: fromCents(remaining),
           date,
           description,
+          savingsAccountId,
         });
       },
     );
@@ -214,6 +218,8 @@ export class LoansService {
     await this.get(userId, loanId);
     const query = this.movements
       .createQueryBuilder('movement')
+      .leftJoinAndSelect('movement.savingsMovement', 'savings')
+      .leftJoinAndSelect('savings.account', 'account')
       .where('movement.loanId = :loanId', { loanId });
     if (type) query.andWhere('movement.type = :type', { type });
     return paginate(query, page, 'date');
@@ -232,7 +238,10 @@ export class LoansService {
   }
 
   private async getMovement(id: string): Promise<LoanMovement> {
-    const movement = await this.movements.findOneBy({ id });
+    const movement = await this.movements.findOne({
+      where: { id },
+      relations: { savingsMovement: { account: true } },
+    });
     if (!movement) throw movementNotFound();
     return movement;
   }
@@ -272,6 +281,13 @@ export class LoansService {
       await makeChange(manager, loan);
 
       const changed = await manager.findOneByOrFail(Loan, { id });
+      if (changed.direction === LoanDirection.Lent) {
+        // The user receives its payments, so no savings can have made them.
+        const loanMovement = { loanId: id };
+        if (await manager.existsBy(SavingsMovement, { loanMovement })) {
+          throw invalidSavingsPayment();
+        }
+      }
       const movements = await findMovements(manager, id);
       if (movements[0] && movements[0].date < changed.date) {
         throw invalidMovementDate();
@@ -327,9 +343,16 @@ const findMovements = (
 
 async function insertMovement(
   manager: EntityManager,
-  { id: loanId, installmentAmount }: Loan,
+  { id: loanId, userId, direction, installmentAmount }: Loan,
   id: string,
-  { type, amount, principalAmount, date, description }: CreateLoanMovementDto,
+  {
+    type,
+    amount,
+    principalAmount,
+    date,
+    description,
+    savingsAccountId,
+  }: CreateLoanMovementDto,
 ): Promise<void> {
   await manager
     .insert(LoanMovement, {
@@ -342,6 +365,17 @@ async function insertMovement(
       description: description ?? null,
     })
     .catch(rejectWrongPrincipal);
+  if (savingsAccountId) {
+    if (
+      type !== LoanMovementType.Payment ||
+      direction !== LoanDirection.Borrowed
+    ) {
+      throw invalidSavingsPayment();
+    }
+    const payment = { amount, date, description };
+    const paid = { loanMovementId: id };
+    await payFromSavings(manager, userId, savingsAccountId, paid, payment);
+  }
   if (type !== LoanMovementType.Payment) return;
   // Read back, because PostgreSQL turns an amount of "5" into "5.00".
   const payment = await manager.findOneByOrFail(LoanMovement, { id });

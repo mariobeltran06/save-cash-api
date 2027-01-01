@@ -15,6 +15,7 @@ import { PageQueryDto } from '../common/pagination/page-query.dto.js';
 import { paginate } from '../common/pagination/paginate.js';
 import { isRecent, recordLocked } from '../common/record-lock.js';
 import { LoanStatus } from '../loans/loan-enums.js';
+import { payFromSavings } from '../savings/savings-ledger.js';
 import { uuidV7 } from '../transactions/uuid-v7.js';
 import { BankCreditPayment } from './bank-credit-payment.entity.js';
 import {
@@ -177,7 +178,12 @@ export abstract class CreditsService {
   async payOff(
     userId: string,
     creditId: string,
-    { date, description, insuranceAmount = '0' }: CreditPayoffDto,
+    {
+      date,
+      description,
+      savingsAccountId,
+      insuranceAmount = '0',
+    }: CreditPayoffDto,
   ): Promise<BankCreditPayment> {
     const id = uuidV7();
     await this.change(
@@ -206,6 +212,7 @@ export abstract class CreditsService {
           insuranceAmount,
           date,
           description,
+          savingsAccountId,
         });
       },
     );
@@ -220,6 +227,8 @@ export abstract class CreditsService {
     await this.get(userId, creditId);
     const query = this.payments
       .createQueryBuilder('payment')
+      .leftJoinAndSelect('payment.savingsMovement', 'savings')
+      .leftJoinAndSelect('savings.account', 'account')
       .where('payment.creditId = :creditId', { creditId });
     return paginate(query, page, 'date');
   }
@@ -246,7 +255,10 @@ export abstract class CreditsService {
   }
 
   private async getPayment(id: string): Promise<BankCreditPayment> {
-    const payment = await this.payments.findOneBy({ id });
+    const payment = await this.payments.findOne({
+      where: { id },
+      relations: { savingsMovement: { account: true } },
+    });
     if (!payment) throw paymentNotFound();
     return payment;
   }
@@ -372,6 +384,15 @@ async function insertPayment(
     date: body.date,
     description: body.description ?? null,
   });
+  if (body.savingsAccountId) {
+    await payFromSavings(
+      manager,
+      credit.userId,
+      body.savingsAccountId,
+      { bankCreditPaymentId: id },
+      body,
+    );
+  }
 }
 
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
