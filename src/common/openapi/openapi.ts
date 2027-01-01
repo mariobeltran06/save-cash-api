@@ -124,6 +124,22 @@ Desde una cuenta se puede pagar un gasto, un préstamo que te hicieron, un créd
 Una cuenta nunca queda con menos de cero, ningún día. El día de hoy es el de El Salvador. Pasados 3 meses desde que se registró, un movimiento no se puede eliminar; de una cuenta, no se pueden cambiar su saldo inicial ni su fecha, ni eliminarla.
 
 Cada movimiento puede llevar un comprobante: un archivo PDF, JPEG, JPG o PNG de 5 MB como máximo.`,
+  'term-deposits': `**Depósitos a plazo.** Registra el dinero que dejas en un banco por un tiempo fijo, con su tasa, su vencimiento y lo que ganaría. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+| Qué pasó | Cómo se registra | En el balance del mes |
+| --- | --- | --- |
+| Abriste un depósito | \`POST /term-deposits\` | Resta en \`savingsDeposits\`. No es un gasto |
+| Ya lo tenías antes de usar la app | Lo mismo, con \`isPreexisting: true\` | No cambia |
+| El banco te devolvió el dinero | \`POST /term-deposits/{id}/withdraw\` | Lo recibido, con sus intereses, suma en \`savingsWithdrawals\`. No es un ingreso |
+| Lo renovaste | Retíralo y registra otro con la misma fecha | Solo cambia si retiraste o agregaste una parte |
+| El banco te paga los intereses cada mes | Un movimiento \`interest\` en la cuenta de ahorro donde llegan, o un ingreso en \`/transactions\` si los recibes aparte | En la cuenta no cambia hasta que los saques; aparte, suma como ingreso |
+| El dinero salió de tu cuenta de ahorro, o volvió a ella | Además, un \`withdrawal\` o un \`deposit\` en la cuenta, con la misma fecha | Uno compensa al otro |
+
+Al llegar \`dueDate\` pasa a \`matured\`, pero sigue contando como dinero en el banco hasta que registres el retiro: la app no sabe si el banco lo renovó.
+
+El interés es simple, por día y con años de 365 días, sin impuestos ni comisiones. Es una estimación: cada banco puede calcular distinto, así que al retirarlo puedes enviar lo que recibiste de verdad. El día de hoy es el de El Salvador.
+
+Pasados 3 meses desde que se registró, un depósito no se puede corregir ni eliminar, pero sí retirar. Un retiro se puede deshacer durante los 3 meses siguientes a registrarlo.`,
   health:
     '**Estado del servicio.** Lo usan los balanceadores y el monitoreo, no las apps. Es público, no lleva versión en la ruta y no cuenta para el límite de peticiones.',
 };
@@ -192,7 +208,7 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`REWARDS_EXCEEDED\` | Se gastaría más cashback, puntos o millas de la tarjeta de lo recibido |
 | 400 | \`NOTHING_TO_PAY\` | No se debía nada en la tarjeta ese día |
 | 400 | \`BANK_NOT_FOUND\` | El banco no está en \`GET /api/v1/banks\` |
-| 400 | \`INVALID_TERM\` | El plazo de un crédito pasa de 40 años |
+| 400 | \`INVALID_TERM\` | El plazo de un crédito pasa de 40 años, o el de un depósito, de 10 |
 | 400 | \`INVALID_INSURANCE_AMOUNT\` | El seguro es toda la cuota o más |
 | 400 | \`INVALID_PAYMENT_PARTS\` | Las partes de un pago suman más que su monto |
 | 400 | \`PRINCIPAL_PAYMENT_NOT_ALLOWED\` | El banco no acepta pagos a capital ese día |
@@ -210,6 +226,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 400 | \`INSUFFICIENT_SAVINGS\` | La cuenta de ahorro quedaría con menos de cero algún día |
 | 400 | \`SAVINGS_ACCOUNT_NOT_FOUND\` | La cuenta de ahorro con la que se paga no existe, está cerrada o es de otro usuario |
 | 400 | \`INVALID_SAVINGS_PAYMENT\` | Con ahorros solo se pagan gastos en efectivo y lo que debes |
+| 400 | \`INVALID_WITHDRAWAL_DATE\` | El retiro es anterior al depósito a plazo o posterior a hoy |
+| 400 | \`WITHDRAWN_AMOUNT_REQUIRED\` | El depósito a plazo se retiró antes de vencer: hay que indicar cuánto entregó el banco |
 | 400 | \`BAD_REQUEST\` | El cuerpo no es JSON válido |
 | 401 | \`MISSING_CREDENTIALS\` | La ruta pide \`accessToken\` y no se envió |
 | 401 | \`UNAUTHORIZED\` | Las credenciales o el token no son válidos, o el token venció |
@@ -222,6 +240,8 @@ Para decidir qué hacer, usa \`error.code\` y no \`message\`, que puede cambiar.
 | 409 | \`CLOSED_SAVINGS_ACCOUNT\` | No se puede crear una meta en una cuenta de ahorro cerrada |
 | 409 | \`CLOSED_ACCOUNT_WITH_MONEY\` | Una cuenta de ahorro cerrada no puede tener dinero |
 | 409 | \`PAYMENT_WITHDRAWAL\` | El retiro con el que se pagó algo solo cambia con ese gasto o pago |
+| 409 | \`DEPOSIT_WITHDRAWN\` | El depósito a plazo ya se retiró |
+| 409 | \`DEPOSIT_NOT_WITHDRAWN\` | El depósito a plazo sigue en el banco: no hay retiro que deshacer |
 | 409 | \`RECORD_LOCKED\` | Se registró hace más de 3 meses y ya no se puede corregir ni eliminar |
 | 413 | \`PAYLOAD_TOO_LARGE\` | El cuerpo o el archivo es demasiado grande |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | El archivo no es de un tipo permitido |

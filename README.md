@@ -85,7 +85,7 @@ El resumen del mes suma en SQL y responde así:
 - `month` es obligatorio, porque la API no conoce la zona horaria del usuario.
 - `loansOut` incluye también la parte de los pagos a tarjetas de crédito que no cubre gastos registrados.
 - `loansIn` es lo que entró por préstamos, créditos bancarios, extrafinanciamientos y empeños activos (lo que le prestaron al usuario y lo que le devolvieron) y `loansOut`, lo que salió (lo que prestó y lo que pagó).
-- `savingsDeposits` es lo que se apartó en cuentas de ahorro y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
+- `savingsDeposits` es lo que se apartó en cuentas de ahorro y depósitos a plazo y `savingsWithdrawals`, lo que se sacó. No son gastos ni ingresos.
 - `balance` es lo disponible fuera de los ahorros: `previousBalance` más `income`, `loansIn` y `savingsWithdrawals`, menos `expense`, `loansOut` y `savingsDeposits`. `previousBalance` arrastra todos los meses anteriores; los dos pueden ser negativos. `category: null` agrupa los gastos sin categoría.
 
 ## Categorías
@@ -348,6 +348,40 @@ Cada cuenta puede tener varias metas.
 - `monthlyAmount` es lo que falta entre los meses que quedan. Un mes empezado cuenta completo.
 - `projectedBalance` es un aproximado de toda la cuenta en `targetDate`: el saldo de hoy, más el promedio mensual de depósitos menos retiros de los últimos 3 meses (o desde el `date` de la cuenta, si es más nueva), más la tasa, capitalizada cada mes. `isOnTrack` dice si alcanza para esa meta y las que se llenan antes. Está en `src/savings/savings-goal-progress.ts`.
 - Una meta cumplida queda al 100 % aunque se gaste el dinero, y deja el saldo para las demás. Pasados 3 meses desde que se cumplió (`completed_at`), no se puede cambiar ni eliminar; una en curso, siempre.
+
+## Depósitos a plazo
+
+| Ruta (`/api/v1`)                   | Qué hace                                                           |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `POST /term-deposits`              | Registra un depósito a plazo                                       |
+| `GET /term-deposits`               | Lista los del usuario; filtros `status` y `bankId`, con paginación |
+| `GET /term-deposits/summary`       | Lo que hay hoy: total, interés estimado y por banco                |
+| `GET /term-deposits/:id`           | Muestra uno, con su vencimiento y lo que ganaría                   |
+| `PATCH /term-deposits/:id`         | Cambia los campos enviados y recalcula el vencimiento              |
+| `DELETE /term-deposits/:id`        | Lo elimina para siempre                                            |
+| `POST /term-deposits/:id/withdraw` | El banco devolvió el dinero                                        |
+| `POST /term-deposits/:id/reopen`   | Deshace el retiro                                                  |
+
+```json
+{
+  "bankId": "banco-agricola",
+  "amount": "1000.00",
+  "interestRate": "5",
+  "interestPayment": "at_maturity",
+  "term": 180,
+  "termUnit": "days",
+  "date": "2026-01-10"
+}
+```
+
+- `term` va en `days` (por defecto), `months` o `years`. `dueDate` se guarda, pero siempre es `date` más el plazo.
+- El interés es simple, por día, con la tasa anual y años de 365 días (`src/term-deposits/deposit-terms.ts`). Es una estimación, sin impuestos.
+- Con `"interestPayment": "monthly"` el banco entrega los intereses cada mes, así que `maturityAmount` es solo lo depositado. Cada pago se registra como `interest` en la cuenta de ahorro donde llega, o como ingreso.
+- `status` sale de las fechas: `active`, `matured` (venció y no se ha retirado) o `withdrawn`. Al vencer no pasa nada solo.
+- En el balance del mes, abrirlo resta en `savingsDeposits` y retirarlo suma en `savingsWithdrawals`, con los intereses. Con `isPreexisting: true` abrirlo no resta.
+- Sin `amount`, `withdraw` usa `maturityAmount`. Antes del vencimiento es obligatorio, porque cada banco penaliza distinto (`400 WITHDRAWN_AMOUNT_REQUIRED`).
+- Una renovación es un retiro y un depósito nuevo con la misma fecha.
+- Pasados 3 meses desde que se registró, no se puede corregir ni eliminar, pero sí retirar. El retiro se puede deshacer durante 3 meses (`withdrawn_at`).
 
 ## Comprobantes
 

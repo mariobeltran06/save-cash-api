@@ -378,18 +378,12 @@ async function summarize(
                   FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) + $5::numeric(20,2) AS "out"
          FROM "loan_flows"
          WHERE "date" < $2::date + INTERVAL '1 month'
-       ), "savings_totals" AS (
+       ), "savings_flows" AS (
          -- The interest stays in the account, so it counts when it's withdrawn.
-         SELECT COALESCE(SUM(CASE "type" WHEN 'withdrawal' THEN "movement"."amount" ELSE -"movement"."amount" END)
-                  FILTER (WHERE "movement"."date" < $2::date), 0.00) AS "previous",
-                COALESCE(SUM("movement"."amount")
-                  FILTER (WHERE "type" = 'deposit' AND "movement"."date" >= $2::date), 0.00) AS "deposits",
-                COALESCE(SUM("movement"."amount")
-                  FILTER (WHERE "type" = 'withdrawal' AND "movement"."date" >= $2::date), 0.00) AS "withdrawals"
+         SELECT "movement"."date", "movement"."amount", "type" = 'withdrawal' AS "received"
          FROM "savings_movements" "movement"
          JOIN "savings_accounts" "account" ON "account"."id" = "account_id"
          WHERE "user_id" = $1 AND "type" <> 'interest'
-           AND "movement"."date" < $2::date + INTERVAL '1 month'
            -- If the debt doesn't count, neither does the money that paid it.
            AND NOT EXISTS (
              SELECT FROM "loan_movements" "payment"
@@ -404,6 +398,22 @@ async function summarize(
              JOIN "pawns" "debt" ON "debt"."id" = "pawn_id"
              WHERE "payment"."id" = "pawn_payment_id" AND NOT "affects_balance"
            )
+         UNION ALL
+         SELECT "date", "amount", FALSE FROM "term_deposits"
+         WHERE "user_id" = $1 AND NOT "is_preexisting"
+         UNION ALL
+         -- With its interest, as the savings.
+         SELECT "withdrawn_on", "withdrawn_amount", TRUE FROM "term_deposits"
+         WHERE "user_id" = $1 AND "withdrawn_on" IS NOT NULL
+       ), "savings_totals" AS (
+         SELECT COALESCE(SUM(CASE WHEN "received" THEN "amount" ELSE -"amount" END)
+                  FILTER (WHERE "date" < $2::date), 0.00) AS "previous",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE NOT "received" AND "date" >= $2::date), 0.00) AS "deposits",
+                COALESCE(SUM("amount")
+                  FILTER (WHERE "received" AND "date" >= $2::date), 0.00) AS "withdrawals"
+         FROM "savings_flows"
+         WHERE "date" < $2::date + INTERVAL '1 month'
        ), "previous" AS (
          SELECT COALESCE(
                   SUM(CASE "type" WHEN 'income' THEN "amount" ELSE -"amount" END),

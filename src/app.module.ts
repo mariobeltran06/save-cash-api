@@ -16,6 +16,7 @@ import { HealthModule } from './health/health.module.js';
 import { LoansModule } from './loans/loans.module.js';
 import { PawnsModule } from './pawns/pawns.module.js';
 import { SavingsModule } from './savings/savings.module.js';
+import { TermDepositsModule } from './term-deposits/term-deposits.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
 
 @Module({
@@ -41,6 +42,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     ExtraFinancingsModule,
     PawnsModule,
     SavingsModule,
+    TermDepositsModule,
     HealthModule,
   ],
   providers: [
