@@ -42,6 +42,11 @@ Las cuotas de préstamos, créditos y tarjetas no van aquí, porque ya están en
   categories: `**Categorías.** Sirven para agrupar los movimientos: comida, transporte, salario… Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo las suyas.
 
 Cada cuenta nueva empieza con 9 categorías de gastos y 4 de ingresos, que se pueden renombrar o eliminar. Una categoría es de gastos o de ingresos, y solo se puede usar en movimientos de ese tipo.`,
+  budgets: `**Presupuestos.** Pon un límite mensual a cada categoría de gastos y mira cuánto te queda. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos.
+
+El límite se repite cada mes hasta que lo cambies o lo quites, y los meses pasados conservan el que tenían. \`status\` avisa cuando te acercas (desde el 80 %) o te pasas, pero no impide registrar el gasto.
+
+El mes actual es el de El Salvador.`,
   loans: `**Préstamos personales.** Registra el dinero que te prestó alguien (\`borrowed\`) o que tú prestaste (\`lent\`), lo que se preste después y lo que se va pagando. Todas las rutas piden \`accessToken\`, y cada usuario ve y cambia solo los suyos: la otra persona no ve el préstamo aunque tenga cuenta.
 
 Cada préstamo tiene una cuota, su frecuencia (diaria, semanal, quincenal o mensual) y el día de la primera. Con eso la API calcula el total, lo que falta y la próxima fecha de pago. Los montos son en dólares estadounidenses (USD).

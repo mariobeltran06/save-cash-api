@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BankAccountsModule } from './bank-accounts/bank-accounts.module.js';
 import { BankCreditsModule } from './bank-credits/bank-credits.module.js';
 import { BanksModule } from './banks/banks.module.js';
+import { BudgetsModule } from './budgets/budgets.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { EnvelopeFilter } from './common/envelope/envelope.filter.js';
 import { EnvelopeInterceptor } from './common/envelope/envelope.interceptor.js';
@@ -42,6 +43,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     TransactionsModule,
     RecurringTransactionsModule,
     CategoriesModule,
+    BudgetsModule,
     LoansModule,
     BanksModule,
     CountriesModule,
