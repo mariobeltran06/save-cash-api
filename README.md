@@ -177,18 +177,32 @@ Dos consultas más, que tampoco guardan nada. Usan los mismos `months` y página
 
 ## Categorías
 
-| Ruta (`/api/v1`)         | Qué hace                                                  |
-| ------------------------ | --------------------------------------------------------- |
-| `POST /categories`       | Crea una, con `type` y `name`                             |
-| `GET /categories`        | Lista las del usuario por orden alfabético; filtro `type` |
-| `GET /categories/:id`    | Muestra una                                               |
-| `PATCH /categories/:id`  | Cambia el nombre                                          |
-| `DELETE /categories/:id` | La elimina; sus movimientos quedan sin categoría          |
+| Ruta (`/api/v1`)         | Qué hace                                                             |
+| ------------------------ | -------------------------------------------------------------------- |
+| `POST /categories`       | Crea una, con `type` y `name`                                        |
+| `GET /categories`        | Lista las del usuario por orden alfabético; filtro `type`            |
+| `GET /categories/:id`    | Muestra una                                                          |
+| `PATCH /categories/:id`  | Cambia el nombre                                                     |
+| `DELETE /categories/:id` | La elimina, con su presupuesto; sus movimientos quedan sin categoría |
 
 - Cada usuario tiene las suyas. Al registrarse recibe las de `src/categories/default-categories.ts`, y puede renombrarlas o eliminarlas.
 - Una categoría es de gastos o de ingresos, y no cambia de tipo. El nombre no se repite en el mismo tipo, sin importar las mayúsculas.
 - La llave foránea compara categoría, usuario y tipo, así que PostgreSQL rechaza una categoría ajena o de otro tipo (`INVALID_CATEGORY`).
 - Si cambias el `type` de un movimiento sin enviar `categoryId`, queda sin categoría.
+
+## Presupuestos
+
+| Ruta (`/api/v1`)              | Qué hace                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `GET /budgets`                | Límite, gastado y restante de cada categoría en un mes (`?month=2026-01`) |
+| `PUT /budgets/:categoryId`    | Pone o cambia el límite mensual, con `amount`                             |
+| `DELETE /budgets/:categoryId` | Quita el límite                                                           |
+
+- Solo las categorías de gastos tienen límite. Sin `month` se muestra el mes actual de El Salvador.
+- Cada fila de `budgets` rige desde su `month` hasta la siguiente de la misma categoría; con `amount` nulo, desde ahí no hay límite. Solo se escribe en el mes actual, así que los meses pasados nunca cambian su límite.
+- Lo gastado sigue las reglas de `expensesByCategory`, en el resumen del mes. `spent` más `unbudgeted` (lo gastado fuera de los presupuestos) es su `expense`.
+- `status` es `on_track`, `near_limit` (desde el 80 %) o `exceeded`. Está en `progressOf()`, en `src/budgets/budget-progress.ts`. Pasarse no impide registrar un gasto, y lo que sobra no pasa al mes siguiente.
+- La lista llega por páginas dentro de `data.budgets`, del más gastado al menos gastado.
 
 ## Países
 

@@ -149,7 +149,7 @@ export class CategoriesController {
   @ApiOperation({
     summary: 'Eliminar una categoría',
     description:
-      'La borra para siempre. Sus movimientos no se borran: quedan sin categoría.',
+      'La borra para siempre, con su presupuesto, también el de los meses pasados. Sus movimientos no se borran: quedan sin categoría.',
   })
   @ApiCategoryId()
   @ApiOkResponse({ description: 'Categoría eliminada; `data` es `null`' })
