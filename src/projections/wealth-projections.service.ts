@@ -70,11 +70,13 @@ export class WealthProjectionsService {
   }
 }
 
-async function projectSavings(
+/** `extras` is what would be put in each account every month, in cents. */
+export async function projectSavings(
   manager: EntityManager,
   userId: string,
   { months: count, ...page }: ProjectionQueryDto,
   day: string,
+  extras = new Map<string, bigint>(),
 ): Promise<PageWithTotals<SavingsProjectionDto>> {
   const months = monthsFrom(monthOf(day), count);
   const accounts = await manager.find(SavingsAccount, {
@@ -94,6 +96,7 @@ async function projectSavings(
     // Always there: both queries read the same snapshot.
     balance: String(balances.get(account.id)),
     recentlySaved: recentlySaved.get(account.id) ?? '0.00',
+    extra: extras.get(account.id),
   });
   const projected = accounts.map((account) =>
     projectAccount(moneyOf(account), day, months),

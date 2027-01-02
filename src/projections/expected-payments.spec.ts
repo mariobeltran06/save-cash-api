@@ -1,3 +1,7 @@
+import { BankCredit } from '../bank-credits/bank-credit.entity.js';
+import { ExtraPaymentEffect, TermUnit } from '../bank-credits/credit-enums.js';
+import { isPaid, settle } from '../bank-credits/credit-ledger.js';
+import { fromCents } from '../common/money.js';
 import { CreditCard } from '../credit-cards/credit-card.entity.js';
 import type { CardEvent } from '../credit-cards/card-balance.js';
 import { InterestPeriod, LoanFrequency } from '../loans/loan-enums.js';
@@ -5,6 +9,7 @@ import { Loan } from '../loans/loan.entity.js';
 import { Pawn } from '../pawns/pawn.entity.js';
 import {
   cardPayments,
+  creditPayments,
   loanPayments,
   pawnPayments,
 } from './expected-payments.js';
@@ -71,6 +76,111 @@ describe('loanPayments', () => {
       debtPayment('2027-02-28', 4000n, 3400n),
       debtPayment('2027-03-31', 2860n, 2600n, true),
     ]);
+  });
+
+  it('pays the extra once a month, and never on what is overdue', () => {
+    const weekly = Object.assign(new Loan(), loan, {
+      installmentAmount: '10.00',
+      frequency: LoanFrequency.Weekly,
+      date: '2026-12-29',
+      settledOn: '2026-12-29',
+      firstPaymentDate: '2027-01-05',
+    });
+    const extra = { monthly: 1500n, once: 500n };
+    expect(loanPayments(weekly, DAY, '2027-12-31', extra)).toEqual([
+      debtPayment(DAY, 1000n),
+      debtPayment('2027-01-12', 3000n),
+      debtPayment('2027-01-19', 1000n),
+      debtPayment('2027-01-26', 1000n),
+      debtPayment('2027-02-02', 2500n),
+      debtPayment('2027-02-09', 1000n),
+      debtPayment('2027-02-16', 500n, 500n, true),
+    ]);
+  });
+});
+
+describe('creditPayments', () => {
+  const credit = Object.assign(new BankCredit(), {
+    amount: '1200.00',
+    interestRate: '12.00',
+    lateInterestRate: '5.00',
+    term: 12,
+    termUnit: TermUnit.Months,
+    installmentAmount: null,
+    insuranceAmount: '3.00',
+    extraPaymentEffect: ExtraPaymentEffect.ShorterTerm,
+    date: '2026-12-20',
+    firstPaymentDate: '2027-01-20',
+    paidAmount: '0.00',
+    prepayments: [],
+    lateInterestPaid: '0.00',
+    remainingPrincipal: '1200.00',
+    remainingInterest: '0.00',
+    remainingLateInterest: '0.00',
+    settledOn: '2026-12-20',
+  });
+  const lower = Object.assign(new BankCredit(), credit, {
+    extraPaymentEffect: ExtraPaymentEffect.LowerInstallment,
+  });
+  const project = (of: BankCredit, monthly: bigint, once = 0n, day = DAY) =>
+    creditPayments(of, day, '9999-12-31', { monthly, once });
+  /** What the credit would owe if the user recorded those payments. */
+  const settled = (
+    of: BankCredit,
+    payments: ReturnType<typeof creditPayments>,
+    extraOf: (index: number) => bigint,
+  ) =>
+    settle(
+      of,
+      payments.map(({ date, amount, insurance, isLast }, index) => ({
+        date,
+        amount: fromCents(amount),
+        // The last one pays all that is left, so it doesn't matter how.
+        principalAmount: fromCents(isLast ? 0n : extraOf(index)),
+        insuranceAmount: fromCents(insurance),
+        lateInterestAmount: null,
+      })),
+    );
+
+  it('ends before with an extra payment each month, as the ledger says', () => {
+    const usual = project(credit, 0n);
+    expect(usual).toHaveLength(12);
+    const payments = project(credit, 10_000n);
+    // About 195.00 of each one goes to the principal.
+    expect(payments.map(({ isLast }) => isLast)).toEqual([
+      ...Array<boolean>(6).fill(false),
+      true,
+    ]);
+    expect(payments[0]?.amount).toBe((usual[0]?.amount ?? 0n) + 10_000n);
+    const sums = settled(credit, payments, () => 10_000n);
+    expect(sums && isPaid(sums)).toBe(true);
+  });
+
+  it('lowers the installments if the credit does that', () => {
+    const usual = project(lower, 0n);
+    const payments = project(lower, 0n, 60_000n);
+    expect(payments).toHaveLength(12);
+    expect(payments[0]?.amount).toBe((usual[0]?.amount ?? 0n) + 60_000n);
+    expect(Number(payments[1]?.amount)).toBeLessThan(
+      Number(usual[1]?.amount) * 0.6,
+    );
+    const sums = settled(lower, payments, (index) =>
+      index === 0 ? 60_000n : 0n,
+    );
+    expect(sums && isPaid(sums)).toBe(true);
+  });
+
+  it('pays what is overdue before the extra, and no more than what it owes', () => {
+    // Two are overdue, and the third one takes it all.
+    const payments = project(credit, 0n, 999_999n, '2027-03-10');
+    expect(payments.map(({ date, isLast }) => [date, isLast])).toEqual([
+      ['2027-03-10', false],
+      ['2027-03-10', false],
+      ['2027-03-20', true],
+    ]);
+    expect(
+      payments.reduce((total, { principal }) => total + principal, 0n),
+    ).toBe(120_000n);
   });
 });
 

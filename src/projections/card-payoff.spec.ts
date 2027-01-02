@@ -105,4 +105,14 @@ describe('cardPayoff', () => {
       ),
     ).toEqual(['2027-02-28', '2027-03-31', '2027-04-30']);
   });
+
+  it('uses the money that comes once until there is none left', () => {
+    const sums = sumsOf('500.00', '100.00');
+    expect(
+      cardPayoff(card, sums, 5_000n, '2027-01-10', UNTIL, 20_000n)
+        .slice(0, 3)
+        .map(({ amount }) => amount),
+      // All of the statement with 50.00 of it, and the other 150.00 later.
+    ).toEqual([10_000n, 20_000n, 5_000n]);
+  });
 });

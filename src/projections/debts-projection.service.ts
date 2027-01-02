@@ -29,6 +29,8 @@ import { valuesById } from './dto/values-by-id.js';
 import {
   creditPayments,
   type DebtPayment,
+  type ExtraPayment,
+  NO_EXTRA,
   loanPayments,
   pawnPayments,
 } from './expected-payments.js';
@@ -46,13 +48,15 @@ const MAX_PAYOFF_MONTHS = 600;
 /** The credits and the pawns always end on a day that is known. */
 const ALWAYS = '9999-12-31';
 
-interface Debt extends Pick<
+export interface Debt extends Pick<
   ProjectedDebtDto,
   'id' | 'type' | 'name' | 'description'
 > {
   /** In cents, like the payments. */
   principal: bigint;
   payments: DebtPayment[];
+  /** If the payments are in the balance. The purchases of a card already are. */
+  affectsBalance: boolean;
 }
 
 /** When the user would owe nothing. As the other projections, it only reads. */
@@ -77,14 +81,34 @@ async function projectDebts(
   { months: count, cardPayments, ...page }: DebtsProjectionQueryDto,
   day: string,
 ): Promise<PageWithTotals<DebtsProjectionDto>> {
-  const current = monthOf(day);
-  const until = lastDayOf(addMonths(current, MAX_PAYOFF_MONTHS));
-  const debts = [
-    ...(await findLoans(manager, userId, day, until)),
-    ...(await findCredits(manager, userId, day)),
-    ...(await findCards(manager, userId, cardPayments, day, until)),
+  const debts = await findDebts(manager, userId, cardPayments, day);
+  const { items, meta } = pageOfMonths(
+    monthsFrom(monthOf(day), count).map((month) => monthRow(debts, month)),
+    page,
+    'debts',
+  );
+  return new PageWithTotals({ ...payoffOf(debts), months: items }, meta);
+}
+
+/** What the user owes. `extras` go by the id of the debt; a pawn takes none. */
+export async function findDebts(
+  manager: EntityManager,
+  userId: string,
+  cardPayments: string[],
+  day: string,
+  extras = new Map<string, ExtraPayment>(),
+): Promise<Debt[]> {
+  const until = lastDayOf(addMonths(monthOf(day), MAX_PAYOFF_MONTHS));
+  return [
+    ...(await findLoans(manager, userId, day, until, extras)),
+    ...(await findCredits(manager, userId, day, extras)),
+    ...(await findCards(manager, userId, cardPayments, day, until, extras)),
     ...(await findPawns(manager, userId)),
   ];
+}
+
+/** All the debts until their last payment, and each of them. */
+export function payoffOf(debts: Debt[]): Omit<DebtsProjectionDto, 'months'> {
   const details = debts
     .map(detailOf)
     .sort((a, b) => endOf(a).localeCompare(endOf(b)));
@@ -94,20 +118,12 @@ async function projectDebts(
     debts.flatMap(({ payments }) => payments),
   );
   const ends = details.every(({ payoffDate }) => payoffDate !== null);
-
-  const { items, meta } = pageOfMonths(
-    monthsFrom(current, count).map((month) => monthRow(debts, month)),
-    page,
-    'debts',
-  );
-  const data = {
+  return {
     principal: fromCents(principal),
     ...(ends ? totals : UNKNOWN),
     payoffDate: details.at(-1)?.payoffDate ?? null,
     debts: details,
-    months: items,
   };
-  return new PageWithTotals(data, meta);
 }
 
 /** What the user lent isn't a debt. */
@@ -116,6 +132,7 @@ async function findLoans(
   userId: string,
   day: string,
   until: string,
+  extras: Map<string, ExtraPayment>,
 ): Promise<Debt[]> {
   const loans = await manager.find(Loan, {
     where: { userId, direction: LoanDirection.Borrowed },
@@ -131,7 +148,8 @@ async function findLoans(
         [loan.firstName, loan.lastName].filter((name) => name).join(' '),
       description: loan.description,
       principal: toCents(loan.remainingPrincipal),
-      payments: loanPayments(loan, day, until),
+      payments: loanPayments(loan, day, until, extras.get(loan.id)),
+      affectsBalance: loan.affectsBalance,
     }));
 }
 
@@ -140,6 +158,7 @@ async function findCredits(
   manager: EntityManager,
   userId: string,
   day: string,
+  extras: Map<string, ExtraPayment>,
 ): Promise<Debt[]> {
   const credits = await manager.find(BankCredit, {
     where: { userId },
@@ -153,7 +172,8 @@ async function findCredits(
       ...lenderOf(credit),
       description: credit.description,
       principal: toCents(credit.remainingPrincipal),
-      payments: creditPayments(credit, day, ALWAYS),
+      payments: creditPayments(credit, day, ALWAYS, extras.get(credit.id)),
+      affectsBalance: credit.affectsBalance,
     }));
 }
 
@@ -174,6 +194,7 @@ async function findCards(
   cardPayments: string[],
   day: string,
   until: string,
+  extras: Map<string, ExtraPayment>,
 ): Promise<Debt[]> {
   const cards = await manager.find(CreditCard, {
     where: { userId },
@@ -191,6 +212,7 @@ async function findCards(
     const ofCard = owed.get(card.id);
     if (!ofCard) return [];
     const amount = monthly.get(card.id);
+    const extra = extras.get(card.id) ?? NO_EXTRA;
     return {
       id: card.id,
       type: DebtType.CreditCard,
@@ -200,10 +222,14 @@ async function findCards(
       payments: cardPayoff(
         card,
         ofCard,
-        amount === undefined ? null : toCents(withCents(amount)),
+        amount === undefined
+          ? null
+          : toCents(withCents(amount)) + extra.monthly,
         day,
         until,
+        extra.once,
       ),
+      affectsBalance: false,
     };
   });
 }
@@ -234,12 +260,15 @@ async function findPawns(
       description: pawn.description,
       principal: sum(payments, ({ principal }) => principal),
       payments,
+      affectsBalance: pawn.affectsBalance,
     };
   });
 }
 
-function detailOf({ principal, payments, ...debt }: Debt): ProjectedDebtDto {
+function detailOf(one: Debt): ProjectedDebtDto {
+  const { id, type, name, description, principal, payments } = one;
   const last = payments.at(-1);
+  const debt = { id, type, name, description };
   const owed = { ...debt, principal: fromCents(principal) };
   return last?.isLast
     ? {
@@ -264,7 +293,7 @@ function totalsOf(principal: bigint, payments: DebtPayment[]) {
 
 const UNKNOWN = { interest: null, insurance: null, total: null };
 
-function monthRow(debts: Debt[], month: string): ProjectedDebtsMonthDto {
+export function monthRow(debts: Debt[], month: string): ProjectedDebtsMonthDto {
   const end = lastDayOf(month);
   const payments = debts.flatMap((debt) => debt.payments);
   const ofMonth = payments.filter(({ date }) => monthOf(date) === month);

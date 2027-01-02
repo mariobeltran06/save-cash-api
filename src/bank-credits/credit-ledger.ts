@@ -194,13 +194,16 @@ function levelPayment(
 
 /**
  * The installments that are left on a day, after the payments of `sums`. The
- * overdue ones count as paid that day.
+ * overdue ones count as paid that day. `extras` is money that would go straight
+ * to the principal with some of them: it's in their rows, and `plan` must already
+ * have it as prepayments.
  */
 export function remainingTable(
   credit: CreditTerms,
   sums: CreditSums,
   day: string,
   plan = planOf(credit, sums.prepayments).table,
+  extras: Prepayment[] = [],
 ): Installment[] {
   if (isPaid(sums)) return [];
   const paid = paidToInstallments(sums);
@@ -227,13 +230,15 @@ export function remainingTable(
     const payment = isLast ? owed : min(missing + lateInterest, owed);
     const interest = min(payment - insurance - lateInterest, unpaidInterest);
     const principal = payment - insurance - lateInterest - interest;
+    const extra = extras.find((prepayment) => prepayment.date === date);
+    const direct = min(balance - principal, toCents(extra?.amount ?? '0.00'));
     unpaidInterest -= interest;
-    balance -= principal;
+    balance -= principal + direct;
     table.push({
       number,
       date,
-      payment,
-      principal,
+      payment: payment + direct,
+      principal: principal + direct,
       interest,
       insurance,
       lateInterest,

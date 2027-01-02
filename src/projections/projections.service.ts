@@ -79,7 +79,7 @@ export class ProjectionsService {
  * later date, and what should still happen: the dates left of the recurring
  * ones, the payments of the debts and, up to the average, everything else.
  */
-async function projectBalance(
+export async function projectBalance(
   manager: EntityManager,
   userId: string,
   { months: count, ...page }: ProjectionQueryDto,

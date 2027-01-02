@@ -160,6 +160,21 @@ Dos consultas más, que tampoco guardan nada. Usan los mismos `months` y página
 - Las tarjetas no tienen cuota: se pagan de contado, sin intereses, o con lo que diga `cardPayments=<id>:50`, que se puede repetir. El cálculo está en `cardPayoff()`, en `src/projections/card-payoff.ts`; no supone compras nuevas ni incluye seguro, sobregiro ni mora futura.
 - Un módulo nuevo de deudas se agrega también en `projectDebts()`, en `src/projections/debts-projection.service.ts`.
 
+## ¿Qué pasa si…?
+
+`GET /projections/what-if` compara las tres proyecciones anteriores sin cambios (`without`) y con los que el usuario quiere probar (`with`). Tampoco guarda nada, y usa los mismos `months` y páginas.
+
+| Parámetro (se puede repetir) | Qué prueba                                            |
+| ---------------------------- | ----------------------------------------------------- |
+| `extraSavings=<id>:50`       | Ahorrar más al mes en una cuenta                      |
+| `extraPayments=<id>:100`     | Pagar extra a una deuda cada mes                      |
+| `oneTimePayments=<id>:500`   | Pagar extra a una deuda una vez, con la próxima cuota |
+
+- Está en `compare()`, en `src/projections/what-if.service.ts`. Usa `projectBalance()`, `projectSavings()` y `findDebts()`, así que un cambio en ellas llega solo.
+- Lo extra sale del balance. Las cuotas que ya no se pagan al terminar antes se quedan en él. Las tarjetas y las deudas con `affectsBalance: false` no lo cambian, igual que en el balance futuro.
+- En un crédito, lo extra es un pago a capital: se acorta el plazo o baja la cuota, según `extraPaymentEffect`. Va en `extras` de `remainingTable()`, en `src/bank-credits/credit-ledger.ts`.
+- Un empeño, o una tarjeta sin `cardPayments`, ya se paga completo: responde `EXTRA_PAYMENT_NOT_ALLOWED`.
+
 ## Categorías
 
 | Ruta (`/api/v1`)         | Qué hace                                                  |

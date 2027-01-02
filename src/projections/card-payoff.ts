@@ -14,6 +14,7 @@ import type { DebtPayment } from './expected-payments.js';
  * statement is paid in full on its due date, so it has no interest. With one,
  * that is what is paid each month. What a statement has left then pays interest
  * since it closed, by day and only on the principal, as in `estimateCharges()`.
+ * `once` comes on top of the first payments, until all of it is used.
  */
 export function cardPayoff(
   card: CreditCard,
@@ -21,6 +22,7 @@ export function cardPayoff(
   monthly: bigint | null,
   day: string,
   until: string,
+  once = 0n,
 ): DebtPayment[] {
   const cycle = cycleOn(card, day);
   const statement = statementOf(card, sums, cycle, day);
@@ -35,6 +37,7 @@ export function cardPayoff(
   let carried = 0n;
   let since = cycle.lastClosingDate;
   let interest = 0n;
+  let extra = once;
   /** `fresh` only pays interest, since `closing`, if it isn't paid in full. */
   const pay = (date: string, fresh = 0n, closing = date): void => {
     unbilled -= fresh;
@@ -42,7 +45,9 @@ export function cardPayoff(
     since = date;
     const owed = carried + fresh + interest;
     if (owed === 0n) return;
-    const amount = min(monthly ?? owed, owed);
+    const offered = (monthly ?? owed) + extra;
+    const amount = min(offered, owed);
+    extra = min(extra, offered - amount);
     if (amount < owed) interest += interestOf(card, fresh, closing, date);
     const toInterest = min(amount, interest);
     interest -= toInterest;
