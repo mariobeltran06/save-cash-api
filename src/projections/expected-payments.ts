@@ -20,6 +20,8 @@ export interface ExpectedPayment {
 
 /** One that pays a debt. What is neither of its parts is interest. */
 export interface DebtPayment extends ExpectedPayment {
+  /** When it was agreed. Before `date` if it's overdue. */
+  dueDate: string;
   principal: bigint;
   /** It comes with the installment, but it doesn't pay the debt. */
   insurance: bigint;
@@ -62,6 +64,7 @@ export function creditPayments(
   return remainingTable(credit, credit, day, plan, extras)
     .map(({ date, payment, principal, insurance }, index, table) => ({
       date: date < day ? day : date,
+      dueDate: date,
       amount: payment,
       principal,
       insurance,
@@ -113,6 +116,7 @@ export function loanPayments(
     const left = min(principal, remaining - amount);
     payments.push({
       date,
+      dueDate,
       amount,
       principal: principal - left,
       insurance: 0n,
@@ -140,6 +144,7 @@ export function pawnPayments(
     ? [
         {
           date: pawn.dueDate,
+          dueDate: pawn.dueDate,
           amount: debt.remaining,
           principal: debt.principal,
           insurance: 0n,

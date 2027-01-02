@@ -22,7 +22,8 @@ const debtPayment = (
   amount: bigint,
   principal = amount,
   isLast = false,
-) => ({ date, amount, principal, insurance: 0n, isLast });
+  dueDate = date,
+) => ({ date, dueDate, amount, principal, insurance: 0n, isLast });
 
 describe('loanPayments', () => {
   const loan = Object.assign(new Loan(), {
@@ -59,8 +60,8 @@ describe('loanPayments', () => {
       settledOn: '2026-11-30',
     });
     expect(loanPayments(late, DAY, '2027-12-31')).toEqual([
-      debtPayment(DAY, 3000n),
-      debtPayment(DAY, 4000n),
+      debtPayment(DAY, 3000n, 3000n, false, '2026-11-30'),
+      debtPayment(DAY, 4000n, 4000n, false, '2026-12-30'),
       debtPayment('2027-01-30', 2000n, 2000n, true),
     ]);
   });
@@ -88,7 +89,7 @@ describe('loanPayments', () => {
     });
     const extra = { monthly: 1500n, once: 500n };
     expect(loanPayments(weekly, DAY, '2027-12-31', extra)).toEqual([
-      debtPayment(DAY, 1000n),
+      debtPayment(DAY, 1000n, 1000n, false, '2027-01-05'),
       debtPayment('2027-01-12', 3000n),
       debtPayment('2027-01-19', 1000n),
       debtPayment('2027-01-26', 1000n),

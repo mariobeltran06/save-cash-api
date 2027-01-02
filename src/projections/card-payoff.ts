@@ -39,7 +39,12 @@ export function cardPayoff(
   let interest = 0n;
   let extra = once;
   /** `fresh` only pays interest, since `closing`, if it isn't paid in full. */
-  const pay = (date: string, fresh = 0n, closing = date): void => {
+  const pay = (
+    date: string,
+    fresh = 0n,
+    closing = date,
+    dueDate = date,
+  ): void => {
     unbilled -= fresh;
     interest += interestOf(card, carried, since, date);
     since = date;
@@ -54,6 +59,7 @@ export function cardPayoff(
     carried += fresh - (amount - toInterest);
     payments.push({
       date,
+      dueDate,
       amount,
       principal: amount - toInterest,
       insurance: 0n,
@@ -67,7 +73,7 @@ export function cardPayoff(
     const charges = estimateCharges(card, statement, sums.balance, cycle, day);
     interest = toCents(charges.lateInterest);
     // If the minimum was paid, the rest can wait for the next due date.
-    if (statement.isOverdue) pay(day);
+    if (statement.isOverdue) pay(day, 0n, day, cycle.dueDate);
   } else {
     pay(cycle.dueDate, billed, cycle.lastClosingDate);
   }
