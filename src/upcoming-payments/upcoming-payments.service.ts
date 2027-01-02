@@ -60,9 +60,10 @@ export class UpcomingPaymentsService {
       payments,
       page,
       `upcoming-payments ${String(days)}`,
-      ({ date, name, id }) => ({
+      ({ date, name, type, id }) => ({
         value: date.replaceAll('-', ''),
-        id: `${name} ${id}`,
+        // A card and its extra financing have the same name.
+        id: `${name} ${type} ${id}`,
       }),
       'ASC',
     );
