@@ -121,6 +121,16 @@ El resumen del mes suma en SQL. `expensesByCategory` llega por páginas; los tot
 - Las fechas salen de `firstDateFrom()` y `datesBetween()`, en `src/recurring-transactions/recurring-dates.ts`.
 - El bloqueo a los 3 meses es de cada movimiento registrado, no del fijo.
 
+## Próximos pagos
+
+`GET /upcoming-payments?days=30` junta en una lista todo lo que el usuario tiene que pagar desde hoy, con lo atrasado primero. Es solo una consulta: no guarda nada. `days` es 30 por defecto y 365 como máximo, y la lista llega por páginas dentro de `data.payments`, junto a los totales.
+
+- Reúne préstamos recibidos, créditos, extrafinanciamientos, deudas con Hacienda, tarjetas, empeños y gastos fijos activos. Cuentan también las deudas con `affectsBalance: false`, pero no lo que el usuario prestó ni sus ingresos.
+- Cada cuota es un elemento, con su fecha acordada aunque ya haya pasado (`isOverdue`).
+- De una tarjeta salen lo que falta del último estado de cuenta, con su mínimo, y lo que va del siguiente (`isEstimated`). Son los mismos números que en `GET /credit-cards/:id`, sin intereses estimados. El cálculo está en `cardDues()`, en `src/upcoming-payments/card-dues.ts`.
+- Un gasto fijo aparece desde mañana, porque el de hoy ya se registró solo.
+- Un módulo nuevo con fechas de pago se agrega en `findPayments()`, en `src/upcoming-payments/upcoming-payments.service.ts`.
+
 ## Balance futuro
 
 `GET /projections/balance?months=12` calcula cuánto tendría disponible el usuario al terminar cada mes, desde el actual. Es solo una consulta: no guarda nada. `months` es 12 por defecto y 60 como máximo, y los meses llegan por páginas.

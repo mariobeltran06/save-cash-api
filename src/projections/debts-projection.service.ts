@@ -101,9 +101,9 @@ export async function findDebts(
   const until = lastDayOf(addMonths(monthOf(day), MAX_PAYOFF_MONTHS));
   return [
     ...(await findLoans(manager, userId, day, until, extras)),
-    ...(await findCredits(manager, userId, day, extras)),
+    ...(await findCredits(manager, userId, day, ALWAYS, extras)),
     ...(await findCards(manager, userId, cardPayments, day, until, extras)),
-    ...(await findPawns(manager, userId)),
+    ...(await findPawns(manager, userId, ALWAYS)),
   ];
 }
 
@@ -127,12 +127,12 @@ export function payoffOf(debts: Debt[]): Omit<DebtsProjectionDto, 'months'> {
 }
 
 /** What the user lent isn't a debt. */
-async function findLoans(
+export async function findLoans(
   manager: EntityManager,
   userId: string,
   day: string,
   until: string,
-  extras: Map<string, ExtraPayment>,
+  extras = new Map<string, ExtraPayment>(),
 ): Promise<Debt[]> {
   const loans = await manager.find(Loan, {
     where: { userId, direction: LoanDirection.Borrowed },
@@ -154,11 +154,12 @@ async function findLoans(
 }
 
 /** Of all kinds: bank credits, extra financings and tax debts. */
-async function findCredits(
+export async function findCredits(
   manager: EntityManager,
   userId: string,
   day: string,
-  extras: Map<string, ExtraPayment>,
+  until: string,
+  extras = new Map<string, ExtraPayment>(),
 ): Promise<Debt[]> {
   const credits = await manager.find(BankCredit, {
     where: { userId },
@@ -172,7 +173,7 @@ async function findCredits(
       ...lenderOf(credit),
       description: credit.description,
       principal: toCents(credit.remainingPrincipal),
-      payments: creditPayments(credit, day, ALWAYS, extras.get(credit.id)),
+      payments: creditPayments(credit, day, until, extras.get(credit.id)),
       affectsBalance: credit.affectsBalance,
     }));
 }
@@ -234,9 +235,10 @@ async function findCards(
   });
 }
 
-async function findPawns(
+export async function findPawns(
   manager: EntityManager,
   userId: string,
+  until: string,
 ): Promise<Debt[]> {
   const active = { userId, status: PawnStatus.Active };
   const pawns = await manager.find(Pawn, {
@@ -251,7 +253,7 @@ async function findPawns(
     const payments = pawnPayments(
       pawn,
       paid.filter(({ pawnId }) => pawnId === pawn.id),
-      ALWAYS,
+      until,
     );
     return {
       id: pawn.id,

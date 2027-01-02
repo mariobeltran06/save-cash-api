@@ -24,6 +24,7 @@ import { SavingsModule } from './savings/savings.module.js';
 import { TaxDebtsModule } from './tax-debts/tax-debts.module.js';
 import { TermDepositsModule } from './term-deposits/term-deposits.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
+import { UpcomingPaymentsModule } from './upcoming-payments/upcoming-payments.module.js';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     SavingsModule,
     TermDepositsModule,
     InvestmentsModule,
+    UpcomingPaymentsModule,
     ProjectionsModule,
     HealthModule,
   ],
